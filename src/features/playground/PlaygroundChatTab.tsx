@@ -1,11 +1,13 @@
-import { MessageSquare, Send, Square } from 'lucide-react'
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { MessageSquare, Send } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { PlaygroundComposer } from './PlaygroundComposer'
 import { PlaygroundInspector } from './PlaygroundInspector'
 import { PlaygroundMessage } from './PlaygroundMessage'
 import { PlaygroundSession } from './PlaygroundSession'
+import { PlaygroundTextInput } from './PlaygroundTextInput'
 import { StatusDot } from '../../components/StatusDot'
-import { Tooltip } from '../../components/Tooltip'
 import { useModels } from '../../lib/queries'
+import { useElapsedMs } from '../../lib/use-elapsed'
 import type { usePlaygroundChat } from '../../lib/use-playground-chat'
 import { formatContextLength } from '../models/modelUtils'
 
@@ -16,9 +18,10 @@ type Props = {
 export function PlaygroundChatTab({ chat }: Props) {
   const { data: models } = useModels()
   const scrollRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLTextAreaElement>(null)
   const userScrolledUp = useRef(false)
   const [draft, setDraft] = useState('')
+  const [startedAt, setStartedAt] = useState<number | null>(null)
+  const elapsedMs = useElapsedMs(chat.isStreaming ? startedAt : null)
 
   const scrollToBottom = useCallback((behavior: ScrollBehavior = 'instant') => {
     const el = scrollRef.current
@@ -36,33 +39,14 @@ export function PlaygroundChatTab({ chat }: Props) {
     userScrolledUp.current = el.scrollHeight - el.scrollTop - el.clientHeight > 40
   }, [])
 
-  const handleSubmit = useCallback(
-    (e?: FormEvent) => {
-      e?.preventDefault()
-      const value = draft.trim()
-      if (!value || chat.isStreaming) return
-      chat.sendMessage(value)
-      setDraft('')
-      if (inputRef.current) inputRef.current.style.height = 'auto'
-      userScrolledUp.current = false
-    },
-    [draft, chat.sendMessage, chat.isStreaming],
-  )
-
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault()
-        handleSubmit()
-      }
-    },
-    [handleSubmit],
-  )
-
-  const autoResize = useCallback((el: HTMLTextAreaElement) => {
-    el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`
-  }, [])
+  const handleSubmit = useCallback(() => {
+    const value = draft.trim()
+    if (!value || chat.isStreaming) return
+    chat.sendMessage(value)
+    setDraft('')
+    setStartedAt(Date.now())
+    userScrolledUp.current = false
+  }, [draft, chat.sendMessage, chat.isStreaming])
 
   const activeModel = models?.find((m) => m.id === chat.model)
   const lastAssistant = [...chat.messages].reverse().find((m) => m.role === 'assistant')
@@ -157,58 +141,36 @@ export function PlaygroundChatTab({ chat }: Props) {
           {chat.messages.length > 0 ? <div className="h-1 shrink-0" aria-hidden="true" /> : null}
         </div>
 
-        <div className="border-t border-border bg-surface-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
-          <form className="flex items-end gap-2 border-b border-border px-4 py-3" onSubmit={handleSubmit}>
-            <textarea
-              ref={inputRef}
-              className="min-h-10 max-h-[200px] flex-1 resize-none overflow-hidden rounded border border-border bg-surface-2 p-2 text-[13px] leading-5 text-fg transition-[border-color,box-shadow,background-color] duration-100 ease-out focus:border-accent focus:bg-surface-1 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+        <div className="border-t border-border bg-surface-1 px-4 pt-3 pb-3.5">
+          <PlaygroundComposer
+            width="full"
+            meta={
+              chat.isStreaming
+                ? `streaming · ${(elapsedMs / 1000).toFixed(1)}s`
+                : [contextLabel ? `ctx ${contextLabel}` : null, `${draft.trim().length.toLocaleString()} chars`]
+                    .filter(Boolean)
+                    .join(' · ')
+            }
+            running={chat.isStreaming}
+            canRun={Boolean(chat.model && draft.trim())}
+            onRun={handleSubmit}
+            onStop={chat.stopStreaming}
+            runLabel="Send"
+            runIcon={<Send className="size-3.5" strokeWidth={2} aria-hidden="true" />}
+            runKey="enter"
+            hint={chat.isStreaming ? 'esc stops' : '↵ send · ⇧↵ new line'}
+            modelHint={chat.model || 'no model selected'}
+          >
+            <PlaygroundTextInput
+              id="pg-chat-input"
+              label="Message"
               placeholder={chat.model ? 'Type a message…' : 'Select a model first…'}
-              disabled={!chat.model}
-              rows={1}
               value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value)
-                autoResize(e.currentTarget)
-              }}
-              onKeyDown={handleKeyDown}
-              spellCheck={false}
-              autoComplete="off"
+              onChange={setDraft}
+              disabled={!chat.model}
+              rows={2}
             />
-            {chat.isStreaming ? (
-              <Tooltip label="Stop generation">
-                <button
-                  type="button"
-                  className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded border border-err bg-err-bg px-3 text-xs text-err transition-[border-color,background-color,transform] duration-150 ease-out hover:border-err hover:bg-err-bg active:scale-95"
-                  onClick={chat.stopStreaming}
-                >
-                  <Square className="size-3 shrink-0" strokeWidth={2} />
-                  stop
-                </button>
-              </Tooltip>
-            ) : (
-              <Tooltip label="Send message">
-                <button
-                  type="submit"
-                  className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded bg-accent px-3 text-xs font-medium text-accent-on transition-[opacity,transform] duration-150 ease-out hover:opacity-85 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
-                  disabled={!chat.model || !draft.trim()}
-                >
-                  <Send className="size-3.5 shrink-0 text-current" strokeWidth={2} />
-                  send
-                </button>
-              </Tooltip>
-            )}
-          </form>
-          <div className="flex gap-4 px-4 py-2 font-mono text-[10px] text-fg-faint">
-            <span>
-              <kbd>⏎</kbd> send
-            </span>
-            <span>
-              <kbd>⇧⏎</kbd> newline
-            </span>
-            <span>
-              <kbd>r</kbd> send & re-run
-            </span>
-          </div>
+          </PlaygroundComposer>
         </div>
       </section>
 
