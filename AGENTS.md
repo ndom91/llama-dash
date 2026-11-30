@@ -261,10 +261,13 @@ paths (proxy will grow middleware; admin will grow CRUD).
     measured model footprints, a components rail with editable
     thresholds, and a compact grid of control bus, backend capabilities, events, inference host,
     CPU cores, and runtime/database), Playground
-    (chat plus request/response/timing/events/curl inspector tabs; speech TTS
-    from one docked composer (Text/Article toggle, voice, format, ⌘↵ run, Esc stop) with a bottom-anchored
+    (every tab docks the shared `PlaygroundComposer` card at the bottom: input on top, one toolbar row
+    of setting chips, meta and a run/stop button, ⌘↵ runs (chat also ↵), Esc stops;
+    chat plus request/response/timing/events/curl inspector tabs; speech TTS
+    with a Text/Article toggle, voice and format chips, and a bottom-anchored
     feed of preview, pending and article cards (chunk bar; finished chunks play while the rest render);
-    image and transcription testing; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
+    image generation with a size chip and a bottom-anchored feed; transcription with lang/output chips,
+    a drop-anywhere file slot and microphone recording; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
     a chat reasoning-effort select shown when a running model reports levels; timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit
     validate action plus pre-save schema validation, Settings (appearance controls
