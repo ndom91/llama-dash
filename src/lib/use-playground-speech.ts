@@ -6,10 +6,11 @@ import { usePlaygroundApiKey } from './use-playground-api-key'
 const LS_MODEL = 'playground-speech-model'
 const LS_VOICE = 'playground-speech-voice'
 const LS_ENTRIES = 'playground-speech-entries'
+const LS_FORMAT = 'playground-speech-format'
+// 'default' omits response_format, since llama.cpp only accepts wav or pcm.
+export const SPEECH_FORMATS = ['default', 'mp3', 'wav', 'opus', 'flac'] as const
 const SPEECH_REQUEST_TIMEOUT_MS = 180_000
 const AUDIO_METADATA_TIMEOUT_MS = 3_000
-const ESTIMATED_SPEECH_WORDS_PER_MINUTE = 145
-const SPEECH_WORD_PATTERN = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu
 
 // Voices differ per model, so each model remembers its own selected voice.
 function voiceStorageKey(model: string): string {
@@ -34,6 +35,7 @@ export function usePlaygroundSpeech() {
   const [entries, setEntries] = useState<Array<SpeechEntry>>(() => normalizeSpeechEntries(loadJson(LS_ENTRIES, [])))
   const [error, setError] = useState<string | null>(null)
   const [voices, setVoices] = useState<Array<string> | null>(null)
+  const [format, setFormatState] = useState(() => loadString(LS_FORMAT, 'default'))
   const abortRef = useRef<AbortController | null>(null)
   const { loadApiKey, refreshApiKey } = usePlaygroundApiKey()
 
@@ -76,6 +78,11 @@ export function usePlaygroundSpeech() {
     [model],
   )
 
+  const setFormat = useCallback((v: string) => {
+    setFormatState(v)
+    localStorage.setItem(LS_FORMAT, v)
+  }, [])
+
   const generate = useCallback(
     async (options: GenerateSpeechOptions = {}) => {
       const input = (options.input ?? text).trim()
@@ -91,6 +98,7 @@ export function usePlaygroundSpeech() {
         const result = await requestSpeech({
           model,
           voice,
+          format,
           input,
           apiKey: await loadApiKey(),
           refreshKey: refreshApiKey,
@@ -103,6 +111,7 @@ export function usePlaygroundSpeech() {
             id,
             audioUrl: result.audioUrl,
             input,
+            model,
             voice: voice.trim() || 'default',
             source: options.source,
             renderMs: result.renderMs,
@@ -122,7 +131,7 @@ export function usePlaygroundSpeech() {
         abortRef.current = null
       }
     },
-    [loadApiKey, model, refreshApiKey, text, voice],
+    [format, loadApiKey, model, refreshApiKey, text, voice],
   )
 
   const generateSegments = useCallback(
@@ -147,11 +156,11 @@ export function usePlaygroundSpeech() {
       const baseEntry: SpeechEntry = {
         id,
         input,
+        model,
         voice: voice.trim() || 'default',
         source: options.source,
         renderMs: null,
         audioDurationSec: null,
-        estimatedAudioDurationSec: estimateSpeechDuration(chunks),
         createdAt,
         status: 'generating',
         totalSegments: chunks.length,
@@ -165,6 +174,7 @@ export function usePlaygroundSpeech() {
           const result = await requestSpeech({
             model,
             voice,
+            format,
             input: chunk,
             apiKey: await loadApiKey(),
             refreshKey: refreshApiKey,
@@ -220,7 +230,7 @@ export function usePlaygroundSpeech() {
         abortRef.current = null
       }
     },
-    [generate, loadApiKey, model, refreshApiKey, text, voice],
+    [format, generate, loadApiKey, model, refreshApiKey, text, voice],
   )
 
   const stop = useCallback(() => {
@@ -237,6 +247,8 @@ export function usePlaygroundSpeech() {
     voice,
     setVoice,
     voices,
+    format,
+    setFormat,
     text,
     setText,
     loading,
@@ -253,11 +265,11 @@ export type SpeechEntry = {
   id: string
   audioUrl?: string
   input: string
+  model?: string
   voice: string
   source?: SpeechEntrySource
   renderMs: number | null
   audioDurationSec: number | null
-  estimatedAudioDurationSec?: number | null
   createdAt?: number
   status?: SpeechEntryStatus
   totalSegments?: number
@@ -322,6 +334,7 @@ async function loadVoices(
 async function requestSpeech(input: {
   model: string
   voice: string
+  format: string
   input: string
   apiKey: string | null
   refreshKey: () => Promise<string | null>
@@ -330,6 +343,7 @@ async function requestSpeech(input: {
   const startedAt = performance.now()
   const body: Record<string, unknown> = { model: input.model, input: input.input }
   if (input.voice.trim()) body.voice = input.voice.trim()
+  if (input.format !== 'default') body.response_format = input.format
   const signal = withTimeout(input.signal, SPEECH_REQUEST_TIMEOUT_MS, 'Speech request timed out')
 
   const send = (apiKey: string | null) =>
@@ -406,15 +420,6 @@ function sumSegmentDuration(segments: SpeechSegment[]) {
   for (const segment of segments) {
     if (segment.audioDurationSec == null) return null
     total += segment.audioDurationSec
-  }
-  return total
-}
-
-function estimateSpeechDuration(chunks: string[]) {
-  let total = 0
-  for (const chunk of chunks) {
-    const words = chunk.match(SPEECH_WORD_PATTERN)?.length ?? 0
-    total += Math.max(1, (words / ESTIMATED_SPEECH_WORDS_PER_MINUTE) * 60)
   }
   return total
 }

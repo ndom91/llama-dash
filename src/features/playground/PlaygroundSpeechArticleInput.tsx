@@ -1,23 +1,22 @@
-import { FileText, Link as LinkIcon, Loader2, Volume2 } from 'lucide-react'
-import type { FormEvent } from 'react'
+import { ChevronDown, Link as LinkIcon, Loader2, RotateCw } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
 import type { ArticleExtractResponse } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { getUrlHost } from './playgroundSpeechUtils'
 
 type Props = {
   url: string
   onUrlChange: (value: string) => void
-  onExtract: (e: FormEvent) => void
+  onExtract: () => void
   extracting: boolean
   error: string | null
   article: ArticleExtractResponse | null
   text: string
   onTextChange: (value: string) => void
-  onSpeak: () => void
-  canSpeak: boolean
-  speaking: boolean
+  running: boolean
 }
 
-/** Article-mode input row, rendered as an extension of the speech toolbar. */
+/** Article-mode body of the speech composer: URL row, then a compact, expandable summary. */
 export function PlaygroundSpeechArticleInput({
   url,
   onUrlChange,
@@ -27,100 +26,91 @@ export function PlaygroundSpeechArticleInput({
   article,
   text,
   onTextChange,
-  onSpeak,
-  canSpeak,
-  speaking,
+  running,
 }: Props) {
-  const busy = extracting || speaking
-  const help = article
-    ? 'Review or edit the extracted text, then read it aloud in chunked segments.'
-    : 'Fetches the page server-side and extracts the readable article body for review before speech generation.'
+  const [editing, setEditing] = useState(false)
+  const host = article ? getUrlHost(article.finalUrl) : null
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (url.trim() && !extracting && !running) onExtract()
+  }
 
   return (
-    <div className="flex flex-col gap-3 border-t border-border px-6 py-3">
-      <form className="flex flex-wrap items-center gap-3" onSubmit={onExtract}>
+    <div className={cn('flex flex-col', running && 'opacity-60')}>
+      <form className="flex items-center gap-2.5 border-b border-border px-3.5 py-2" onSubmit={submit}>
+        <LinkIcon className="size-3 shrink-0 text-fg-faint" strokeWidth={2} aria-hidden="true" />
         <label
           htmlFor="pg-speech-article-url"
-          className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-faint"
+          className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-fg-faint"
         >
-          <LinkIcon className="size-3" aria-hidden="true" />
-          article url
+          url
         </label>
         <input
           id="pg-speech-article-url"
           type="url"
-          className="min-w-[240px] flex-1 rounded border border-border bg-surface-0 px-3 py-1.5 font-mono text-xs text-fg transition-[border-color,box-shadow] duration-100 ease-out focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-w-0 flex-1 border-0 bg-transparent py-1 font-mono text-[13px] text-fg outline-none placeholder:text-fg-faint disabled:cursor-not-allowed"
           placeholder="https://example.com/article"
           value={url}
           onChange={(e) => onUrlChange(e.target.value)}
-          disabled={busy}
-          aria-describedby="pg-speech-article-help"
+          disabled={running}
         />
-        <div className="flex items-center gap-2">
-          <button type="submit" className="btn btn-secondary" disabled={!url.trim() || busy}>
-            {extracting ? (
-              <Loader2 className="size-3.5 shrink-0 animate-spin" strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <FileText className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-            )}
-            <span>Extract text</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={!canSpeak || busy}
-            onClick={onSpeak}
-            aria-describedby="pg-speech-article-help"
-          >
-            {speaking ? (
-              <Loader2 className="size-3.5 shrink-0 animate-spin" strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <Volume2 className="size-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-            )}
-            <span>Read aloud</span>
-          </button>
-        </div>
+        <button
+          type="submit"
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 font-mono text-[11px] text-fg-muted transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!url.trim() || extracting || running}
+        >
+          {extracting ? (
+            <Loader2 className="size-3 animate-spin" strokeWidth={2} aria-hidden="true" />
+          ) : (
+            <RotateCw className="size-3" strokeWidth={2} aria-hidden="true" />
+          )}
+          {article ? 'Re-extract' : 'Extract'}
+        </button>
       </form>
 
-      <p id="pg-speech-article-help" className="-mt-1 text-[11px] leading-4 text-fg-dim">
-        {help}
-      </p>
-
-      {error ? (
-        <div className="rounded border border-err bg-err-bg px-3 py-2 font-mono text-xs text-err">{error}</div>
-      ) : null}
+      {error ? <div className="px-3.5 pt-2.5 font-mono text-[11px] text-err">{error}</div> : null}
 
       {article ? (
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <label
-              htmlFor="pg-speech-article-text"
-              className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-faint"
-            >
-              extracted text
-            </label>
-            <span className="min-w-0 truncate text-xs font-semibold text-fg">
-              {article.title ?? 'Untitled article'}
-            </span>
-            <span className="font-mono text-[11px] text-fg-dim">
-              {[article.siteName ?? getUrlHost(article.finalUrl), article.byline, `${article.wordCount} words`]
-                .filter(Boolean)
-                .join(' · ')}
+        <div className="flex flex-col gap-1.5 px-3.5 pt-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="truncate text-[13px] font-semibold text-fg">{article.title ?? host}</span>
+            <span className="shrink-0 font-mono text-[11px] text-fg-dim">
+              {article.siteName ?? host} · {article.wordCount.toLocaleString()} words
             </span>
             {article.truncated ? (
-              <span className="rounded-sm border border-warn bg-warn-bg px-1.5 py-0.5 font-mono text-[10px] text-warn">
+              <span className="shrink-0 rounded-sm bg-surface-3 px-1.5 py-0.5 font-mono text-[10px] text-warn">
                 trimmed to {article.text.length.toLocaleString()} chars
               </span>
             ) : null}
+            <button
+              type="button"
+              className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[11px] text-accent transition-opacity duration-100 hover:opacity-80"
+              onClick={() => setEditing((value) => !value)}
+              aria-expanded={editing}
+              aria-controls="pg-speech-article-text"
+            >
+              {editing ? 'done' : 'edit text'}
+              <ChevronDown
+                className={cn('size-3 transition-transform duration-150 ease-out', editing && 'rotate-180')}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
           </div>
-          <textarea
-            id="pg-speech-article-text"
-            className="h-40 max-h-[45vh] min-h-24 resize-y rounded border border-border bg-surface-0 px-3 py-2 text-[13px] leading-6 text-fg transition-[border-color,box-shadow] duration-100 ease-out focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            value={text}
-            onChange={(e) => onTextChange(e.target.value)}
-            disabled={speaking}
-            spellCheck={false}
-          />
+          {editing ? (
+            <textarea
+              id="pg-speech-article-text"
+              aria-label="Article text to read"
+              className="h-[18rem] resize-none overflow-y-auto border-0 bg-transparent p-0 text-[13px] leading-6 text-fg outline-none"
+              value={text}
+              onChange={(e) => onTextChange(e.target.value)}
+              disabled={running}
+              spellCheck={false}
+            />
+          ) : (
+            <p className="line-clamp-2 text-[13px] leading-6 text-fg-dim">{text}</p>
+          )}
         </div>
       ) : null}
     </div>

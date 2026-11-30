@@ -262,7 +262,8 @@ paths (proxy will grow middleware; admin will grow CRUD).
     thresholds, and a compact grid of control bus, backend capabilities, events, inference host,
     CPU cores, and runtime/database), Playground
     (chat plus request/response/timing/events/curl inspector tabs; speech TTS
-    with plain text or paragraph-chunked server-extracted article URLs and waveform playback;
+    from one docked composer (Text/Article toggle, voice, format, ⌘↵ run, Esc stop) with a bottom-anchored
+    feed of preview, pending and article cards (chunk bar; finished chunks play while the rest render);
     image and transcription testing; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
     a chat reasoning-effort select shown when a running model reports levels; timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit

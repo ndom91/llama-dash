@@ -6,6 +6,11 @@ export function formatSpeechClock(seconds: number) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`
 }
 
+/** `mm:ss` without tenths, for totals and estimates. */
+export function formatSpeechClockShort(seconds: number) {
+  return formatSpeechClock(seconds).slice(0, -2)
+}
+
 export function buildSpeechFilename(input: string, createdAt: number, audioUrl = '') {
   const base =
     input
@@ -22,7 +27,61 @@ export function buildSpeechFilename(input: string, createdAt: number, audioUrl =
     ? date.toISOString().replace(/[-:]/g, '').slice(0, 15)
     : new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
 
-  return `${base}_${stamp}.${audioUrl.startsWith('data:audio/wav') || audioUrl.startsWith('data:audio/x-wav') ? 'wav' : 'mp3'}`
+  const format = audioFormatFromUrl(audioUrl)
+  return `${base}_${stamp}.${format === 'audio' ? 'mp3' : format}`
+}
+
+export function audioFormatFromUrl(audioUrl: string) {
+  const mime = /^data:audio\/([\w.+-]+)/.exec(audioUrl)?.[1] ?? ''
+  if (mime === 'mpeg' || mime === 'mp3') return 'mp3'
+  if (mime === 'wav' || mime === 'x-wav' || mime === 'wave') return 'wav'
+  if (mime === 'ogg' || mime === 'opus') return 'opus'
+  if (mime === 'flac' || mime === 'x-flac') return 'flac'
+  return mime ? 'audio' : 'mp3'
+}
+
+/** `1m 52s` style runtime for article totals and elapsed render time. */
+export function formatRuntime(seconds: number) {
+  const totalSeconds = Math.max(0, Math.round(seconds))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const remainingSeconds = totalSeconds % 60
+  if (hours > 0) return `${hours}h ${minutes}m ${remainingSeconds}s`
+  if (minutes > 0) return `${minutes}m ${remainingSeconds}s`
+  return `${remainingSeconds}s`
+}
+
+/** `~8s` under a minute, `~13m` above it. */
+export function formatAudioEstimate(seconds: number) {
+  return seconds < 60 ? `~${Math.max(1, Math.round(seconds))}s` : `~${Math.round(seconds / 60)}m`
+}
+
+export const FALLBACK_CHARS_PER_SEC = 15
+
+type MeasuredEntry = {
+  input: string
+  model?: string
+  renderMs: number | null
+  audioDurationSec: number | null
+  totalSegments?: number
+}
+
+/** Chars of input per second of audio, and audio seconds per render second, from finished renders of `model`. */
+export function measureSpeechRates(entries: MeasuredEntry[], model: string) {
+  let chars = 0
+  let audioSec = 0
+  let renderSec = 0
+  for (const entry of entries) {
+    if (entry.model !== model || entry.totalSegments != null) continue
+    if (!entry.audioDurationSec || !entry.renderMs) continue
+    chars += entry.input.length
+    audioSec += entry.audioDurationSec
+    renderSec += entry.renderMs / 1000
+  }
+  return {
+    charsPerSec: audioSec > 0 ? chars / audioSec : FALLBACK_CHARS_PER_SEC,
+    realtimeFactor: renderSec > 0 ? audioSec / renderSec : 1,
+  }
 }
 
 export function buildWaveformPeaks(buffer: AudioBuffer, bars: number) {

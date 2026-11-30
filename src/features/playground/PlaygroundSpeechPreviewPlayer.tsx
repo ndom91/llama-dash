@@ -2,7 +2,7 @@ import { Download, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip'
 import { cn } from '../../lib/cn'
-import { buildWaveformPeaks, formatSpeechClock } from './playgroundSpeechUtils'
+import { audioFormatFromUrl, buildWaveformPeaks, formatSpeechClock } from './playgroundSpeechUtils'
 
 const WAVEFORM_BAR_WIDTH = 4
 const WAVEFORM_BAR_GAP = 3
@@ -14,6 +14,10 @@ type Props = {
   onDownload: () => void
   autoPlay?: boolean
   onEnded?: () => void
+  /** Article chunks show the clock across the whole article, not the chunk. */
+  clockOffsetSec?: number
+  totalLabel?: string
+  /** Overrides the format read from a data: URL (blob: URLs carry none). */
   format?: string
 }
 
@@ -23,8 +27,11 @@ export function PlaygroundSpeechPreviewPlayer({
   onDownload,
   autoPlay = false,
   onEnded,
-  format = 'mp3',
+  clockOffsetSec = 0,
+  totalLabel,
+  format: formatOverride,
 }: Props) {
+  const format = formatOverride ?? audioFormatFromUrl(src)
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const waveformRef = useRef<HTMLDivElement | null>(null)
   const rafRef = useRef<number | null>(null)
@@ -206,7 +213,7 @@ export function PlaygroundSpeechPreviewPlayer({
         </button>
 
         <span className="mono min-w-[6.5rem] text-[11px] text-fg-dim">
-          {formatSpeechClock(currentTime)} / {formatSpeechClock(duration || 0)}
+          {formatSpeechClock(clockOffsetSec + currentTime)} / {totalLabel ?? formatSpeechClock(duration || 0)}
         </span>
 
         <div
@@ -249,22 +256,17 @@ export function PlaygroundSpeechPreviewPlayer({
           />
         </div>
 
-        <div className="flex w-8 shrink-0 flex-col items-stretch gap-1">
-          <span className="flex h-5 w-8 items-center justify-center rounded border border-border bg-surface-2 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-dim">
+        <Tooltip label="Download">
+          <button
+            type="button"
+            className="flex h-7 shrink-0 items-center gap-1 rounded-sm bg-surface-2 px-2 font-mono text-[10px] text-fg-dim transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.96]"
+            onClick={onDownload}
+            aria-label="Download audio"
+          >
             {format}
-          </span>
-
-          <Tooltip label="Download">
-            <button
-              type="button"
-              className="flex h-8 w-8 items-center justify-center rounded-sm bg-surface-2 text-fg-dim transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.96]"
-              onClick={onDownload}
-              aria-label="Download audio"
-            >
-              <Download className="size-3.5 shrink-0" strokeWidth={2} />
-            </button>
-          </Tooltip>
-        </div>
+            <Download className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
+          </button>
+        </Tooltip>
       </div>
     </div>
   )
