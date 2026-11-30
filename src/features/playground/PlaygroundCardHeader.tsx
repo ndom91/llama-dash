@@ -11,7 +11,7 @@ type Props = {
 }
 
 /** Shared feed-card header: kicker label, right-aligned meta, then ✕ or ■. */
-export function PlaygroundSpeechCardHeader({ label, meta, action, onAction }: Props) {
+export function PlaygroundCardHeader({ label, meta, action, onAction }: Props) {
   const actionLabel = action === 'stop' ? 'Stop' : 'Remove'
   return (
     <div className="flex items-center justify-between gap-3">

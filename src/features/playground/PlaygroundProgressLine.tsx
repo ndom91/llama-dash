@@ -1,5 +1,5 @@
 /** 2px progress line pinned to the top edge of a `relative overflow-hidden` card. */
-export function PlaygroundSpeechProgressLine({ progress }: { progress: number }) {
+export function PlaygroundProgressLine({ progress }: { progress: number }) {
   return (
     <div
       className="absolute inset-x-0 top-0 h-0.5"

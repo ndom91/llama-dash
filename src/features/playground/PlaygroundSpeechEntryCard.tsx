@@ -1,6 +1,6 @@
 import { useElapsedMs } from '../../lib/use-elapsed'
 import type { SpeechEntry } from '../../lib/use-playground-speech'
-import { PlaygroundSpeechCardHeader } from './PlaygroundSpeechCardHeader'
+import { PlaygroundCardHeader } from './PlaygroundCardHeader'
 import { PlaygroundSpeechPreviewPlayer } from './PlaygroundSpeechPreviewPlayer'
 import { PlaygroundSpeechSegmentedPlayer } from './PlaygroundSpeechSegmentedPlayer'
 import {
@@ -43,7 +43,7 @@ export function PlaygroundSpeechEntryCard({ entry, charsPerSec, format, onRemove
 
     return (
       <div className="flex flex-col gap-3 rounded border border-border bg-surface-1 p-3.5">
-        <PlaygroundSpeechCardHeader
+        <PlaygroundCardHeader
           label={
             entry.status && entry.status !== 'complete' ? `article · ${reading ? 'reading' : entry.status}` : 'article'
           }
@@ -78,7 +78,7 @@ export function PlaygroundSpeechEntryCard({ entry, charsPerSec, format, onRemove
   const audioUrl = entry.audioUrl
   return (
     <div className="flex flex-col gap-3 rounded border border-border bg-surface-1 p-3.5">
-      <PlaygroundSpeechCardHeader
+      <PlaygroundCardHeader
         label="preview"
         meta={[
           `${entry.voice} · ${entry.audioDurationSec != null ? formatSpeechClock(entry.audioDurationSec) : '--:--.-'}`,

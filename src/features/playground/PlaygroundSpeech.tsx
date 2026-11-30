@@ -1,19 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Volume2 } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { type ArticleExtractResponse, api } from '../../lib/api'
 import { splitSpeechIntoSegments } from '../../lib/playground-speech-segments'
-import { useModels } from '../../lib/queries'
 import { useElapsedMs } from '../../lib/use-elapsed'
 import { usePlaygroundSpeech } from '../../lib/use-playground-speech'
+import { useScrollToBottom } from '../../lib/use-scroll-to-bottom'
 import { PlaygroundSpeechArticleInput } from './PlaygroundSpeechArticleInput'
-import { PlaygroundSpeechComposer, type SpeechMode } from './PlaygroundSpeechComposer'
-import { PlaygroundSpeechEmptyState } from './PlaygroundSpeechEmptyState'
+import { PlaygroundComposer } from './PlaygroundComposer'
+import { PlaygroundEmptyState, type PlaygroundSample } from './PlaygroundEmptyState'
+import { PlaygroundModelSelect } from './PlaygroundModelSelect'
 import { PlaygroundSpeechEntryCard } from './PlaygroundSpeechEntryCard'
 import { estimateRenderProgress, PlaygroundSpeechPendingCard } from './PlaygroundSpeechPendingCard'
-import { PlaygroundSpeechTextInput } from './PlaygroundSpeechTextInput'
+import { type SpeechMode, PlaygroundSpeechToolbar } from './PlaygroundSpeechToolbar'
+import { PlaygroundTextInput } from './PlaygroundTextInput'
 import { formatAudioEstimate, formatRuntime, measureSpeechRates } from './playgroundSpeechUtils'
 
 // OpenAI's /v1/audio/speech input limit; servers do not report their own.
 const MAX_SPEECH_INPUT_CHARS = 4_096
+
+const SAMPLES: PlaygroundSample[] = [
+  { label: '“The build is green.”', text: 'The build is green.' },
+  { label: '“Your meeting starts in five minutes.”', text: 'Your meeting starts in five minutes.' },
+  {
+    label: 'A 3-sentence paragraph',
+    text: 'The weights load at startup, so the health check passes only once the model is actually ready. The first request no longer stalls behind a lazy load. The dashboard shows the model as ready the moment it is serving.',
+  },
+  {
+    label: 'Numbers & dates test',
+    text: 'On March 3rd, 2026 at 4:45 PM, invoice #10482 for $1,299.95 was paid; 37.5% of 2,048 requests finished in under 0.8 seconds.',
+  },
+]
 
 type PendingRender = { input: string; voice: string; startedAt: number }
 
@@ -27,9 +43,6 @@ export function PlaygroundSpeech() {
   const [articleLoading, setArticleLoading] = useState(false)
   const [articleError, setArticleError] = useState<string | null>(null)
   const feedRef = useRef<HTMLDivElement | null>(null)
-  const { data: models } = useModels()
-  const localModels = models?.filter((m) => m.kind === 'local') ?? []
-  const peerModels = models?.filter((m) => m.kind === 'peer') ?? []
 
   const { charsPerSec, realtimeFactor } = useMemo(
     () => measureSpeechRates(speech.entries, speech.model),
@@ -90,23 +103,8 @@ export function PlaygroundSpeech() {
     }
   }, [article, articleChunks, articleText, canRun, mode, running, speech, textInput])
 
-  const { stop } = speech
-  useEffect(() => {
-    if (!running) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') stop()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [running, stop])
-
   // Keep the newest card (and the pending one) in view.
-  const feedSize = speech.entries.length + (pending ? 1 : 0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever a card is added
-  useEffect(() => {
-    const feed = feedRef.current
-    if (feed) feed.scrollTo({ top: feed.scrollHeight, behavior: 'smooth' })
-  }, [feedSize])
+  useScrollToBottom(feedRef, speech.entries.length + (pending ? 1 : 0))
 
   let meta: string
   let progress: number | null = null
@@ -144,36 +142,7 @@ export function PlaygroundSpeech() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-4 border-b border-border bg-surface-1/70 px-6 py-3">
-        <label className="flex min-w-[220px] items-center gap-3">
-          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-fg-faint">model</span>
-          <select
-            id="pg-speech-model"
-            className="select-native min-w-0 border-0 bg-transparent py-0 font-mono text-xs text-fg outline-none"
-            value={speech.model}
-            onChange={(e) => speech.setModel(e.target.value)}
-          >
-            <option value="">select…</option>
-            {localModels.length > 0 ? (
-              <optgroup label="Local">
-                {localModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                    {m.running ? ' ●' : ''}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {peerModels.length > 0 ? (
-              <optgroup label="Peers">
-                {peerModels.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.id}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
-        </label>
+        <PlaygroundModelSelect id="pg-speech-model" value={speech.model} onChange={speech.setModel} />
         {speech.model ? <span className="ml-auto font-mono text-[11px] text-fg-dim">{capabilities}</span> : null}
       </div>
 
@@ -206,12 +175,19 @@ export function PlaygroundSpeech() {
             ) : null}
           </div>
         ) : speech.error ? null : (
-          <PlaygroundSpeechEmptyState
+          <PlaygroundEmptyState
+            icon={<Volume2 className="size-5" strokeWidth={1.5} />}
+            title="No speech yet"
+            samples={SAMPLES}
             onSample={(text) => {
               setMode('text')
               speech.setText(text)
             }}
-          />
+          >
+            Type below and press ⌘↵, or start from a sample.
+            <br />
+            Every render appears here with its waveform, duration and real-time factor.
+          </PlaygroundEmptyState>
         )}
         {speech.error ? (
           <div className="mx-auto mt-4 w-full max-w-[920px] rounded border border-err bg-err-bg px-3.5 py-2.5 font-mono text-xs text-err">
@@ -221,24 +197,38 @@ export function PlaygroundSpeech() {
       </div>
 
       <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
-        <PlaygroundSpeechComposer
-          mode={mode}
-          onModeChange={setMode}
-          voices={speech.voices}
-          voice={speech.voice}
-          onVoiceChange={speech.setVoice}
-          format={speech.format}
-          onFormatChange={speech.setFormat}
+        <PlaygroundComposer
+          toolbar={
+            <PlaygroundSpeechToolbar
+              mode={mode}
+              onModeChange={setMode}
+              voices={speech.voices}
+              voice={speech.voice}
+              onVoiceChange={speech.setVoice}
+              format={speech.format}
+              onFormatChange={speech.setFormat}
+            />
+          }
           meta={meta}
+          running={running}
           progress={progress}
           canRun={canRun}
           onRun={() => void run()}
           onStop={speech.stop}
+          runLabel={mode === 'text' ? 'Speak' : 'Read aloud'}
+          runIcon={<Volume2 className="size-3.5" strokeWidth={2} aria-hidden="true" />}
           hint={hint}
           modelHint={speech.model || 'no model selected'}
         >
           {mode === 'text' ? (
-            <PlaygroundSpeechTextInput value={speech.text} onChange={speech.setText} running={running} />
+            <PlaygroundTextInput
+              id="pg-speech-text"
+              label="Text to speak"
+              placeholder="Type or paste text to speak…"
+              value={speech.text}
+              onChange={speech.setText}
+              running={running}
+            />
           ) : (
             <PlaygroundSpeechArticleInput
               url={articleUrl}
@@ -252,7 +242,7 @@ export function PlaygroundSpeech() {
               running={running}
             />
           )}
-        </PlaygroundSpeechComposer>
+        </PlaygroundComposer>
       </div>
     </div>
   )

@@ -1,7 +1,7 @@
 import { useElapsedMs } from '../../lib/use-elapsed'
-import { PlaygroundSpeechCardHeader } from './PlaygroundSpeechCardHeader'
+import { PlaygroundCardHeader } from './PlaygroundCardHeader'
 import { PlaygroundSpeechPlaceholderPlayer } from './PlaygroundSpeechPlaceholderPlayer'
-import { PlaygroundSpeechProgressLine } from './PlaygroundSpeechProgressLine'
+import { PlaygroundProgressLine } from './PlaygroundProgressLine'
 import { formatSpeechClock, formatSpeechClockShort } from './playgroundSpeechUtils'
 
 type Props = {
@@ -27,8 +27,8 @@ export function PlaygroundSpeechPendingCard({
   const elapsedSec = useElapsedMs(startedAt) / 1000
   return (
     <div className="relative flex flex-col gap-3 overflow-hidden rounded border border-border bg-surface-1 p-3.5">
-      <PlaygroundSpeechProgressLine progress={estimateRenderProgress(elapsedSec, estimatedAudioSec, realtimeFactor)} />
-      <PlaygroundSpeechCardHeader
+      <PlaygroundProgressLine progress={estimateRenderProgress(elapsedSec, estimatedAudioSec, realtimeFactor)} />
+      <PlaygroundCardHeader
         label="rendering"
         meta={[`${voice} · ~${formatSpeechClockShort(estimatedAudioSec)}`, `${elapsedSec.toFixed(1)} s elapsed`]}
         action="stop"

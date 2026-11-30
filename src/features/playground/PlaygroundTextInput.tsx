@@ -6,13 +6,27 @@ const MAX_LINES = 10
 const VERTICAL_PADDING_PX = 22
 
 type Props = {
+  id: string
+  label: string
+  placeholder: string
   value: string
   onChange: (value: string) => void
-  running: boolean
+  running?: boolean
+  disabled?: boolean
+  rows?: number
 }
 
-/** Text-mode body of the speech composer: grows from 3 to 10 lines, then scrolls. */
-export function PlaygroundSpeechTextInput({ value, onChange, running }: Props) {
+/** Composer textarea: grows from `rows` to 10 lines, then scrolls. */
+export function PlaygroundTextInput({
+  id,
+  label,
+  placeholder,
+  value,
+  onChange,
+  running = false,
+  disabled = false,
+  rows = 3,
+}: Props) {
   const ref = useRef<HTMLTextAreaElement | null>(null)
 
   // Runs on every value change so sample chips and clears resize too, not only typing.
@@ -27,17 +41,19 @@ export function PlaygroundSpeechTextInput({ value, onChange, running }: Props) {
   return (
     <textarea
       ref={ref}
-      id="pg-speech-text"
-      aria-label="Text to speak"
-      rows={3}
+      id={id}
+      aria-label={label}
+      rows={rows}
       className={cn(
-        'block w-full resize-none overflow-y-auto border-0 bg-transparent px-4 pt-3.5 pb-2 text-[13px] leading-6 text-fg outline-none placeholder:text-fg-faint transition-[color] duration-150',
+        'block w-full resize-none overflow-y-auto border-0 bg-transparent px-4 pt-3.5 pb-2 text-[13px] leading-6 text-fg outline-none transition-[color] duration-150 placeholder:text-fg-faint disabled:cursor-not-allowed',
         running && 'text-fg-dim',
       )}
-      placeholder="Type or paste text to speak…"
+      placeholder={placeholder}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      disabled={disabled}
       spellCheck={false}
+      autoComplete="off"
     />
   )
 }
