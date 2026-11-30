@@ -8,6 +8,8 @@ const LS_SIZE = 'playground-image-size'
 export type ImageEntry = {
   id: string
   prompt: string
+  size: string
+  renderMs: number
   images: Array<{ url: string; revisedPrompt?: string }>
 }
 
@@ -39,6 +41,7 @@ export function usePlaygroundImage() {
 
     const abort = new AbortController()
     abortRef.current = abort
+    const startedAt = performance.now()
 
     const apiKey = await loadApiKey()
     const headers: Record<string, string> = { 'content-type': 'application/json' }
@@ -69,7 +72,15 @@ export function usePlaygroundImage() {
           revisedPrompt: item.revised_prompt,
         }),
       )
-      setEntries((prev) => [{ id: `gen_${Date.now()}`, prompt: savedPrompt, images }, ...prev])
+      const entry = {
+        id: `gen_${Date.now()}`,
+        prompt: savedPrompt,
+        size,
+        renderMs: performance.now() - startedAt,
+        images,
+      }
+      // Oldest first: the feed reads top to bottom with the newest next to the composer.
+      setEntries((prev) => [...prev, entry])
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return
       setError(err instanceof Error ? err.message : String(err))
@@ -81,6 +92,10 @@ export function usePlaygroundImage() {
 
   const stop = useCallback(() => {
     abortRef.current?.abort()
+  }, [])
+
+  const removeEntry = useCallback((id: string) => {
+    setEntries((prev) => prev.filter((entry) => entry.id !== id))
   }, [])
 
   const clearEntries = useCallback(() => {
@@ -99,6 +114,7 @@ export function usePlaygroundImage() {
     error,
     generate,
     stop,
+    removeEntry,
     clearEntries,
   }
 }
