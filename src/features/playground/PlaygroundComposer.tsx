@@ -64,7 +64,7 @@ export function PlaygroundComposer({
     <div className={cn('mx-auto w-full', width === '920' && 'max-w-[920px]')}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: captures the run key bubbling from the inputs inside */}
       <div
-        className="overflow-hidden rounded border border-border-strong bg-surface-0 transition-[border-color] duration-100 focus-within:border-fg-faint"
+        className="overflow-hidden rounded-lg border border-border-strong bg-surface-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] transition-[border-color] duration-100 focus-within:border-fg-faint"
         onKeyDown={onKeyDown}
       >
         {header ? (

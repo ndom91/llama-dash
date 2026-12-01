@@ -142,7 +142,7 @@ export function PlaygroundChatTab({ chat }: Props) {
           {chat.messages.length > 0 ? <div className="h-1 shrink-0" aria-hidden="true" /> : null}
         </div>
 
-        <div className="border-t border-border bg-surface-1 px-4 pt-3 pb-3.5">
+        <div className="bg-surface-0 px-4 pb-4">
           <PlaygroundComposer
             width="full"
             meta={

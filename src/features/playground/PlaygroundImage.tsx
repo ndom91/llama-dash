@@ -98,7 +98,7 @@ export function PlaygroundImage() {
         ) : null}
       </div>
 
-      <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
+      <div className="bg-surface-0 px-6 pb-5">
         <PlaygroundComposer
           header={
             <>

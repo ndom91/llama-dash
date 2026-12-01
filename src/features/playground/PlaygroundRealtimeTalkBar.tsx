@@ -69,8 +69,8 @@ export function PlaygroundRealtimeTalkBar({
                 : 'listening for speech'
 
   return (
-    <div className="border-t border-border bg-surface-1 px-4 pt-3 pb-3.5">
-      <div className="overflow-hidden rounded border border-border-strong bg-surface-0 transition-[border-color] duration-100 focus-within:border-fg-faint">
+    <div className="bg-surface-0 px-4 pb-4">
+      <div className="overflow-hidden rounded-lg border border-border-strong bg-surface-1 shadow-[0_8px_24px_-12px_rgb(0_0_0/0.45)] transition-[border-color] duration-100 focus-within:border-fg-faint">
         <div className="flex flex-wrap items-center gap-3 px-3 py-3">
           {mode === 'push-to-talk' ? (
             <button
