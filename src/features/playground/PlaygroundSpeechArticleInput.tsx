@@ -55,18 +55,20 @@ export function PlaygroundSpeechArticleInput({
           onChange={(e) => onUrlChange(e.target.value)}
           disabled={running}
         />
-        <button
-          type="submit"
-          className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 font-mono text-[11px] text-fg-muted transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!url.trim() || extracting || running}
-        >
-          {extracting ? (
-            <Loader2 className="size-3 animate-spin" strokeWidth={2} aria-hidden="true" />
-          ) : (
-            <RotateCw className="size-3" strokeWidth={2} aria-hidden="true" />
-          )}
-          {article ? 'Re-extract' : 'Extract'}
-        </button>
+        {article ? (
+          <button
+            type="submit"
+            className="flex h-7 shrink-0 items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 font-mono text-[11px] text-fg-muted transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={!url.trim() || extracting || running}
+          >
+            {extracting ? (
+              <Loader2 className="size-3 animate-spin" strokeWidth={2} aria-hidden="true" />
+            ) : (
+              <RotateCw className="size-3" strokeWidth={2} aria-hidden="true" />
+            )}
+            Re-extract
+          </button>
+        ) : null}
       </form>
 
       {error ? <div className="px-3.5 pt-2.5 font-mono text-[11px] text-err">{error}</div> : null}

@@ -91,7 +91,7 @@ export function PlaygroundTranscribe() {
           header={<PlaygroundModelSelect id="pg-tx-model" value={tx.model} onChange={tx.setModel} />}
           toolbar={
             <>
-              <PlaygroundComposerChip label="lang" filled>
+              <PlaygroundComposerChip label="lang">
                 <input
                   aria-label="Language (blank auto-detects)"
                   className={`w-9 ${chipControlClass}`}

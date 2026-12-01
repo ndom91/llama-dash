@@ -39,11 +39,11 @@ export function PlaygroundSpeechToolbar({
         variant="theme"
       />
       <span className="h-4 w-px bg-border" aria-hidden="true" />
-      <PlaygroundComposerChip label="voice" filled>
+      <PlaygroundComposerChip label="voice">
         {voices ? (
           <select
             aria-label="Voice"
-            className={`select-native ${chipControlClass}`}
+            className={`select-native field-sizing-content ${chipControlClass}`}
             value={voice}
             onChange={(e) => onVoiceChange(e.target.value)}
           >
@@ -68,7 +68,7 @@ export function PlaygroundSpeechToolbar({
       <PlaygroundComposerChip label="format">
         <select
           aria-label="Format"
-          className={`select-native ${chipControlClass}`}
+          className={`select-native field-sizing-content ${chipControlClass}`}
           value={format}
           onChange={(e) => onFormatChange(e.target.value)}
         >

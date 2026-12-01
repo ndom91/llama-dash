@@ -118,10 +118,10 @@ export function PlaygroundImage() {
             </>
           }
           toolbar={
-            <PlaygroundComposerChip label="size" filled>
+            <PlaygroundComposerChip label="size">
               <select
                 aria-label="Image size"
-                className={`select-native ${chipControlClass}`}
+                className={`select-native field-sizing-content ${chipControlClass}`}
                 value={img.size}
                 onChange={(e) => img.setSize(e.target.value)}
               >

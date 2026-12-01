@@ -1,4 +1,4 @@
-import { Volume2 } from 'lucide-react'
+import { Link as LinkIcon, Volume2 } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { type ArticleExtractResponse, api } from '../../lib/api'
 import { splitSpeechIntoSegments } from '../../lib/playground-speech-segments'
@@ -59,6 +59,14 @@ export function PlaygroundSpeech() {
   const canRun =
     Boolean(speech.model) &&
     (mode === 'text' ? Boolean(textInput) && !overLimit : Boolean(article && articleText.trim()))
+  // Until an article is extracted, the primary button extracts instead of reading.
+  const needsExtract = mode === 'article' && !article
+  const canExtract = Boolean(articleUrl.trim()) && !articleLoading && !running
+  let runLabel = 'Read aloud'
+  if (mode === 'text') runLabel = 'Speak'
+  else if (needsExtract) runLabel = articleLoading ? 'Extracting…' : 'Extract'
+  const RunIcon = needsExtract ? LinkIcon : Volume2
+  const runIcon = <RunIcon className="size-3.5" strokeWidth={2} aria-hidden="true" />
 
   const extractArticle = useCallback(async () => {
     const url = articleUrl.trim()
@@ -211,11 +219,11 @@ export function PlaygroundSpeech() {
           }
           meta={meta}
           running={running}
-          canRun={canRun}
-          onRun={() => void run()}
+          canRun={needsExtract ? canExtract : canRun}
+          onRun={() => void (needsExtract ? extractArticle() : run())}
           onStop={speech.stop}
-          runLabel={mode === 'text' ? 'Speak' : 'Read aloud'}
-          runIcon={<Volume2 className="size-3.5" strokeWidth={2} aria-hidden="true" />}
+          runLabel={runLabel}
+          runIcon={runIcon}
           hint={hint}
         >
           {mode === 'text' ? (
