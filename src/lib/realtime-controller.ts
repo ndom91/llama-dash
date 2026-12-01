@@ -473,7 +473,8 @@ export function createRealtimeController(
         response.chunks.push(pcm)
         const responseId = event.response_id ?? target.activeResponseId
         if (!responseId || !target.silenced.has(responseId)) {
-          response.playStartedAt ??= target.playback.play(pcm, target.outputRate)
+          const startedAt = target.playback.play(pcm, target.outputRate)
+          response.playStartedAt ??= startedAt
         }
         return
       }
