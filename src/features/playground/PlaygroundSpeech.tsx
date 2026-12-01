@@ -132,7 +132,7 @@ export function PlaygroundSpeech() {
   } else {
     const chars = articleText.trim().length
     meta = article
-      ? `${chars.toLocaleString()} chars · ${articleChunks} chunks · ${formatAudioEstimate(chars / charsPerSec)} audio`
+      ? `${articleChunks} chunks · ${formatAudioEstimate(chars / charsPerSec)} audio`
       : ''
     hint = article ? 'paste a URL · ↵ extract · edit text before reading' : 'paste a URL · ↵ extract'
   }
