@@ -1,4 +1,4 @@
-import { FileAudio, Mic, Square } from 'lucide-react'
+import { FileAudio } from 'lucide-react'
 import { type DragEvent, useCallback, useRef, useState } from 'react'
 import { useElapsedMs } from '../../lib/use-elapsed'
 import { usePlaygroundTranscribe } from '../../lib/use-playground-transcribe'
@@ -8,6 +8,8 @@ import { PlaygroundEmptyState } from './PlaygroundEmptyState'
 import { PlaygroundModelSelect } from './PlaygroundModelSelect'
 import { formatSegmentTime, PlaygroundTranscribeResult } from './PlaygroundTranscribeResult'
 import { formatFileSize, PlaygroundTranscribeFileInput } from './PlaygroundTranscribeFileInput'
+
+const RESPONSE_FORMATS = ['json', 'verbose_json', 'text', 'srt', 'vtt']
 
 export function PlaygroundTranscribe() {
   const tx = usePlaygroundTranscribe()
@@ -94,35 +96,28 @@ export function PlaygroundTranscribe() {
             <>
               <PlaygroundComposerChip label="lang" filled>
                 <input
-                  aria-label="Language"
-                  className={`w-14 ${chipControlClass}`}
+                  aria-label="Language (blank auto-detects)"
+                  className={`w-9 ${chipControlClass}`}
+                  placeholder="auto"
+                  maxLength={8}
                   value={tx.language}
                   onChange={(e) => tx.setLanguage(e.target.value)}
                 />
               </PlaygroundComposerChip>
               <PlaygroundComposerChip label="output">
-                <input
+                <select
                   aria-label="Response format"
-                  className={`w-24 ${chipControlClass}`}
+                  className={`select-native field-sizing-content ${chipControlClass}`}
                   value={tx.responseFormat}
                   onChange={(e) => tx.setResponseFormat(e.target.value)}
-                />
+                >
+                  {RESPONSE_FORMATS.map((format) => (
+                    <option key={format} value={format}>
+                      {format}
+                    </option>
+                  ))}
+                </select>
               </PlaygroundComposerChip>
-              <span className="h-4 w-px bg-border" aria-hidden="true" />
-              <button
-                type="button"
-                className="flex h-7 items-center gap-1.5 rounded-sm bg-surface-2 px-2.5 font-mono text-[11px] text-fg-muted transition-[background-color,color,transform] duration-100 hover:bg-surface-3 hover:text-fg active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={tx.recording ? tx.stopRecording : tx.startRecording}
-                disabled={tx.loading}
-                aria-pressed={tx.recording}
-              >
-                {tx.recording ? (
-                  <Square className="size-2.5 fill-current" strokeWidth={0} aria-hidden="true" />
-                ) : (
-                  <Mic className="size-3" strokeWidth={2} aria-hidden="true" />
-                )}
-                {tx.recording ? 'Stop recording' : 'Record'}
-              </button>
             </>
           }
           meta={meta}
@@ -142,6 +137,9 @@ export function PlaygroundTranscribe() {
             durationLabel={tx.transcriptData?.duration != null ? formatSegmentTime(tx.transcriptData.duration) : null}
             onBrowse={() => fileInputRef.current?.click()}
             onClear={tx.clear}
+            onRecord={tx.startRecording}
+            onStopRecording={tx.stopRecording}
+            recordDisabled={tx.loading}
           />
         </PlaygroundComposer>
       </div>

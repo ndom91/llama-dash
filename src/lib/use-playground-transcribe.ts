@@ -3,7 +3,6 @@ import { loadString } from './playground-storage'
 import { usePlaygroundApiKey } from './use-playground-api-key'
 
 const LS_MODEL = 'playground-transcribe-model'
-const DEFAULT_LANGUAGE = 'auto-detect'
 const DEFAULT_RESPONSE_FORMAT = 'json'
 const MAX_FILE_SIZE = 20 * 1024 * 1024
 const LLAMA_CPP_AUDIO_TYPES = new Set(['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/flac'])
@@ -22,7 +21,7 @@ const ACCEPTED_TYPES = new Set([
 
 export function usePlaygroundTranscribe() {
   const [model, setModelState] = useState(() => loadString(LS_MODEL, ''))
-  const [language, setLanguage] = useState(DEFAULT_LANGUAGE)
+  const [language, setLanguage] = useState('')
   const [responseFormat, setResponseFormat] = useState(DEFAULT_RESPONSE_FORMAT)
   const [file, setFileState] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
@@ -74,7 +73,7 @@ export function usePlaygroundTranscribe() {
     formData.append('file', uploadFile, uploadFile.name)
     formData.append('model', model)
     formData.append('response_format', requestedResponseFormat)
-    if (requestedLanguage && requestedLanguage.toLowerCase() !== DEFAULT_LANGUAGE) {
+    if (requestedLanguage) {
       formData.append('language', requestedLanguage)
     }
 
