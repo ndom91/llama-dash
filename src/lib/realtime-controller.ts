@@ -59,6 +59,7 @@ type ResponseState = {
   chunks: Array<Int16Array>
   firstTextAt: number | null
   firstAudioAt: number | null
+  playStartedAt: number | null
 }
 
 type Connection = {
@@ -446,6 +447,7 @@ export function createRealtimeController(
           chunks: [],
           firstTextAt: null,
           firstAudioAt: null,
+          playStartedAt: null,
         })
         target.commitAt = null
         ui.setResponseActive(true)
@@ -470,7 +472,9 @@ export function createRealtimeController(
         response.firstAudioAt ??= Date.now()
         response.chunks.push(pcm)
         const responseId = event.response_id ?? target.activeResponseId
-        if (!responseId || !target.silenced.has(responseId)) target.playback.play(pcm, target.outputRate)
+        if (!responseId || !target.silenced.has(responseId)) {
+          response.playStartedAt ??= target.playback.play(pcm, target.outputRate)
+        }
         return
       }
 
@@ -527,6 +531,8 @@ export function createRealtimeController(
       cancelled: status !== 'completed',
       audioUrl: audio?.url ?? null,
       audioSeconds: audio?.seconds ?? null,
+      // The streamed audio usually outlasts the response, so the replay card mirrors it until it drains.
+      liveStartedAt: target.playback.isScheduled() ? response.playStartedAt : null,
       outputTokens,
       firstAudioMs: last.firstAudioMs,
       totalMs: last.totalMs,
@@ -544,6 +550,11 @@ export function createRealtimeController(
   function stopPlayback(target: Connection) {
     target.playback.stop()
     ui.setAssistantSpeaking(false)
+    ui.setTurns((prev) =>
+      prev.some((turn) => turn.liveStartedAt != null)
+        ? prev.map((turn) => (turn.liveStartedAt != null ? { ...turn, liveStartedAt: null } : turn))
+        : prev,
+    )
   }
 
   function assistantBusy(target: Connection): boolean {

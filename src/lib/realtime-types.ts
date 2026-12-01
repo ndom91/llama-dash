@@ -43,6 +43,8 @@ export type RealtimeTurn = {
   createdAt: number
   audioUrl: string | null
   audioSeconds: number | null
+  /** Wall-clock ms when streamed playback of this turn began; set while that playback is still running. */
+  liveStartedAt: number | null
   outputTokens: number | null
   firstAudioMs: number | null
   totalMs: number | null
@@ -85,6 +87,7 @@ export function emptyTurn(role: RealtimeTurn['role']): Omit<RealtimeTurn, 'id' |
     cancelled: false,
     audioUrl: null,
     audioSeconds: null,
+    liveStartedAt: null,
     outputTokens: null,
     firstAudioMs: null,
     totalMs: null,

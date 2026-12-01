@@ -21,6 +21,8 @@ export function PlaygroundRealtime() {
   const rt = usePlaygroundRealtime()
   const { data: models } = useModels()
   const scrollRef = useRef<HTMLDivElement>(null)
+  // Measured on scroll, not after an update: a new reply card can be taller than any "near the bottom" margin.
+  const stickToBottomRef = useRef(true)
   const pushToTalk = rt.status === 'connected' && rt.mode === 'push-to-talk' && rt.micState === 'live'
   const { startTalking, stopTalking } = rt
 
@@ -50,7 +52,7 @@ export function PlaygroundRealtime() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: follow new turns and streamed text
   useEffect(() => {
     const el = scrollRef.current
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTo({ top: el.scrollHeight })
+    if (el && stickToBottomRef.current) el.scrollTo({ top: el.scrollHeight })
   }, [rt.turns])
 
   const statusLabel =
@@ -112,7 +114,14 @@ export function PlaygroundRealtime() {
           ) : null}
         </div>
 
-        <div ref={scrollRef} className="flex flex-1 flex-col gap-3 overflow-y-auto bg-surface-0 px-4 pt-5 pb-4">
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            const el = e.currentTarget
+            stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32
+          }}
+          className="flex flex-1 flex-col gap-3 overflow-y-auto bg-surface-0 px-4 pt-5 pb-4"
+        >
           {rt.micSupport === 'insecure' ? (
             <Notice>
               The browser only allows microphone access on HTTPS or localhost, and this page is served over plain HTTP.
@@ -148,7 +157,9 @@ export function PlaygroundRealtime() {
               </span>
             </div>
           ) : (
-            rt.turns.map((turn) => <PlaygroundRealtimeTurn key={turn.id} turn={turn} model={rt.model} />)
+            rt.turns.map((turn) => (
+              <PlaygroundRealtimeTurn key={turn.id} turn={turn} model={rt.model} onStopLive={rt.interrupt} />
+            ))
           )}
         </div>
 
