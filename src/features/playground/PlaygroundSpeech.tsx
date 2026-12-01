@@ -10,7 +10,7 @@ import { PlaygroundComposer } from './PlaygroundComposer'
 import { PlaygroundEmptyState, type PlaygroundSample } from './PlaygroundEmptyState'
 import { PlaygroundModelSelect } from './PlaygroundModelSelect'
 import { PlaygroundSpeechEntryCard } from './PlaygroundSpeechEntryCard'
-import { estimateRenderProgress, PlaygroundSpeechPendingCard } from './PlaygroundSpeechPendingCard'
+import { PlaygroundSpeechPendingCard } from './PlaygroundSpeechPendingCard'
 import { type SpeechMode, PlaygroundSpeechToolbar } from './PlaygroundSpeechToolbar'
 import { PlaygroundTextInput } from './PlaygroundTextInput'
 import { formatAudioEstimate, formatRuntime, measureSpeechRates } from './playgroundSpeechUtils'
@@ -107,17 +107,14 @@ export function PlaygroundSpeech() {
   useScrollToBottom(feedRef, speech.entries.length + (pending ? 1 : 0))
 
   let meta: string
-  let progress: number | null = null
   let hint: string
   if (running && pending) {
     meta = `rendering · ${(elapsedMs / 1000).toFixed(1)}s · ${speech.model}`
-    progress = estimateRenderProgress(elapsedMs / 1000, pending.input.length / charsPerSec, realtimeFactor)
     hint = 'text stays editable · esc stops'
   } else if (running) {
     const done = readingEntry?.segments?.length ?? 0
     const total = readingEntry?.totalSegments ?? 1
     meta = `reading · chunk ${Math.min(done + 1, total)} / ${total} · ${formatRuntime(elapsedMs / 1000)}`
-    progress = done / total
     hint = 'finished chunks play while the rest render'
   } else if (mode === 'text') {
     meta = overLimit
@@ -214,7 +211,6 @@ export function PlaygroundSpeech() {
           }
           meta={meta}
           running={running}
-          progress={progress}
           canRun={canRun}
           onRun={() => void run()}
           onStop={speech.stop}

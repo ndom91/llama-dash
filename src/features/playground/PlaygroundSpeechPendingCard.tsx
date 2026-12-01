@@ -41,7 +41,7 @@ export function PlaygroundSpeechPendingCard({
 }
 
 /** Elapsed share of the expected render time, held below 100% until audio arrives. */
-export function estimateRenderProgress(elapsedSec: number, estimatedAudioSec: number, realtimeFactor: number) {
+function estimateRenderProgress(elapsedSec: number, estimatedAudioSec: number, realtimeFactor: number) {
   const expectedRenderSec = estimatedAudioSec / Math.max(realtimeFactor, 0.1)
   return expectedRenderSec > 0 ? Math.min(elapsedSec / expectedRenderSec, 0.95) : 0
 }

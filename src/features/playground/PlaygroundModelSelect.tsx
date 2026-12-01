@@ -20,7 +20,7 @@ export function PlaygroundModelSelect({ id, value, onChange }: Props) {
       {selected ? <StatusDot tone={stateTone(selected.state, selected.running)} /> : null}
       <select
         id={id}
-        className="select-native field-sizing-content min-w-0 max-w-full border-0 bg-transparent py-0 font-mono text-[13px] font-medium text-fg outline-none"
+        className="select-native field-sizing-content min-w-0 max-w-full border-0 bg-transparent py-0 font-mono text-xs font-medium text-fg outline-none"
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >

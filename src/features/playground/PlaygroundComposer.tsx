@@ -1,7 +1,6 @@
 import { Square } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useEffect } from 'react'
 import { cn } from '../../lib/cn'
-import { PlaygroundProgressLine } from './PlaygroundProgressLine'
 
 type Props = {
   /** Input area above the toolbar. */
@@ -12,8 +11,6 @@ type Props = {
   toolbar?: ReactNode
   meta: ReactNode
   running: boolean
-  /** Shown as the top progress line while running; omit when progress is unknown. */
-  progress?: number | null
   canRun: boolean
   onRun: () => void
   onStop: () => void
@@ -34,7 +31,6 @@ export function PlaygroundComposer({
   toolbar,
   meta,
   running,
-  progress = null,
   canRun,
   onRun,
   onStop,
@@ -68,10 +64,9 @@ export function PlaygroundComposer({
     <div className={cn('mx-auto w-full', width === '920' && 'max-w-[920px]')}>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: captures the run key bubbling from the inputs inside */}
       <div
-        className="relative overflow-hidden rounded border border-border-strong bg-surface-0 transition-[border-color] duration-100 focus-within:border-fg-faint"
+        className="overflow-hidden rounded border border-border-strong bg-surface-0 transition-[border-color] duration-100 focus-within:border-fg-faint"
         onKeyDown={onKeyDown}
       >
-        {running && progress != null ? <PlaygroundProgressLine progress={progress} /> : null}
         {header ? (
           <div className="flex min-h-9 items-center gap-3 border-b border-border px-3.5 py-1.5">{header}</div>
         ) : null}
