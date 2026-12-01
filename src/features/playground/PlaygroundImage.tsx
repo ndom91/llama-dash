@@ -61,22 +61,6 @@ export function PlaygroundImage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-4 border-b border-border bg-surface-1/70 px-6 py-3">
-        <PlaygroundModelSelect id="pg-img-model" value={img.model} onChange={img.setModel} />
-        {img.entries.length > 0 ? (
-          <Tooltip label="Clear">
-            <button
-              type="button"
-              className="ml-auto flex h-6 w-6 items-center justify-center rounded-sm bg-transparent text-fg-dim transition-[background-color,color,transform] duration-100 hover:bg-surface-2 hover:text-fg active:scale-[0.96]"
-              onClick={img.clearEntries}
-              aria-label="Clear images"
-            >
-              <Trash2 className="size-3.5 shrink-0" strokeWidth={2} />
-            </button>
-          </Tooltip>
-        ) : null}
-      </div>
-
       <div ref={feedRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-0 px-6 pt-5 pb-4">
         {img.entries.length > 0 || pending ? (
           <div className="mx-auto mt-auto flex w-full max-w-[920px] flex-col gap-4">
@@ -116,6 +100,23 @@ export function PlaygroundImage() {
 
       <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
         <PlaygroundComposer
+          header={
+            <>
+              <PlaygroundModelSelect id="pg-img-model" value={img.model} onChange={img.setModel} />
+              {img.entries.length > 0 ? (
+                <Tooltip label="Clear">
+                  <button
+                    type="button"
+                    className="ml-auto flex h-6 w-6 items-center justify-center rounded-sm bg-transparent text-fg-dim transition-[background-color,color,transform] duration-100 hover:bg-surface-2 hover:text-fg active:scale-[0.96]"
+                    onClick={img.clearEntries}
+                    aria-label="Clear images"
+                  >
+                    <Trash2 className="size-3.5 shrink-0" strokeWidth={2} />
+                  </button>
+                </Tooltip>
+              ) : null}
+            </>
+          }
           toolbar={
             <PlaygroundComposerChip label="size" filled>
               <select
@@ -144,7 +145,6 @@ export function PlaygroundImage() {
           runLabel="Generate"
           runIcon={<ImageIcon className="size-3.5" strokeWidth={2} aria-hidden="true" />}
           hint={running ? 'prompt stays editable · esc stops' : '↵ new line · ⌘↵ generate'}
-          modelHint={img.model || 'no model selected'}
         >
           <PlaygroundTextInput
             id="pg-img-prompt"

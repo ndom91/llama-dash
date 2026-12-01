@@ -61,10 +61,6 @@ export function PlaygroundTranscribe() {
       }}
       onDrop={handleDrop}
     >
-      <div className="flex items-center gap-4 border-b border-border bg-surface-1/70 px-6 py-3">
-        <PlaygroundModelSelect id="pg-tx-model" value={tx.model} onChange={tx.setModel} />
-      </div>
-
       <input
         ref={fileInputRef}
         type="file"
@@ -92,6 +88,7 @@ export function PlaygroundTranscribe() {
 
       <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
         <PlaygroundComposer
+          header={<PlaygroundModelSelect id="pg-tx-model" value={tx.model} onChange={tx.setModel} />}
           toolbar={
             <>
               <PlaygroundComposerChip label="lang" filled>
@@ -128,7 +125,6 @@ export function PlaygroundTranscribe() {
           runLabel="Transcribe"
           runIcon={<FileAudio className="size-3.5" strokeWidth={2} aria-hidden="true" />}
           hint={tx.loading ? 'esc stops' : 'drop a file anywhere · ⌘↵ transcribe'}
-          modelHint={tx.model || 'no model selected'}
         >
           <PlaygroundTranscribeFileInput
             file={tx.file}

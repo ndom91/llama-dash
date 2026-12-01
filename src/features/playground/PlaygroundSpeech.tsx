@@ -141,11 +141,6 @@ export function PlaygroundSpeech() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-4 border-b border-border bg-surface-1/70 px-6 py-3">
-        <PlaygroundModelSelect id="pg-speech-model" value={speech.model} onChange={speech.setModel} />
-        {speech.model ? <span className="ml-auto font-mono text-[11px] text-fg-dim">{capabilities}</span> : null}
-      </div>
-
       <div ref={feedRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-surface-0 px-6 pt-5 pb-4">
         {speech.entries.length > 0 || pending ? (
           <div className="mx-auto mt-auto flex w-full max-w-[920px] flex-col gap-4">
@@ -198,6 +193,14 @@ export function PlaygroundSpeech() {
 
       <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
         <PlaygroundComposer
+          header={
+            <>
+              <PlaygroundModelSelect id="pg-speech-model" value={speech.model} onChange={speech.setModel} />
+              {speech.model ? (
+                <span className="ml-auto shrink-0 font-mono text-[11px] text-fg-dim">{capabilities}</span>
+              ) : null}
+            </>
+          }
           toolbar={
             <PlaygroundSpeechToolbar
               mode={mode}
@@ -218,7 +221,6 @@ export function PlaygroundSpeech() {
           runLabel={mode === 'text' ? 'Speak' : 'Read aloud'}
           runIcon={<Volume2 className="size-3.5" strokeWidth={2} aria-hidden="true" />}
           hint={hint}
-          modelHint={speech.model || 'no model selected'}
         >
           {mode === 'text' ? (
             <PlaygroundTextInput

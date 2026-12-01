@@ -6,6 +6,8 @@ import { PlaygroundProgressLine } from './PlaygroundProgressLine'
 type Props = {
   /** Input area above the toolbar. */
   children: ReactNode
+  /** Strip across the top of the card, e.g. the model picker. */
+  header?: ReactNode
   /** Left side of the toolbar row: mode toggles and setting chips. */
   toolbar?: ReactNode
   meta: ReactNode
@@ -20,7 +22,7 @@ type Props = {
   /** `enter` runs on ↵ (⇧↵ stays a newline), as chat expects; ⌘↵ always runs. */
   runKey?: 'mod-enter' | 'enter'
   hint: ReactNode
-  modelHint: ReactNode
+  modelHint?: ReactNode
   /** `full` fills a narrow column, such as chat between its rails. */
   width?: '920' | 'full'
 }
@@ -28,6 +30,7 @@ type Props = {
 /** Docked composer card shared by the playground tabs: input on top, one toolbar row along the bottom. */
 export function PlaygroundComposer({
   children,
+  header,
   toolbar,
   meta,
   running,
@@ -69,6 +72,9 @@ export function PlaygroundComposer({
         onKeyDown={onKeyDown}
       >
         {running && progress != null ? <PlaygroundProgressLine progress={progress} /> : null}
+        {header ? (
+          <div className="flex min-h-9 items-center gap-3 border-b border-border px-3.5 py-1.5">{header}</div>
+        ) : null}
         {children}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-2.5 pt-1.5 pb-2.5">
           {toolbar}
