@@ -1,17 +1,22 @@
 import { StatusDot, stateTone } from '../../components/StatusDot'
 import { useModels } from '../../lib/queries'
+import type { EndpointType } from '../connect/endpointTypes'
+import { playgroundModels } from './playgroundModelFilter'
 
 type Props = {
   id: string
+  /** Lists only models whose capabilities support this type. */
+  type: EndpointType
   value: string
   onChange: (model: string) => void
 }
 
 /** Model picker for the composer header strip, grouped into local and peer models. */
-export function PlaygroundModelSelect({ id, value, onChange }: Props) {
-  const { data: models } = useModels()
-  const localModels = models?.filter((m) => m.kind === 'local') ?? []
-  const peerModels = models?.filter((m) => m.kind === 'peer') ?? []
+export function PlaygroundModelSelect({ id, type, value, onChange }: Props) {
+  const { data } = useModels()
+  const models = playgroundModels(data ?? [], type, value)
+  const localModels = models.filter((m) => m.kind === 'local')
+  const peerModels = models.filter((m) => m.kind === 'peer')
   const selected = localModels.find((m) => m.id === value)
 
   return (

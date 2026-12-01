@@ -102,7 +102,7 @@ export function PlaygroundImage() {
         <PlaygroundComposer
           header={
             <>
-              <PlaygroundModelSelect id="pg-img-model" value={img.model} onChange={img.setModel} />
+              <PlaygroundModelSelect id="pg-img-model" type="image" value={img.model} onChange={img.setModel} />
               {img.entries.length > 0 ? (
                 <Tooltip label="Clear">
                   <button

@@ -88,7 +88,7 @@ export function PlaygroundTranscribe() {
 
       <div className="border-t border-border bg-surface-1 px-6 pt-3.5 pb-4">
         <PlaygroundComposer
-          header={<PlaygroundModelSelect id="pg-tx-model" value={tx.model} onChange={tx.setModel} />}
+          header={<PlaygroundModelSelect id="pg-tx-model" type="transcribe" value={tx.model} onChange={tx.setModel} />}
           toolbar={
             <>
               <PlaygroundComposerChip label="lang">

@@ -200,7 +200,12 @@ export function PlaygroundSpeech() {
         <PlaygroundComposer
           header={
             <>
-              <PlaygroundModelSelect id="pg-speech-model" value={speech.model} onChange={speech.setModel} />
+              <PlaygroundModelSelect
+                id="pg-speech-model"
+                type="speech"
+                value={speech.model}
+                onChange={speech.setModel}
+              />
               {speech.model ? (
                 <span className="ml-auto shrink-0 font-mono text-[11px] text-fg-dim">{capabilities}</span>
               ) : null}

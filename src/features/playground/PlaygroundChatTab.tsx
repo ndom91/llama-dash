@@ -10,6 +10,7 @@ import { useModels } from '../../lib/queries'
 import { useElapsedMs } from '../../lib/use-elapsed'
 import type { usePlaygroundChat } from '../../lib/use-playground-chat'
 import { formatContextLength } from '../models/modelUtils'
+import { playgroundModels } from './playgroundModelFilter'
 
 type Props = {
   chat: ReturnType<typeof usePlaygroundChat>
@@ -57,7 +58,7 @@ export function PlaygroundChatTab({ chat }: Props) {
       <PlaygroundSession
         model={chat.model}
         setModel={chat.setModel}
-        models={models ?? []}
+        models={playgroundModels(models ?? [], 'text', chat.model)}
         systemPrompt={chat.systemPrompt}
         setSystemPrompt={chat.setSystemPrompt}
         sampling={chat.sampling}
