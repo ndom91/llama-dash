@@ -23,6 +23,8 @@ type Props = {
   liveStartedAt?: number | null
   /** Stops the external playback; called when the user takes over the player. */
   onStopLive?: () => void
+  /** More audio is still arriving, so reaching the current end does not end live playback. */
+  streaming?: boolean
 }
 
 export function PlaygroundSpeechPreviewPlayer({
@@ -36,6 +38,7 @@ export function PlaygroundSpeechPreviewPlayer({
   format: formatOverride,
   liveStartedAt = null,
   onStopLive,
+  streaming = false,
 }: Props) {
   const format = formatOverride ?? audioFormatFromUrl(src)
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -53,7 +56,7 @@ export function PlaygroundSpeechPreviewPlayer({
 
   // The hint often arrives after autoplay has started (duration is measured
   // asynchronously), so only adopt it; playback state is owned by the <audio>
-  // events, and callers remount the player per src.
+  // events. Callers remount the player per src, except a streaming realtime reply whose src grows in place.
   useEffect(() => {
     if (durationHint != null) setDuration(durationHint)
   }, [durationHint])
@@ -163,6 +166,11 @@ export function PlaygroundSpeechPreviewPlayer({
     let raf = 0
     const tick = () => {
       const elapsed = Math.max(0, (Date.now() - liveStartedAt) / 1000)
+      if (streaming) {
+        setCurrentTime(duration > 0 ? Math.min(elapsed, duration) : elapsed)
+        raf = requestAnimationFrame(tick)
+        return
+      }
       if (duration > 0 && elapsed >= duration) {
         setCurrentTime(duration)
         setLiveDone(true)
@@ -173,7 +181,7 @@ export function PlaygroundSpeechPreviewPlayer({
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [live, liveStartedAt, duration])
+  }, [live, liveStartedAt, duration, streaming])
 
   // Taking over the player stops the mirrored playback so the two never overlap.
   const takeOver = useCallback(() => {

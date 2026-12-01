@@ -76,13 +76,14 @@ export const PlaygroundRealtimeTurn = memo(function PlaygroundRealtimeTurn({ tur
           <div className="text-[12px] text-fg-dim">No text or audio in this response.</div>
         ) : null}
         {audioUrl ? (
+          // Not keyed by src: a streaming reply swaps in a longer preview WAV every few hundred ms.
           <PlaygroundSpeechPreviewPlayer
-            key={audioUrl}
             src={audioUrl}
             durationHint={turn.audioSeconds}
             onDownload={download}
             format="wav"
             liveStartedAt={turn.liveStartedAt}
+            streaming={turn.pending}
             onStopLive={onStopLive}
           />
         ) : null}

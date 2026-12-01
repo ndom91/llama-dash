@@ -52,6 +52,10 @@ const LEVEL_UPDATE_MS = 80
 const EVENT_FLUSH_MS = 50
 const MAX_EVENTS = 400
 const MAX_TURNS = 50
+/** How often a streaming reply's card gets a fresh WAV of the audio received so far. */
+const PREVIEW_MS = 500
+/** Grace period before a replaced preview URL is revoked, so a player still decoding it can finish. */
+const PREVIEW_RELEASE_MS = 5000
 
 type ResponseState = {
   turnId: string
@@ -60,6 +64,8 @@ type ResponseState = {
   firstTextAt: number | null
   firstAudioAt: number | null
   playStartedAt: number | null
+  previewUrl: string | null
+  previewAt: number
 }
 
 type Connection = {
@@ -448,6 +454,8 @@ export function createRealtimeController(
           firstTextAt: null,
           firstAudioAt: null,
           playStartedAt: null,
+          previewUrl: null,
+          previewAt: 0,
         })
         target.commitAt = null
         ui.setResponseActive(true)
@@ -476,6 +484,7 @@ export function createRealtimeController(
           const startedAt = target.playback.play(pcm, target.outputRate)
           response.playStartedAt ??= startedAt
         }
+        if (Date.now() - response.previewAt >= PREVIEW_MS) publishPreview(target, response, responseId)
         return
       }
 
@@ -516,9 +525,36 @@ export function createRealtimeController(
     return responseId ? (target.responses.get(responseId) ?? null) : null
   }
 
+  // The card shows up with the first audio instead of waiting for response.done,
+  // which arrives seconds into playback because generation outruns real time.
+  function publishPreview(target: Connection, response: ResponseState, responseId: string | null) {
+    const audio = wavUrl(response.chunks, target.outputRate)
+    if (!audio) return
+    response.previewAt = Date.now()
+    releasePreview(response)
+    response.previewUrl = audio.url
+    const live = !responseId || !target.silenced.has(responseId)
+    updateTurn(response.turnId, () => ({
+      audioUrl: audio.url,
+      audioSeconds: audio.seconds,
+      liveStartedAt: live ? response.playStartedAt : null,
+    }))
+  }
+
+  function releasePreview(response: ResponseState) {
+    const url = response.previewUrl
+    if (!url) return
+    response.previewUrl = null
+    setTimeout(() => {
+      URL.revokeObjectURL(url)
+      urls.delete(url)
+    }, PREVIEW_RELEASE_MS)
+  }
+
   function finishResponse(target: Connection, response: ResponseState, status: string, outputTokens: number | null) {
     const now = Date.now()
     const audio = wavUrl(response.chunks, target.outputRate)
+    releasePreview(response)
     const last: RealtimeLastResponse = {
       status,
       firstTextMs: response.firstTextAt != null ? response.firstTextAt - response.startedAt : null,
