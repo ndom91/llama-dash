@@ -54,9 +54,16 @@ async function diffRunning() {
         db.insert(schema.modelEvents).values(row).run()
       }
       publishAdminEvent('model.changed', { events: inserts.map((row) => ({ modelId: row.modelId, event: row.event })) })
-      // A lone load is the only case where memory growth is attributable to one model.
-      if (inserts.length === 1 && inserts[0].event === 'load' && lastPollAt != null) {
-        scheduleFootprintMeasurement(inserts[0].modelId, lastPollAt)
+      // A lone load is the only case where memory growth is attributable to one model. Another model
+      // still starting is also allocating, so its growth would be charged to this one.
+      const [only] = inserts
+      if (
+        inserts.length === 1 &&
+        only.event === 'load' &&
+        lastPollAt != null &&
+        running.every((model) => model.model === only.modelId || model.state === 'ready')
+      ) {
+        scheduleFootprintMeasurement(only.modelId, lastPollAt)
       }
     }
 

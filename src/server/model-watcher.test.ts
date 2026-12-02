@@ -3,7 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 const { listRunning } = vi.hoisted(() => ({ listRunning: vi.fn() }))
 vi.mock('./inference/backend.ts', () => ({ inferenceBackend: { listRunning } }))
 vi.mock('./db/index.ts', () => ({
-  db: { select: () => ({ from: () => ({ orderBy: () => ({ all: () => [] }) }) }) },
+  db: {
+    select: () => ({ from: () => ({ orderBy: () => ({ all: () => [] }) }) }),
+    insert: () => ({ values: () => ({ run: () => {} }) }),
+  },
   schema: { modelEvents: { modelId: {}, event: {}, timestamp: {} } },
 }))
 vi.mock('./admin/events.ts', () => ({ publishAdminEvent: vi.fn() }))
@@ -32,4 +35,20 @@ it('does not overlap model polls and resumes after a poll completes', async () =
   finish([])
   await vi.advanceTimersByTimeAsync(15_000)
   expect(listRunning).toHaveBeenCalledTimes(2)
+})
+
+it('skips the footprint of a lone load while another model is still starting', async () => {
+  vi.useFakeTimers()
+  vi.resetModules()
+  const running = (model: string, state: string) => ({ model, state })
+  listRunning
+    .mockReset()
+    .mockResolvedValueOnce([])
+    .mockResolvedValueOnce([running('big', 'starting')])
+    .mockResolvedValue([running('big', 'starting'), running('small', 'ready')])
+  const { startModelWatcher } = await import('./model-watcher')
+  const { scheduleFootprintMeasurement } = await import('./model-footprints.ts')
+  startModelWatcher()
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(vi.mocked(scheduleFootprintMeasurement).mock.calls.map(([modelId]) => modelId)).toEqual(['big'])
 })
