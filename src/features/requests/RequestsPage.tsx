@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
@@ -612,7 +613,9 @@ export function RequestsPage() {
                   </span>
                 </div>
                 {isLoading ? (
-                  <div className="empty-state">Loading requests…</div>
+                  <div className="empty-state">
+                    <ShimmerText text="Loading requests…" />
+                  </div>
                 ) : rows.length === 0 && emptySetFilters.length > 0 ? (
                   <div className="empty-state">
                     no {emptySetFilters.map((f) => f.noun).join(' or ')} selected.{' '}
@@ -829,7 +832,7 @@ export function RequestsPage() {
                           />
                         ) : isFetchingNextPage ? (
                           <div className="empty-state" style={{ paddingBlock: 8 }} role="status">
-                            Loading older requests…
+                            <ShimmerText text="Loading older requests…" />
                           </div>
                         ) : null}
                       </div>

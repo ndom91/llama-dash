@@ -85,6 +85,7 @@ src/
     ThemeToggle.tsx         · segmented light/dark/system theme control
     Checkbox.tsx            · native checkbox with animated tick (`CheckMark` for decorative boxes)
     TextSwap.tsx            · in-place cross-fade for pending button labels
+    ShimmerText.tsx         · `.t-shimmer` sweep for loading labels (keeps `data-text` in sync)
     NumberPopIn.tsx         · per-digit pop-in when a stat value changes (not on first render)
     TopBar.tsx, Tooltip.tsx, CopyableCode.tsx
   lib/

@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { RequestsHistogramSkeleton } from '../../components/skeleton/RequestsHistogramSkeleton'
 
 const ROWS = Array.from({ length: 10 }, (_, index) => `request-row-${index}`)
@@ -31,7 +32,7 @@ export function RequestsPageSkeleton() {
         <section className="panel !rounded-none !border-x-0 !border-t-0 !bg-surface-1 flex min-h-0 flex-1 flex-col">
           <div className="panel-head bg-transparent px-4">
             <span className="panel-title">Log</span>
-            <span className="panel-sub">loading rows…</span>
+            <ShimmerText className="panel-sub" text="loading rows…" />
             <span className="ml-auto font-mono text-[11px] text-fg-dim">↑↓ navigate · ⏎ open · / search</span>
           </div>
 

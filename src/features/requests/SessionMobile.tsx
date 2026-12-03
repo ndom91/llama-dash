@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
@@ -305,7 +306,7 @@ export function SessionMobileDetail({
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-3.5 py-4">
         {captured.isPending ? (
           <p role="status" className="font-mono text-xs text-fg-dim">
-            Loading detail…
+            <ShimmerText text="Loading detail…" />
           </p>
         ) : captured.error ? (
           <p role="alert" className="text-xs text-err">

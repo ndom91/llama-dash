@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { useNavigate } from '@tanstack/react-router'
 import { Suspense, lazy, useCallback } from 'react'
 import { PageHeader } from '../../components/PageHeader'
@@ -70,7 +71,9 @@ export function PlaygroundPage({ searchTab }: Props) {
 function PlaygroundTabPending({ label }: { label: string }) {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-1 p-6">
-      <div className="font-mono text-xs text-fg-dim">loading {label} workspace...</div>
+      <div className="font-mono text-xs text-fg-dim">
+        <ShimmerText text={`loading ${label} workspace…`} />
+      </div>
     </div>
   )
 }

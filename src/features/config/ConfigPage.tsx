@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { AlertTriangle, AlignLeft, Check, Loader2, RefreshCw, Save } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { parseDocument } from 'yaml'
@@ -196,7 +197,9 @@ export function ConfigPage() {
         />
 
         {loadState.status === 'loading' ? (
-          <div className="empty-state px-6 max-md:px-3">loading config…</div>
+          <div className="empty-state px-6 max-md:px-3">
+            <ShimmerText text="loading config…" />
+          </div>
         ) : loadState.status === 'unavailable' ? (
           <div className="empty-state px-6 max-md:px-3">
             {configUnsupported ? (

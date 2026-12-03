@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { useHotkey } from '@tanstack/react-hotkeys'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
@@ -414,7 +415,7 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
                 </dl>
               ) : (
                 <div className="mono text-[11px] text-fg-dim">
-                  {isMetadataLoading ? 'loading routing detail…' : 'no routing rule matched'}
+                  {isMetadataLoading ? <ShimmerText text="loading routing detail…" /> : 'no routing rule matched'}
                 </div>
               )}
             </DetailSection>
