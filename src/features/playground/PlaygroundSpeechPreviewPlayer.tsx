@@ -19,6 +19,12 @@ type Props = {
   totalLabel?: string
   /** Overrides the format read from a data: URL (blob: URLs carry none). */
   format?: string
+  /** Wall-clock ms when this audio started playing elsewhere (realtime Web Audio); the player mirrors that playback. */
+  liveStartedAt?: number | null
+  /** Stops the external playback; called when the user takes over the player. */
+  onStopLive?: () => void
+  /** More audio is still arriving, so reaching the current end does not end live playback. */
+  streaming?: boolean
 }
 
 export function PlaygroundSpeechPreviewPlayer({
@@ -30,6 +36,9 @@ export function PlaygroundSpeechPreviewPlayer({
   clockOffsetSec = 0,
   totalLabel,
   format: formatOverride,
+  liveStartedAt = null,
+  onStopLive,
+  streaming = false,
 }: Props) {
   const format = formatOverride ?? audioFormatFromUrl(src)
   const audioRef = useRef<HTMLAudioElement | null>(null)
@@ -41,10 +50,13 @@ export function PlaygroundSpeechPreviewPlayer({
   const [isPlaying, setIsPlaying] = useState(false)
   const [buffer, setBuffer] = useState<AudioBuffer | null>(null)
   const [waveformWidth, setWaveformWidth] = useState(0)
+  const [liveDone, setLiveDone] = useState(false)
+  const live = liveStartedAt != null && !liveDone
+  const showPlaying = isPlaying || live
 
   // The hint often arrives after autoplay has started (duration is measured
   // asynchronously), so only adopt it; playback state is owned by the <audio>
-  // events, and callers remount the player per src.
+  // events. Callers remount the player per src, except a streaming realtime reply whose src grows in place.
   useEffect(() => {
     if (durationHint != null) setDuration(durationHint)
   }, [durationHint])
@@ -148,6 +160,37 @@ export function PlaygroundSpeechPreviewPlayer({
     }
   }, [isPlaying])
 
+  // shortcut: progress follows wall-clock time, so a playback underrun makes it run slightly ahead of the audio.
+  useEffect(() => {
+    if (!live || liveStartedAt == null) return
+    let raf = 0
+    const tick = () => {
+      const elapsed = Math.max(0, (Date.now() - liveStartedAt) / 1000)
+      if (streaming) {
+        setCurrentTime(duration > 0 ? Math.min(elapsed, duration) : elapsed)
+        raf = requestAnimationFrame(tick)
+        return
+      }
+      if (duration > 0 && elapsed >= duration) {
+        setCurrentTime(duration)
+        setLiveDone(true)
+        return
+      }
+      setCurrentTime(elapsed)
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [live, liveStartedAt, duration, streaming])
+
+  // Taking over the player stops the mirrored playback so the two never overlap.
+  const takeOver = useCallback(() => {
+    if (!live) return false
+    setLiveDone(true)
+    onStopLive?.()
+    return true
+  }, [live, onStopLive])
+
   const barCount = waveformBarCount(waveformWidth)
 
   const peaks = useMemo(() => {
@@ -163,12 +206,13 @@ export function PlaygroundSpeechPreviewPlayer({
       const audio = audioRef.current
       const node = waveformRef.current
       if (!audio || !node || duration <= 0) return
+      takeOver()
       const rect = node.getBoundingClientRect()
       const ratio = Math.min(Math.max((clientX - rect.left) / rect.width, 0), 1)
       audio.currentTime = ratio * duration
       setCurrentTime(audio.currentTime)
     },
-    [duration],
+    [duration, takeOver],
   )
 
   const onPointerDown = useCallback(
@@ -189,10 +233,10 @@ export function PlaygroundSpeechPreviewPlayer({
 
   const togglePlayback = useCallback(async () => {
     const audio = audioRef.current
-    if (!audio) return
+    if (!audio || takeOver()) return
     if (audio.paused) await audio.play()
     else audio.pause()
-  }, [])
+  }, [takeOver])
 
   return (
     <div className="rounded border border-border bg-surface-1 p-2.5">
@@ -203,9 +247,9 @@ export function PlaygroundSpeechPreviewPlayer({
           type="button"
           className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent text-accent-on shadow-[0_0_18px_color-mix(in_srgb,var(--accent)_20%,transparent)] transition-[opacity,transform] duration-100 hover:opacity-90 active:scale-[0.96]"
           onClick={togglePlayback}
-          aria-label={isPlaying ? 'Pause' : 'Play'}
+          aria-label={showPlaying ? 'Pause' : 'Play'}
         >
-          {isPlaying ? (
+          {showPlaying ? (
             <Pause className="size-3.5 shrink-0" strokeWidth={2.5} />
           ) : (
             <Play className="size-3.5 shrink-0" strokeWidth={2.5} />
@@ -231,6 +275,7 @@ export function PlaygroundSpeechPreviewPlayer({
           onKeyDown={(e) => {
             const audio = audioRef.current
             if (!audio || duration <= 0) return
+            if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') takeOver()
             if (e.key === 'ArrowLeft') {
               e.preventDefault()
               audio.currentTime = Math.max(0, audio.currentTime - 2)

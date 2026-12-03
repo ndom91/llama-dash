@@ -131,9 +131,7 @@ export function PlaygroundSpeech() {
     hint = '↵ new line · ⌘↵ speak'
   } else {
     const chars = articleText.trim().length
-    meta = article
-      ? `${articleChunks} chunks · ${formatAudioEstimate(chars / charsPerSec)} audio`
-      : ''
+    meta = article ? `${articleChunks} chunks · ${formatAudioEstimate(chars / charsPerSec)} audio` : ''
     hint = article ? 'paste a URL · ↵ extract · edit text before reading' : 'paste a URL · ↵ extract'
   }
 

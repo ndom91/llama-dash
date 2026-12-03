@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { useSearch } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Eraser, Search, WrapText } from 'lucide-react'
@@ -37,7 +38,9 @@ export function LogsPage() {
             subtitle="checking backend log support…"
             variant="integrated"
           />
-          <div className="empty-state px-6 max-md:px-3">loading backend capabilities…</div>
+          <div className="empty-state px-6 max-md:px-3">
+            <ShimmerText text="loading backend capabilities…" />
+          </div>
         </div>
       </div>
     )

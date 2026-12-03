@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { execFileSync } from 'node:child_process'
 import tailwindcss from '@tailwindcss/vite'
 import { devtools } from '@tanstack/devtools-vite'
@@ -78,6 +79,10 @@ const config = defineConfig({
     viteReact(),
     proxyUpgradeDevPlugin(),
   ],
+  test: {
+    // Node 25+ defines its own localStorage, undefined without --localstorage-file; it hides jsdom's.
+    execArgv: ['--no-experimental-webstorage'],
+  },
 })
 
 export default config

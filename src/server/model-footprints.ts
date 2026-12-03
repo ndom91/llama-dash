@@ -16,7 +16,8 @@ export function footprintFromDelta(beforeMiB: number | null, afterMiB: number | 
 /**
  * Measures accelerator-memory growth around a single model load. `beforeMs` is the last time the
  * model was known not to be running. Any other model event in the window makes the delta ambiguous,
- * so the measurement is skipped.
+ * so the measurement is skipped. The window also reaches one settle period back: a model detected at
+ * `beforeMs` itself (strict `gt` missed it) or shortly before may still be allocating memory.
  */
 export function scheduleFootprintMeasurement(modelId: string, beforeMs: number) {
   const ring = getTelemetryRing()
@@ -26,7 +27,7 @@ export function scheduleFootprintMeasurement(modelId: string, beforeMs: number) 
       const otherEvents = db
         .select({ id: schema.modelEvents.id })
         .from(schema.modelEvents)
-        .where(gt(schema.modelEvents.timestamp, new Date(beforeMs)))
+        .where(gt(schema.modelEvents.timestamp, new Date(beforeMs - SETTLE_MS)))
         .all()
       if (otherEvents.length !== 1) return
       const footprintMiB = footprintFromDelta(beforeMiB, ring.valueAtOrBefore('gpuMemUsedMiB', Date.now()))

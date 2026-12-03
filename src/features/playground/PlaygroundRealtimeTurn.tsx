@@ -9,10 +9,11 @@ import { formatRealtimeMs } from './playgroundRealtimeUtils'
 type Props = {
   turn: RealtimeTurn
   model: string
+  onStopLive: () => void
 }
 
 // Memoized: streaming deltas replace only the changed turn object.
-export const PlaygroundRealtimeTurn = memo(function PlaygroundRealtimeTurn({ turn, model }: Props) {
+export const PlaygroundRealtimeTurn = memo(function PlaygroundRealtimeTurn({ turn, model, onStopLive }: Props) {
   const audioUrl = turn.audioUrl
   const download = useCallback(() => {
     if (!audioUrl || turn.role === 'error') return
@@ -75,12 +76,15 @@ export const PlaygroundRealtimeTurn = memo(function PlaygroundRealtimeTurn({ tur
           <div className="text-[12px] text-fg-dim">No text or audio in this response.</div>
         ) : null}
         {audioUrl ? (
+          // Not keyed by src: a streaming reply swaps in a longer preview WAV every few hundred ms.
           <PlaygroundSpeechPreviewPlayer
-            key={audioUrl}
             src={audioUrl}
             durationHint={turn.audioSeconds}
             onDownload={download}
             format="wav"
+            liveStartedAt={turn.liveStartedAt}
+            streaming={turn.pending}
+            onStopLive={onStopLive}
           />
         ) : null}
       </div>

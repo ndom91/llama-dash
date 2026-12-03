@@ -1,3 +1,4 @@
+import { ShimmerText } from '../../components/ShimmerText'
 import { Check, Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { CodeBlock } from '../../components/CodeBlock'
@@ -66,7 +67,9 @@ export function AttributionPage() {
         />
 
         {isLoading ? (
-          <div className="empty-state px-6 max-md:px-3">loading attribution settings…</div>
+          <div className="empty-state px-6 max-md:px-3">
+            <ShimmerText text="loading attribution settings…" />
+          </div>
         ) : (
           <div className="flex flex-col gap-0">
             <section className="panel !rounded-none !border-x-0 !bg-surface-1">

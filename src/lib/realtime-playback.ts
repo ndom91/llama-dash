@@ -3,8 +3,8 @@ import { nextPlaybackStart, pcm16ToFloat } from './realtime-audio'
 const PLAYBACK_LEAD_S = 0.05
 
 export type RealtimePlayback = {
-  /** Schedules a PCM16 chunk directly after the previously scheduled audio. */
-  play: (pcm: Int16Array, rate: number) => void
+  /** Schedules a PCM16 chunk directly after the previously scheduled audio; returns its wall-clock start (ms), or null if nothing was scheduled. */
+  play: (pcm: Int16Array, rate: number) => number | null
   stop: () => void
   /** Whether scheduled audio extends past the current context time. */
   isScheduled: () => boolean
@@ -17,8 +17,8 @@ export function createRealtimePlayback(
   let playhead = 0
   const sources = new Set<AudioBufferSourceNode>()
 
-  function play(pcm: Int16Array, rate: number) {
-    if (pcm.length === 0 || ctx.state === 'closed') return
+  function play(pcm: Int16Array, rate: number): number | null {
+    if (pcm.length === 0 || ctx.state === 'closed') return null
     const buffer = ctx.createBuffer(1, pcm.length, rate)
     buffer.getChannelData(0).set(pcm16ToFloat(pcm))
     const source = ctx.createBufferSource()
@@ -33,6 +33,7 @@ export function createRealtimePlayback(
       sources.delete(source)
       if (sources.size === 0) callbacks.onDrained()
     }
+    return Date.now() + (startAt - ctx.currentTime) * 1000
   }
 
   function stop() {
