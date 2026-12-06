@@ -443,4 +443,43 @@ describe('writeProxyLog', () => {
     expect(await (response as Response).text()).toBe('<html>comfy</html>')
     expect(writeRequestLog).toHaveBeenCalledWith(expect.objectContaining({ endpoint: '/comfyui/', responseBody: null }))
   })
+  it('lets shutdown wait until a cut stream has queued its log row', async () => {
+    // Fresh module: other tests leave unread streams in the shared counter.
+    vi.resetModules()
+    const forward = await import('./forward')
+    const upstreamBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: hi\n\n'))
+      },
+    })
+    undiciFetch.mockResolvedValue(new Response(upstreamBody, { headers: { 'content-type': 'text/event-stream' } }))
+    const response = await forward.forwardUpstreamAndLog({
+      upstream: 'http://upstream.test/v1/chat/completions',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+      hasBody: true,
+      startedAt: Date.now(),
+      endpoint: '/v1/chat/completions',
+      reqModel: null,
+      reqHeadersJson: '{}',
+      reqBody: null,
+      keyId: null,
+      keyRow: null,
+      attribution: { clientName: null, endUserId: null, sessionId: null },
+      routing: input().routing,
+    })
+    let settled = false
+    const waiting = forward.waitForStreamLogs(60_000).then(() => {
+      settled = true
+    })
+    const reader = (response as Response).body!.getReader()
+    await reader.read()
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    await reader.cancel()
+    await waiting
+    expect(writeRequestLog).toHaveBeenCalledWith(expect.objectContaining({ error: 'Client disconnected' }))
+  })
 })

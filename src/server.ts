@@ -40,6 +40,14 @@ startInferencePauseWatcher()
 const { handleProxyUpgrade } = await import('./server/proxy/upgrade.ts')
 globalThis.__llamaDashUpgrade = handleProxyUpgrade
 
+// prod-server.mjs calls this after the HTTP server closes, right before exiting.
+const { flushRequestLogQueue } = await import('./server/proxy/log.ts')
+const { waitForStreamLogs } = await import('./server/proxy/forward.ts')
+globalThis.__llamaDashShutdown = async () => {
+  await waitForStreamLogs(1000)
+  flushRequestLogQueue()
+}
+
 const ssrHandler = createStartHandler(defaultStreamHandler)
 
 export default createServerEntry({

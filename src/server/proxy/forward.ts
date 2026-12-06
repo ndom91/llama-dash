@@ -170,6 +170,30 @@ function stripContentLength(headers: Record<string, string>): Record<string, str
   return out
 }
 
+// Response streams whose log row is not queued yet. On shutdown, streams cut
+// by the server close queue their rows a few event-loop turns later.
+let unloggedStreams = 0
+let onStreamsLogged: (() => void) | null = null
+
+function streamLogged() {
+  unloggedStreams--
+  if (unloggedStreams > 0) return
+  onStreamsLogged?.()
+  onStreamsLogged = null
+}
+
+/** Resolves once every response stream has queued its log row, or after timeoutMs. */
+export function waitForStreamLogs(timeoutMs: number): Promise<void> {
+  if (unloggedStreams === 0) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, timeoutMs)
+    onStreamsLogged = () => {
+      clearTimeout(timer)
+      resolve()
+    }
+  })
+}
+
 export async function forwardUpstreamAndLog(input: {
   upstream: string
   method: string
@@ -258,6 +282,11 @@ export async function forwardUpstreamAndLog(input: {
   // closed".
   let cancelled = false
   let logged = false
+  unloggedStreams++
+  const markLogged = () => {
+    logged = true
+    streamLogged()
+  }
   const capturedResBody = () => (captureResponseBodies ? (responseCapture?.text() ?? null) : null)
   const partialUsage = () => (sseScanner ? sseScanner.done(Date.now()) : nullUsage(input.reqModel))
 
@@ -290,7 +319,7 @@ export async function forwardUpstreamAndLog(input: {
             usage.totalTokens = usage.promptTokens
           }
 
-          logged = true
+          markLogged()
           log(usage, isSse, null, resBody)
 
           if (input.keyRow?.rateLimitTpm != null && usage.totalTokens != null) {
@@ -308,7 +337,7 @@ export async function forwardUpstreamAndLog(input: {
         if (cancelled || logged) return
         controller.error(err)
         const message = errorMessage(err)
-        logged = true
+        markLogged()
         log(partialUsage(), isSse, message, capturedResBody())
       }
     },
@@ -316,7 +345,7 @@ export async function forwardUpstreamAndLog(input: {
       cancelled = true
       reader.cancel().catch(() => {})
       if (logged) return
-      logged = true
+      markLogged()
       // A client that read the stream to [DONE] got the whole reply.
       log(partialUsage(), isSse, sseScanner?.sawDone ? null : 'Client disconnected', capturedResBody())
     },
