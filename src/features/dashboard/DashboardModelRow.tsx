@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { StatusDot, stateTone } from '../../components/StatusDot'
 import type { ApiModel, ApiModelActivityEntry } from '../../lib/api'
@@ -66,7 +67,7 @@ export function DashboardModelRow({ model, frame, spans, color, loadedAt, activi
               to="/logs"
               search={{ q: model.id }}
               className={actionClass}
-              onClick={(event) => event.stopPropagation()}
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => event.stopPropagation()}
             >
               logs
             </Link>

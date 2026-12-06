@@ -421,10 +421,11 @@ paths (proxy will grow middleware; admin will grow CRUD).
   Config matches the old Prettier style: 2-space indent, single quotes, no
   semicolons, trailing commas. `src/styles.css` is excluded because Biome's
   CSS parser rejects Tailwind v4 directives (`@plugin`, `@theme`).
-- **Typecheck**: [tsgo](https://github.com/microsoft/typescript-go) via
-  `@typescript/native-preview`. It's faster than `tsc` and is the default
-  typechecker for this repo. Don't add `tsc` back. Note: tsgo rejects
-  `baseUrl` in tsconfig — use `paths` with root-relative entries.
+- **Typecheck**: TypeScript 7 `tsc`, the native Go compiler
+  ([typescript-go](https://github.com/microsoft/typescript-go)). Don't add
+  `@typescript/native-preview` / `tsgo` back; TS 7 replaced it. TS 7 has no
+  JS compiler API, so tooling that needs `require('typescript')` won't work.
+  TS 7 rejects `baseUrl` in tsconfig — use `paths` with root-relative entries.
 - **Package manager**: pnpm only. Don't commit `npm`/`yarn` lockfiles.
 - **ORM**: Drizzle (`drizzle-orm` + `drizzle-kit`) over better-sqlite3.
   Migrations live in `drizzle/`. Generate with `pnpm db:generate`, apply
@@ -729,7 +730,7 @@ reporting a task complete:
 ```bash
 pnpm lint:fix       # biome lint --write .
 pnpm format:fix     # biome format --write .
-pnpm typecheck      # tsgo --noEmit
+pnpm typecheck      # tsc --noEmit (TypeScript 7)
 ```
 
 If any of them emit errors that aren't auto-fixable, fix them before

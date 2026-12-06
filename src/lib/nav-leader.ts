@@ -40,7 +40,7 @@ function setPending(on: boolean) {
  * (capture → target → bubble) is one task, so the microtask flushes only after
  * every handler for that event has run.
  *
- * This does not do sequence *matching* — `useHotkeySequence` from
+ * This does not do sequence *matching* — `useHotkey` (given a sequence) from
  * @tanstack/react-hotkeys handles that natively. This exists solely for the
  * collision guard and the visual affordance.
  */

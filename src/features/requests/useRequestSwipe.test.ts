@@ -9,19 +9,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function Example({ onNavigate }: { onNavigate: (direction: 'older' | 'newer') => void }) {
+  return createElement(
+    'div',
+    { ...useRequestSwipe(onNavigate, true), 'data-testid': 'page' },
+    createElement('div', { 'data-testid': 'content' }, 'payload'),
+    createElement('button', { type: 'button' }, 'action'),
+    createElement('div', { 'data-testid': 'scroller', style: { overflowX: 'auto' } }, 'scrollable'),
+  )
+}
+
 function setup() {
   vi.stubGlobal('innerWidth', 390)
   const onNavigate = vi.fn()
-  function Example() {
-    return createElement(
-      'div',
-      { ...useRequestSwipe(onNavigate, true), 'data-testid': 'page' },
-      createElement('div', { 'data-testid': 'content' }, 'payload'),
-      createElement('button', { type: 'button' }, 'action'),
-      createElement('div', { 'data-testid': 'scroller', style: { overflowX: 'auto' } }, 'scrollable'),
-    )
-  }
-  return { ...render(createElement(Example)), onNavigate }
+  return { ...render(createElement(Example, { onNavigate })), onNavigate }
 }
 
 function swipe(target: Element, x: number, y: number, dx: number, dy: number) {

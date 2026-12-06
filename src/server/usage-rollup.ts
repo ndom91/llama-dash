@@ -282,6 +282,7 @@ export function loadDailyRows(sqlite: Database.Database, options: LoadOptions): 
     )
   }
 
+  // biome-ignore lint/complexity/useMathMinMax: ISO day strings compare lexically; Math.max would coerce them to NaN.
   const liveStart = options.fromDay > liveFrom ? options.fromDay : liveFrom
   if (liveStart <= options.toDay) {
     rows.push(

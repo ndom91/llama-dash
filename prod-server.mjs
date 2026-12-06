@@ -1,5 +1,5 @@
 import { serve } from 'srvx'
-import { serveStatic } from 'srvx/static'
+import { staticMiddleware } from 'srvx/static'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -8,7 +8,7 @@ const clientDir = join(__dirname, 'dist', 'client')
 
 const serverEntry = await import('./dist/server/server.js')
 
-const staticHandler = serveStatic({ dir: clientDir })
+const staticHandler = staticMiddleware({ dir: clientDir })
 
 const server = serve({
   port: parseInt(process.env.PORT || '3000', 10),

@@ -11,16 +11,17 @@ const OPTIONS = [
 
 afterEach(cleanup)
 
+function Example() {
+  const [value, setValue] = useState<'a' | 'b'>('a')
+  return createElement(SegmentedControl<'a' | 'b'>, {
+    legend: 'Example',
+    options: OPTIONS,
+    value,
+    onChange: setValue,
+  })
+}
+
 it('keeps the selected value and indicator in sync when an option is changed', () => {
-  function Example() {
-    const [value, setValue] = useState<'a' | 'b'>('a')
-    return createElement(SegmentedControl<'a' | 'b'>, {
-      legend: 'Example',
-      options: OPTIONS,
-      value,
-      onChange: setValue,
-    })
-  }
   const view = render(createElement(Example))
   const first = view.getByRole('button', { name: 'First' })
   const second = view.getByRole('button', { name: 'Second' })

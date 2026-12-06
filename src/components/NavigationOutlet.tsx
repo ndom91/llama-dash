@@ -34,6 +34,7 @@ export function NavigationOutlet() {
       </div>
     )
   }
-  const Pending = router.getMatchedRoutes(navigation.destination).foundRoute?.options.pendingComponent
+  const [, , foundRoute] = router.getMatchedRoutes(navigation.destination)
+  const Pending = foundRoute?.options.pendingComponent
   return Pending ? <Pending /> : <NavigationPending />
 }

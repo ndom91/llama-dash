@@ -1,5 +1,5 @@
 import type { HotkeySequence } from '@tanstack/react-hotkeys'
-import { useHotkeySequence } from '@tanstack/react-hotkeys'
+import { useHotkey } from '@tanstack/react-hotkeys'
 import { Link, useNavigate } from '@tanstack/react-router'
 import Avatar from 'boring-avatars'
 import {
@@ -103,7 +103,7 @@ const SECTIONS: ReadonlyArray<NavSection> = [
  */
 function LeaderNavBinding({ to, leader }: { to: NavTarget; leader: string }) {
   const navigate = useNavigate()
-  useHotkeySequence([LEADER_KEY.toUpperCase(), leader.toUpperCase()] as HotkeySequence, (event) => {
+  useHotkey([LEADER_KEY.toUpperCase(), leader.toUpperCase()] as HotkeySequence, (event) => {
     event.preventDefault()
     navigate({ to })
   })

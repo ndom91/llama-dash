@@ -159,7 +159,7 @@ Both setups use llama-swap's [unified containers](https://github.com/mostlygeek/
 
 ## Manual setup
 
-For an existing llama-swap instance, install **Node 24+** and **pnpm**, then run these commands from the repository:
+For an existing llama-swap instance, install **Node 26+** and **pnpm**, then run these commands from the repository:
 
 ```bash
 cp .env.example .env   # edit INFERENCE_BASE_URL to point at your instance

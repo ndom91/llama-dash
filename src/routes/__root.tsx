@@ -27,7 +27,7 @@ import { MobileMenuContext } from '../lib/use-mobile-menu'
  * identity, so a fresh object each render would rebuild the context value.
  * Setting the sequence timeout here avoids repeating it on every nav binding.
  */
-const HOTKEY_DEFAULTS = { hotkeySequence: { timeout: LEADER_TIMEOUT_MS } }
+const HOTKEY_DEFAULTS = { hotkey: { timeout: LEADER_TIMEOUT_MS } }
 
 import appCss from '../styles.css?url'
 
