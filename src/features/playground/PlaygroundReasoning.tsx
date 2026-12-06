@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useEffect } from 'react'
 import { useModelReasoningEffort } from '../../lib/queries'
 import type { SamplingParams } from '../../lib/schemas/playground'
 import { PlaygroundSessionSection } from './PlaygroundSessionSection'
@@ -12,16 +12,11 @@ type Props = {
   onChange: (value: Partial<SamplingParams>) => void
 }
 
-const MODES = [
-  { value: 'default', label: 'Model default' },
-  { value: 'on', label: 'On' },
-  { value: 'off', label: 'Off' },
-] as const
-
 export function PlaygroundReasoning({ model, running, supportsMode, mode, effort, onChange }: Props) {
-  const modeGroup = useId()
   const { data: levels } = useModelReasoningEffort(model, running)
-  const effortLevels = levels?.filter((level) => !supportsMode || (level !== 'off' && level !== 'none')) ?? []
+  const effortLevels = (levels ?? (supportsMode && effort ? [effort] : [])).filter(
+    (level) => !supportsMode || (level !== 'off' && level !== 'none'),
+  )
 
   useEffect(() => {
     if (effort == null) return
@@ -29,51 +24,49 @@ export function PlaygroundReasoning({ model, running, supportsMode, mode, effort
       onChange({ reasoningMode: 'off', reasoningEffort: null })
     } else if (levels && !levels.includes(effort)) {
       onChange({ reasoningEffort: null })
+    } else if (supportsMode && mode === 'default') {
+      // Older settings could store a specific effort alongside the model default.
+      onChange({ reasoningMode: 'on' })
     }
-  }, [effort, levels, onChange, supportsMode])
+  }, [effort, levels, mode, onChange, supportsMode])
 
   if (!supportsMode && effortLevels.length === 0) return null
 
+  const label = supportsMode ? 'Reasoning' : 'Reasoning effort'
+  const selectedMode = supportsMode ? mode : 'default'
+  const value = selectedMode !== 'off' && effort && effortLevels.includes(effort) ? `effort:${effort}` : selectedMode
+
   return (
-    <PlaygroundSessionSection label={supportsMode ? 'reasoning' : 'reasoning effort'}>
-      {supportsMode ? (
-        <fieldset className="flex min-w-0 rounded border border-border bg-surface-2 p-0.5">
-          <legend className="sr-only">Reasoning</legend>
-          {MODES.map(({ value, label }) => (
-            <label key={value} className="relative flex-1 cursor-pointer">
-              <input
-                type="radio"
-                name={modeGroup}
-                value={value}
-                checked={mode === value}
-                onChange={() => onChange({ reasoningMode: value })}
-                className="peer sr-only"
-              />
-              <span className="flex min-h-10 items-center justify-center whitespace-nowrap rounded-sm px-1.5 font-mono text-[11px] text-fg-muted hover:text-fg peer-checked:bg-surface-3 peer-checked:font-semibold peer-checked:text-fg peer-focus-visible:outline peer-focus-visible:outline-accent">
-                {label}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      ) : null}
-      {effortLevels.length > 0 ? (
-        <label className="flex flex-col gap-1">
-          <span className={supportsMode ? 'font-mono text-[11px] text-fg-muted' : 'sr-only'}>Reasoning effort</span>
-          <select
-            className="select-native w-full rounded-sm border border-border bg-surface-2 px-2 py-1.5 font-mono text-xs text-fg focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-            value={effort ?? ''}
-            disabled={supportsMode && mode === 'off'}
-            onChange={(e) => onChange({ reasoningEffort: e.target.value || null })}
-          >
-            <option value="">template default</option>
-            {effortLevels.map((level) => (
-              <option key={level} value={level}>
-                {level}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
+    <PlaygroundSessionSection label={label}>
+      <select
+        aria-label={label}
+        className="select-native w-full rounded-sm border border-border bg-surface-2 px-2 py-1.5 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+        value={value}
+        onChange={(e) => {
+          const next = e.target.value
+          if (next === 'default' || next === 'on' || next === 'off') {
+            onChange({ reasoningMode: next, reasoningEffort: null })
+          } else {
+            onChange({ reasoningMode: supportsMode ? 'on' : 'default', reasoningEffort: next.slice('effort:'.length) })
+          }
+        }}
+      >
+        <option value="default">Model default</option>
+        {supportsMode ? (
+          <>
+            <option value="off">Off</option>
+            <option value="on">On · Default effort</option>
+          </>
+        ) : null}
+        {effortLevels.map((level) => {
+          const effortLabel = level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1)
+          return (
+            <option key={level} value={`effort:${level}`}>
+              {supportsMode ? `On · ${effortLabel}` : effortLabel}
+            </option>
+          )
+        })}
+      </select>
     </PlaygroundSessionSection>
   )
 }

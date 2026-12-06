@@ -30,7 +30,7 @@ OpenAI SDK / Claude Code / Continue / Open WebUI
 - Control access with dashboard login, API keys, rate limits, model permissions, and MCP relay allow-lists.
 - Route requests to local models, peers, or direct upstreams. Rewrite model names, reject requests, inject credentials or system prompts, and limit request sizes.
 - Test chat, image, speech, transcription, and realtime voice models in the playground.
-  Chat reads sampling defaults from each local model's `cmd` in the llama-swap YAML when `INFERENCE_CONFIG_FILE` is set. Use the sampling reset button to restore those defaults and the Reasoning control to use the model's default or turn thinking on or off for supported llama.cpp chat templates.
+  Chat reads sampling defaults from each local model's `cmd` in the llama-swap YAML when `INFERENCE_CONFIG_FILE` is set. Use the sampling reset button to restore those defaults. The Reasoning dropdown lets you follow the model's default, turn thinking off, or turn it on with the default or a supported effort level.
 
 
 
