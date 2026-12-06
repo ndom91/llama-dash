@@ -112,6 +112,7 @@ export function buildApiModel(
     running: Boolean(running) || model.running,
     ttl: running?.ttl ?? null,
     capabilities: model.capabilities,
+    samplingDefaults: model.samplingDefaults,
   }
 }
 

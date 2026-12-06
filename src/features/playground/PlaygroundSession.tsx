@@ -2,9 +2,8 @@ import { Plus, RotateCcw, Square } from 'lucide-react'
 import { NumberInput } from '../../components/NumberInput'
 import { Tooltip } from '../../components/Tooltip'
 import type { SamplingParams } from '../../lib/schemas/playground'
-import { DEFAULT_SAMPLING } from '../../lib/use-playground-chat'
 import { PlaygroundKVRow } from './PlaygroundKVRow'
-import { PlaygroundReasoningEffort } from './PlaygroundReasoningEffort'
+import { PlaygroundReasoning } from './PlaygroundReasoning'
 import { PlaygroundSessionSection } from './PlaygroundSessionSection'
 import { PlaygroundSlider } from './PlaygroundSlider'
 import { PlaygroundToggle } from './PlaygroundToggle'
@@ -17,6 +16,7 @@ type Props = {
   setSystemPrompt: (v: string) => void
   sampling: SamplingParams
   setSampling: (p: Partial<SamplingParams>) => void
+  resetSampling: () => void
   isStreaming: boolean
   hasMessages: boolean
   onStop: () => void
@@ -31,6 +31,7 @@ export function PlaygroundSession({
   setSystemPrompt,
   sampling,
   setSampling,
+  resetSampling,
   isStreaming,
   hasMessages,
   onStop,
@@ -39,6 +40,7 @@ export function PlaygroundSession({
   const localModels = models.filter((m) => m.kind === 'local')
   const peerModels = models.filter((m) => m.kind === 'peer')
   const selectors = models.filter((m) => m.kind === 'selector')
+  const activeModel = models.find((m) => m.id === model)
 
   return (
     <aside className="pg-session-shell flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-border bg-surface-1 px-4 pt-3.5 pb-5 shadow-[inset_-1px_0_0_rgba(255,255,255,0.02)]">
@@ -104,11 +106,13 @@ export function PlaygroundSession({
         </select>
       </PlaygroundSessionSection>
 
-      <PlaygroundReasoningEffort
+      <PlaygroundReasoning
         model={model}
-        running={models.some((m) => m.id === model && m.running)}
-        value={sampling.reasoningEffort}
-        onChange={(reasoningEffort) => setSampling({ reasoningEffort })}
+        running={activeModel?.running ?? false}
+        supportsMode={activeModel?.kind === 'local'}
+        mode={sampling.reasoningMode}
+        effort={sampling.reasoningEffort}
+        onChange={setSampling}
       />
 
       <PlaygroundSessionSection label="system prompt">
@@ -125,12 +129,12 @@ export function PlaygroundSession({
       <PlaygroundSessionSection
         label="sampling"
         action={
-          <Tooltip label="Reset Sampling Settings">
+          <Tooltip label="Restore sampling defaults">
             <button
               type="button"
               className="inline-flex h-6 w-6 items-center justify-center rounded-sm bg-transparent text-fg-dim transition-[background-color,color,transform] duration-100 hover:bg-surface-1 hover:text-fg active:scale-[0.96]"
-              onClick={() => setSampling(DEFAULT_SAMPLING)}
-              aria-label="Reset Sampling Settings"
+              onClick={resetSampling}
+              aria-label="Restore sampling defaults"
             >
               <RotateCcw className="size-3 shrink-0" strokeWidth={2} />
             </button>
@@ -140,9 +144,9 @@ export function PlaygroundSession({
         <PlaygroundSlider
           label="temperature"
           value={sampling.temperature}
-          min={0}
-          max={2}
-          step={0.05}
+          min={Math.min(0, sampling.temperature)}
+          max={Math.max(2, sampling.temperature)}
+          step={0.01}
           decimals={2}
           onChange={(v) => setSampling({ temperature: v })}
         />
@@ -158,18 +162,27 @@ export function PlaygroundSession({
         <PlaygroundSlider
           label="top_k"
           value={sampling.topK}
-          min={0}
-          max={100}
+          min={Math.min(0, sampling.topK)}
+          max={Math.max(100, sampling.topK)}
           step={1}
           decimals={0}
           onChange={(v) => setSampling({ topK: Math.round(v) })}
         />
         <PlaygroundSlider
+          label="min_p"
+          value={sampling.minP}
+          min={0}
+          max={1}
+          step={0.01}
+          decimals={2}
+          onChange={(v) => setSampling({ minP: v })}
+        />
+        <PlaygroundSlider
           label="max_tokens"
-          value={sampling.maxTokens}
-          min={64}
-          max={8192}
-          step={64}
+          value={sampling.maxTokens ?? undefined}
+          min={1}
+          max={Math.max(8192, sampling.maxTokens ?? 0)}
+          step={1}
           decimals={0}
           onChange={(v) => setSampling({ maxTokens: Math.round(v) })}
           format={(v) => v.toLocaleString()}
@@ -177,8 +190,8 @@ export function PlaygroundSession({
         <PlaygroundSlider
           label="frequency"
           value={sampling.frequencyPenalty}
-          min={-2}
-          max={2}
+          min={Math.min(-2, sampling.frequencyPenalty)}
+          max={Math.max(2, sampling.frequencyPenalty)}
           step={0.01}
           decimals={2}
           onChange={(v) => setSampling({ frequencyPenalty: v })}
@@ -186,8 +199,8 @@ export function PlaygroundSession({
         <PlaygroundSlider
           label="presence"
           value={sampling.presencePenalty}
-          min={-2}
-          max={2}
+          min={Math.min(-2, sampling.presencePenalty)}
+          max={Math.max(2, sampling.presencePenalty)}
           step={0.01}
           decimals={2}
           onChange={(v) => setSampling({ presencePenalty: v })}

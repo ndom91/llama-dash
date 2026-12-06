@@ -1,11 +1,9 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, MessageMetrics } from './schemas/playground'
 import { type StreamEvent, streamChatCompletion } from './stream-chat'
-import { usePlaygroundStorage } from './playground-storage'
+import { DEFAULT_SAMPLING, usePlaygroundStorage } from './playground-storage'
 import { useModels } from './queries'
 import { usePlaygroundApiKey } from './use-playground-api-key'
-
-export { DEFAULT_SAMPLING } from './playground-storage'
 
 export type InspectorState = {
   lastRequestBody: Record<string, unknown> | null
@@ -61,9 +59,16 @@ export function usePlaygroundChat() {
     setModel,
     systemPrompt,
     setSystemPrompt,
-    sampling,
+    samplingOverrides,
     setSampling,
+    resetSampling,
   } = usePlaygroundStorage()
+  const activeModel = models?.find((item) => item.id === model)
+  const samplingDefaults = activeModel?.samplingDefaults
+  const sampling = useMemo(
+    () => ({ ...DEFAULT_SAMPLING, ...samplingDefaults, ...samplingOverrides }),
+    [samplingDefaults, samplingOverrides],
+  )
   const [isStreaming, setIsStreaming] = useState(false)
   const [isReasoning, setIsReasoning] = useState(false)
   const [inspector, setInspector] = useState<InspectorState>(EMPTY_INSPECTOR)
@@ -156,7 +161,6 @@ export function usePlaygroundChat() {
       try {
         const apiMsgs = buildApiMessages(msgs)
         estimatedPromptTokens = await estimatePromptTokens(apiMsgs)
-        const activeModel = models?.find((item) => item.id === model)
         const includeTimings = activeModel?.kind !== 'peer'
         const requestApiKey = await loadApiKey()
 
@@ -275,7 +279,7 @@ export function usePlaygroundChat() {
         if (abortRef.current === abort) abortRef.current = null
       }
     },
-    [model, sampling, buildApiMessages, loadApiKey, models, setMessages],
+    [model, sampling, buildApiMessages, loadApiKey, activeModel, setMessages],
   )
 
   const sendMessage = useCallback(
@@ -335,6 +339,7 @@ export function usePlaygroundChat() {
     setSystemPrompt,
     sampling,
     setSampling,
+    resetSampling,
     isStreaming,
     isReasoning,
     inspector,

@@ -63,6 +63,7 @@ export function PlaygroundChatTab({ chat }: Props) {
         setSystemPrompt={chat.setSystemPrompt}
         sampling={chat.sampling}
         setSampling={chat.setSampling}
+        resetSampling={chat.resetSampling}
         isStreaming={chat.isStreaming}
         hasMessages={chat.messages.length > 0}
         onStop={chat.stopStreaming}

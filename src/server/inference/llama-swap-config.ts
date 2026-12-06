@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import type { SamplingDefaults } from '../../lib/schemas/playground.ts'
 import { config } from '../config.ts'
 
 function readParsedConfig(): unknown {
@@ -65,6 +66,55 @@ export function extractCtxSize(value: unknown): number | null {
   if (typeof snippet !== 'string') return null
   const match = snippet.match(/--ctx-size(?:\s+|=)(\d+)/)
   return match ? Number(match[1]) : null
+}
+
+const samplingFlags = new Map<string, keyof SamplingDefaults>([
+  ['--temp', 'temperature'],
+  ['--temperature', 'temperature'],
+  ['--top-p', 'topP'],
+  ['--top-k', 'topK'],
+  ['--min-p', 'minP'],
+  ['-n', 'maxTokens'],
+  ['--predict', 'maxTokens'],
+  ['--n-predict', 'maxTokens'],
+  ['--frequency-penalty', 'frequencyPenalty'],
+  ['--presence-penalty', 'presencePenalty'],
+])
+
+export function extractSamplingDefaults(cmd: string): SamplingDefaults {
+  const defaults: SamplingDefaults = {}
+  const args = cmd.replace(/\\\r?\n/g, '').match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s"'\\])+/g) ?? []
+
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--') break
+    const equals = arg.indexOf('=')
+    const flag = equals < 0 ? arg : arg.slice(0, equals)
+    const key = samplingFlags.get(flag)
+    if (!key) continue
+
+    const raw = (equals < 0 ? args[i + 1] : arg.slice(equals + 1))?.replace(/^(['"])(.*)\1$/, '$2')
+    if (!raw || !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw)) continue
+    const value = Number(raw)
+    if (!Number.isFinite(value)) continue
+    if (equals < 0) i++
+    if ((key === 'topK' || key === 'maxTokens') && !Number.isSafeInteger(value)) continue
+    if ((key === 'topP' || key === 'minP') && (value < 0 || value > 1)) continue
+    // Let llama-server apply its configured prediction limit for special values like -1.
+    if (key === 'maxTokens' && value <= 0) defaults.maxTokens = null
+    else defaults[key] = value
+  }
+  return defaults
+}
+
+export function getLlamaSwapSamplingDefaults(): Map<string, SamplingDefaults> {
+  const defaults = new Map<string, SamplingDefaults>()
+  for (const [id, model] of Object.entries(getConfigModels(readParsedConfig()) ?? {})) {
+    if (!model || typeof model !== 'object' || !('cmd' in model) || typeof model.cmd !== 'string') continue
+    const sampling = extractSamplingDefaults(model.cmd)
+    if (Object.keys(sampling).length > 0) defaults.set(id, sampling)
+  }
+  return defaults
 }
 
 /** Maps llama-swap `peers:` ids to the host of their `proxy` URL. */

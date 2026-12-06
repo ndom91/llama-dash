@@ -21,19 +21,28 @@ export const ChatMessageSchema = v.object({
 
 export type ChatMessage = v.InferOutput<typeof ChatMessageSchema>
 
-export const SamplingParamsSchema = v.object({
+const SamplingControlsSchema = v.object({
   temperature: v.number(),
   topP: v.number(),
   topK: v.number(),
-  maxTokens: v.number(),
+  minP: v.optional(v.number()),
+  maxTokens: v.nullable(v.number()),
   frequencyPenalty: v.number(),
   presencePenalty: v.number(),
+})
+
+export const SamplingDefaultsSchema = v.partial(SamplingControlsSchema)
+export type SamplingDefaults = v.InferOutput<typeof SamplingDefaultsSchema>
+
+export const SamplingParamsSchema = v.object({
+  ...SamplingControlsSchema.entries,
   stopSequences: v.array(v.string()),
   seed: v.nullable(v.number()),
   n: v.number(),
   stream: v.boolean(),
   responseFormat: v.picklist(['text', 'json']),
   logprobs: v.boolean(),
+  reasoningMode: v.picklist(['default', 'on', 'off']),
   /** Sent as reasoning_effort when set. Null leaves the template default. */
   reasoningEffort: v.nullable(v.string()),
 })

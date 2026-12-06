@@ -5,7 +5,7 @@ import { type ChatMessage, ChatMessageSchema, type SamplingParams, SamplingParam
 const LS_MESSAGES = 'playground-messages'
 const LS_MODEL = 'playground-model'
 const LS_SYSTEM = 'playground-system-prompt'
-const LS_SAMPLING = 'playground-sampling'
+const LS_SAMPLING_OVERRIDES = 'playground-sampling-overrides'
 
 export const DEFAULT_SAMPLING: SamplingParams = {
   temperature: 0.7,
@@ -20,10 +20,17 @@ export const DEFAULT_SAMPLING: SamplingParams = {
   stream: true,
   responseFormat: 'text',
   logprobs: false,
+  reasoningMode: 'default',
   reasoningEffort: null,
 }
 
 const PartialSamplingParamsSchema = v.partial(SamplingParamsSchema)
+const OutputOverridesSchema = v.pick(PartialSamplingParamsSchema, ['seed', 'n', 'stream', 'responseFormat', 'logprobs'])
+const NonSliderOverridesSchema = v.object({
+  ...OutputOverridesSchema.entries,
+  reasoningMode: PartialSamplingParamsSchema.entries.reasoningMode,
+  reasoningEffort: PartialSamplingParamsSchema.entries.reasoningEffort,
+})
 
 function loadJson<T>(key: string, schema: v.GenericSchema<T>, fallback: T): T {
   if (typeof window === 'undefined') return fallback
@@ -47,9 +54,12 @@ export function usePlaygroundStorage() {
   )
   const [model, setModelState] = useState(() => loadString(LS_MODEL, ''))
   const [systemPrompt, setSystemPromptState] = useState(() => loadString(LS_SYSTEM, ''))
-  const [sampling, setSamplingState] = useState<SamplingParams>(() => ({
-    ...DEFAULT_SAMPLING,
-    ...loadJson(LS_SAMPLING, PartialSamplingParamsSchema, {}),
+  const [samplingOverrides, setSamplingOverrides] = useState<Partial<SamplingParams>>(() => ({
+    ...loadJson(
+      LS_SAMPLING_OVERRIDES,
+      PartialSamplingParamsSchema,
+      loadJson('playground-sampling', NonSliderOverridesSchema, {}),
+    ),
     stopSequences: [],
   }))
 
@@ -69,6 +79,7 @@ export function usePlaygroundStorage() {
   const setModel = useCallback((value: string) => {
     setModelState(value)
     localStorage.setItem(LS_MODEL, value)
+    setSamplingOverrides((prev) => v.parse(OutputOverridesSchema, prev))
   }, [])
 
   const setSystemPrompt = useCallback((value: string) => {
@@ -76,12 +87,16 @@ export function usePlaygroundStorage() {
     localStorage.setItem(LS_SYSTEM, value)
   }, [])
 
-  const setSampling = useCallback((updater: Partial<SamplingParams> | ((s: SamplingParams) => SamplingParams)) => {
-    setSamplingState((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater }
-      localStorage.setItem(LS_SAMPLING, JSON.stringify(next))
-      return next
-    })
+  useEffect(() => {
+    localStorage.setItem(LS_SAMPLING_OVERRIDES, JSON.stringify(samplingOverrides))
+  }, [samplingOverrides])
+
+  const setSampling = useCallback((overrides: Partial<SamplingParams>) => {
+    setSamplingOverrides((prev) => ({ ...prev, ...overrides }))
+  }, [])
+
+  const resetSampling = useCallback(() => {
+    setSamplingOverrides((prev) => v.parse(NonSliderOverridesSchema, prev))
   }, [])
 
   const clearMessages = useCallback(() => {
@@ -97,7 +112,8 @@ export function usePlaygroundStorage() {
     setModel,
     systemPrompt,
     setSystemPrompt,
-    sampling,
+    samplingOverrides,
     setSampling,
+    resetSampling,
   }
 }

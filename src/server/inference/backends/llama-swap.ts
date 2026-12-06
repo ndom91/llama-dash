@@ -18,6 +18,7 @@ import {
   getLlamaSwapModelConfigSnippet,
   getLlamaSwapModelLogNames,
   getLlamaSwapPeerHosts,
+  getLlamaSwapSamplingDefaults,
 } from '../llama-swap-config.ts'
 import { errorMessage } from '../../error-message.ts'
 
@@ -152,7 +153,12 @@ export function createLlamaSwapBackend(): InferenceBackend {
     eventStreamUrl: `${config.inferenceBaseUrl}/api/events/logs?stream=proxy&stream=upstream`,
     async listModels() {
       const models = await llamaSwap.listModels()
-      return models.data.map(mapLlamaSwapModel)
+      const defaults = getLlamaSwapSamplingDefaults()
+      return models.data.map((model) => {
+        const mapped = mapLlamaSwapModel(model)
+        if (mapped.kind === 'local') mapped.samplingDefaults = defaults.get(mapped.id)
+        return mapped
+      })
     },
     async listRunning() {
       const { running } = await llamaSwap.listRunning()

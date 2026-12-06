@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { SamplingDefaultsSchema } from './playground'
 import { ApiRequestSchema } from './request'
 
 export const ApiModelCapabilitiesSchema = v.object({
@@ -30,6 +31,7 @@ export const ApiModelSchema = v.object({
   running: v.boolean(),
   ttl: v.nullable(v.number()),
   capabilities: ApiModelCapabilitiesSchema,
+  samplingDefaults: v.optional(SamplingDefaultsSchema),
 })
 
 export type ApiModel = v.InferOutput<typeof ApiModelSchema>

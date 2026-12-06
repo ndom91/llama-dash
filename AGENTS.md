@@ -210,7 +210,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 5. Admin API:
    Dashboard auth, when enabled, gates all `/api/*` routes below except `/api/auth/*`, `/api/login-meta`, and `/api/gpu` (public so Home Assistant can poll it).
    `/api/auth/*` is handled by Better Auth for first-user signup, username/password and passkey sign-in, session lookup, and sign-out.
-   - `/api/models` — list models (merged with running state + peer info)
+    - `/api/models` — list models (merged with running state, peer info, and local `cmd` sampling defaults)
    - `/api/models/:id` — model detail (stats, events, recent requests, config snippet, key breakdown, last recorded weights specs)
    - `/api/models/:id/load`, `/api/models/:id/unload`, `/api/models/unload`
    - `/api/models/pause`, `/api/models/resume` — llama-swap v268+ pause (unload all, reject inference); state follows llama-swap's `/api/events` `pauseChanged` messages and is reported as `paused` on `/api/health`
@@ -269,7 +269,8 @@ paths (proxy will grow middleware; admin will grow CRUD).
     feed of preview, pending and article cards (chunk bar; finished chunks play while the rest render);
     image generation with a size chip and a bottom-anchored feed; transcription with lang/output chips,
     a drop-anywhere file slot and microphone recording; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
-    a chat reasoning-effort select shown when a running model reports levels; timing sidebar shows TTFT, prefill,
+     config-derived sampling defaults and a Reasoning mode control for local chat models,
+     plus a reasoning-effort select when a running model reports levels; timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit
     validate action plus pre-save schema validation, Settings (appearance controls
     and global proxy/privacy/retention defaults), API Keys (list +
