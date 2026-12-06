@@ -1,20 +1,21 @@
-import { Checkbox } from '../../components/Checkbox'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { ArrowDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Checkbox } from '../../components/Checkbox'
 import { CopyButton } from '../../components/CopyButton'
-import { PageHeader } from '../../components/PageHeader'
 import { RouteError } from '../../components/RouteError'
 import { api } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { formatCompactNumber, formatDuration } from '../../lib/format'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { useSkeletonReveal } from '../../lib/use-skeleton-reveal'
+import { SessionHeader } from './SessionHeader'
 import { SessionMobileDetail, SessionMobileSheet, SessionScrubber, type SessionSheetTab } from './SessionMobile'
 import { SessionExchangeSkeleton, SessionPagePending } from './SessionPagePending'
 import { SessionSplitTimeline } from './SessionSplitTimeline'
 import { SessionTranscriptView, type TranscriptExchange, type TranscriptFilters } from './SessionTranscriptView'
+import { countMissingBodies, formatSessionExport, type SessionExportFormat, sessionExportMime } from './sessionExport'
 import {
   type CapturedRequest,
   diffTranscript,
@@ -274,49 +275,44 @@ export function SessionPage({ id }: { id: string }) {
     requests.find((r) => r.clientName)?.clientName ??
     (requests.some((r) => /codex/i.test(r.clientUserAgent ?? '')) ? 'codex' : null)
   const incomplete = Boolean(query.hasNextPage)
-  async function exportSession(format: 'jsonl' | 'md') {
+  async function runExport(task: () => Promise<void>): Promise<boolean> {
     setExporting(true)
     setExportError(null)
     try {
-      const all: CapturedRequest[] = []
-      let cursor: string | undefined
-      do {
-        const page = await api.getRequestSession(id, cursor, {}, 'asc')
-        all.push(...page.requests)
-        cursor = page.nextCursor ?? undefined
-      } while (cursor)
-      let previous: ReturnType<typeof parseTranscriptInput> | null = null
-      let previousResponse: ReturnType<typeof parseTranscriptResponse> = []
-      const output =
-        format === 'jsonl'
-          ? `${all.map((request) => JSON.stringify(request)).join('\n')}\n`
-          : all
-              .map((request, index) => {
-                const input = parseTranscriptInput(request.payloads.requestBody)
-                const side = sideRequest(request, input)
-                const delta = side ? diffTranscript(null, input) : diffTranscript(previous, input, previousResponse)
-                const response = parseTranscriptResponse(request.payloads.responseBody, request.streamed)
-                if (!side) {
-                  previous = input
-                  previousResponse = response
-                }
-                const parts = [...delta.parts, ...response]
-                return `## Request ${index + 1} · ${request.id}\n\n${delta.replaced == null ? '' : `> Context reset · ${delta.replaced} messages replaced\n\n`}${parts.map((part) => `### ${part.name ?? part.role}\n\n${part.text}`).join('\n\n')}`
-              })
-              .join('\n\n')
-      const url = URL.createObjectURL(
-        new Blob([output], { type: format === 'jsonl' ? 'application/x-ndjson' : 'text/markdown' }),
-      )
+      await task()
+      return true
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Export failed')
+      return false
+    } finally {
+      setExporting(false)
+    }
+  }
+  async function fetchAllRequests() {
+    const all: CapturedRequest[] = []
+    let cursor: string | undefined
+    do {
+      const page = await api.getRequestSession(id, cursor, {}, 'asc')
+      all.push(...page.requests)
+      cursor = page.nextCursor ?? undefined
+    } while (cursor)
+    return all
+  }
+  function exportSession(format: SessionExportFormat) {
+    return runExport(async () => {
+      const output = formatSessionExport(format, await fetchAllRequests())
+      const url = URL.createObjectURL(new Blob([output], { type: sessionExportMime[format] }))
       const link = document.createElement('a')
       link.href = url
       link.download = `llama-dash-session-${id}.${format}`
       link.click()
       URL.revokeObjectURL(url)
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'Export failed')
-    } finally {
-      setExporting(false)
-    }
+    })
+  }
+  function copySessionJsonl() {
+    return runExport(async () => {
+      await navigator.clipboard.writeText(formatSessionExport('jsonl', await fetchAllRequests()))
+    })
   }
   return (
     <div ref={scrollRef} className="content md:overflow-hidden">
@@ -327,68 +323,20 @@ export function SessionPage({ id }: { id: string }) {
         )}
       >
         {!mobile ? (
-          <PageHeader
-            kicker="dsh · requests · session"
+          <SessionHeader
+            id={id}
+            requestNumber={exchanges.find((exchange) => exchange.request.id === id)?.number}
             title={title}
-            titleNode={
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h1 className="page-header-title m-0 min-w-0 break-words text-xl font-semibold text-fg">{title}</h1>
-                {client ? (
-                  <span className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-fg-dim">
-                    {client}
-                  </span>
-                ) : null}
-              </div>
-            }
-            subtitle={
-              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="break-all">{sessionId ?? '—'}</span>
-                {sessionId ? (
-                  <CopyButton
-                    text={sessionId}
-                    variant="icon"
-                    ariaLabel="Copy session ID"
-                    className="flex h-6 w-6 items-center justify-center rounded-sm text-fg-dim hover:text-fg focus-visible:outline-none focus-visible:shadow-focus max-md:h-11 max-md:w-11"
-                  />
-                ) : null}
-                {start != null && end != null ? (
-                  <span>
-                    {' '}
-                    · {new Date(start).toLocaleTimeString()} → {new Date(end).toLocaleTimeString()} ·{' '}
-                    {formatDuration(end - start)}
-                    {incomplete ? ' · loaded' : ''}
-                  </span>
-                ) : null}
-              </div>
-            }
-            action={
-              <div className="flex flex-wrap gap-2">
-                <Link to="/requests/$id" params={{ id }} className="btn btn-sm max-md:min-h-11">
-                  ← request detail
-                </Link>
-                <button
-                  type="button"
-                  className="btn btn-sm max-md:min-h-11"
-                  disabled={exporting || !sessionId}
-                  onClick={() => void exportSession('jsonl')}
-                >
-                  {exporting ? 'exporting…' : 'raw JSONL'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-sm max-md:min-h-11"
-                  disabled={exporting || !sessionId}
-                  onClick={() => void exportSession('md')}
-                >
-                  export .md
-                </button>
-                {sessionId ? (
-                  <Link to="/requests" search={{ session: sessionId }} className="btn btn-sm max-md:min-h-11">
-                    open in requests ›
-                  </Link>
-                ) : null}
-              </div>
-            }
+            client={client}
+            sessionId={sessionId}
+            start={start}
+            end={end}
+            requestCount={requests.length}
+            incomplete={incomplete}
+            missingBodies={countMissingBodies(requests)}
+            busy={exporting}
+            onDownload={(format) => void exportSession(format)}
+            onCopyJsonl={copySessionJsonl}
           />
         ) : (
           <header className="border-b border-border px-3.5 py-3">

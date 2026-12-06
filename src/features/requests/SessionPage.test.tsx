@@ -412,7 +412,8 @@ it('exports every page as JSONL rather than only the visible page', async () => 
       <SessionPage id="req_1" />
     </QueryClientProvider>,
   )
-  fireEvent.click(await view.findByRole('button', { name: 'raw JSONL' }))
+  fireEvent.click(await view.findByRole('button', { name: 'Export' }))
+  fireEvent.click(view.getByRole('menuitem', { name: /raw jsonl/i }))
   await waitFor(() => expect(click).toHaveBeenCalled())
   expect(vi.mocked(api.getRequestSession)).toHaveBeenCalledWith('req_1', 'req_1', {}, 'asc')
   expect(URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'application/x-ndjson' }))
@@ -466,4 +467,20 @@ it('skips side requests at a mobile page boundary when finding the previous conv
   view.unmount()
   client.clear()
   vi.mocked(api.getRequestSession).mockReset().mockResolvedValue(first)
+})
+
+it('puts the back link in the breadcrumb and keeps two header actions', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SessionPage id="req_1" />
+    </QueryClientProvider>,
+  )
+  expect(await view.findByRole('link', { name: 'request #1' })).toBeTruthy()
+  expect(view.getByRole('link', { name: 'Open in requests' })).toBeTruthy()
+  expect(view.getByRole('button', { name: 'Export' }).getAttribute('aria-haspopup')).toBe('menu')
+  expect(view.queryByText(/request detail/i)).toBeNull()
+  expect(view.queryByRole('button', { name: /raw jsonl|export \.md/i })).toBeNull()
+  view.unmount()
+  client.clear()
 })
