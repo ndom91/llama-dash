@@ -1,5 +1,6 @@
 FROM node:26-slim AS base
-RUN corepack enable pnpm
+# Node 25+ no longer bundles corepack.
+RUN npm install -g corepack@0.36.0 && corepack enable pnpm
 WORKDIR /app
 
 FROM base AS build-deps
