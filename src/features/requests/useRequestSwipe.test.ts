@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function Example({ onNavigate }: { onNavigate: (direction: 'older' | 'newer') => void }) {
+function Example({ onNavigate }: { onNavigate: Parameters<typeof useRequestSwipe>[0] }) {
   return createElement(
     'div',
     { ...useRequestSwipe(onNavigate, true), 'data-testid': 'page' },

@@ -23,8 +23,9 @@ function installAuditFetchLogger() {
       console.info('[better-auth:audit]', JSON.stringify(body))
       return Response.json({ ok: true })
     }
-    if (url.startsWith(`${AUDIT_LOG_API_URL}/api/v1/identify/`)) {
-      // infra retries 404s and treats an empty 200 as a network failure; any other 4xx is cached as "no identification".
+    if (url.startsWith(`${AUDIT_LOG_API_URL}/`)) {
+      // Never let infra calls reach the network. Not 404 or an empty 200: infra
+      // retries both for identify lookups, but caches any other 4xx as "none".
       return new Response(null, { status: 410 })
     }
     return originalFetch(input, init)
