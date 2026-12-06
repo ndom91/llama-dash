@@ -1,16 +1,26 @@
-FROM node:26-slim AS base
 # Node 25+ no longer bundles corepack.
-RUN npm install -g corepack@0.36.0 && corepack enable pnpm
+ARG COREPACK_VERSION=0.36.0
+
+FROM node:26-slim AS base
+ARG COREPACK_VERSION
+RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable pnpm
 WORKDIR /app
 
-FROM base AS build-deps
+# Production node_modules hold native addons (better-sqlite3), so they are
+# installed for each target platform.
+FROM base AS deps
 RUN apt-get update && apt-get install -y --no-install-recommends git g++ make python3 && rm -rf /var/lib/apt/lists/*
-
-FROM build-deps AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
-FROM build-deps AS build
+# dist/ is platform-independent JavaScript, so build it once on the runner's
+# own platform instead of under QEMU (slow, and it crashed vite on arm64).
+# BuildKit ignores --platform on a stage reference, hence the repeated setup.
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
+ARG COREPACK_VERSION
+RUN npm install -g corepack@${COREPACK_VERSION} && corepack enable pnpm
+RUN apt-get update && apt-get install -y --no-install-recommends git g++ make python3 && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
