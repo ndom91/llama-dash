@@ -83,7 +83,7 @@ OpenAI SDK / Claude Code / Continue / Open WebUI
       <img alt="Dark - Model Details" src="./.github/assets/model-details.png" />
     </td>
     <td valign="top">
-      <img alt="Dark - Session History" src="./.github/assets/session_history.png" />
+      <img alt="Dark - Session History" src="./.github/assets/session_history_001.png" />
     </td>
     <td valign="top">
       <img alt="Dark - Policies" src="./.github/assets/policies_2.png" />
