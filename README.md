@@ -2,10 +2,12 @@
 
 llama-dash is a dashboard and API gateway for your self-hosted [llama-swap](https://github.com/mostlygeek/llama-swap) + llama.cpp stack. Manage models, inspect requests, and control client access from one place.
 
-<a href="#quick-start-docker-compose"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Quick-Start.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Quick-Start.svg?theme=zinc&amp;mode=light"></picture></a>
-<a href="#manual-setup"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Manual-Setup.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Manual-Setup.svg?theme=zinc&amp;mode=light"></picture></a>
-<a href="#client-setup"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Client-Setup.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Client-Setup.svg?theme=zinc&amp;mode=light"></picture></a>
-<a href="https://llama-dash.dev/docs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Documentation.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Documentation.svg?theme=zinc&amp;mode=light"></picture></a>
+<p align="center">
+<a href="#quick-start-docker-compose"><img alt="badge" src="https://shieldcn.dev/badge/Quick-Start.svg?logo=lu%3ARocket&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="#manual-setup"><img alt="badge" src="https://shieldcn.dev/badge/Manual-Setup.svg?logo=lu%3AHammer&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="#client-setup"><img alt="badge" src="https://shieldcn.dev/badge/Client-Setup.svg?logo=ri%3ABsClaude&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="https://llama-dash.dev/docs"><img alt="badge" src="https://shieldcn.dev/badge/Documentation.svg?logo=ri%3ATbBook&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+</p>
 
 
 ```text
