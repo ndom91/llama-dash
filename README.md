@@ -2,9 +2,10 @@
 
 llama-dash is a dashboard and API gateway for your self-hosted [llama-swap](https://github.com/mostlygeek/llama-swap) + llama.cpp stack. Manage models, inspect requests, and control client access from one place.
 
-<img alt="Dark - Dashboard" src="./.github/assets/dashboard_001.png" />
-
-[Quick start](#quick-start-docker-compose) · [Manual setup](#manual-setup) · [Client setup](#client-setup) · [Documentation](https://llama-dash.dev/docs)
+<a href="#quick-start-docker-compose"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Quick-Start.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Quick-Start.svg?theme=zinc&amp;mode=light"></picture></a>
+<a href="#manual-setup"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Manual-Setup.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Manual-Setup.svg?theme=zinc&amp;mode=light"></picture></a>
+<a href="#client-setup"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Client-Setup.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Client-Setup.svg?theme=zinc&amp;mode=light"></picture></a>
+<a href="https://llama-dash.dev/docs"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/Documentation.svg?theme=zinc&amp;mode=dark"><img alt="badge" src="https://shieldcn.dev/badge/Documentation.svg?theme=zinc&amp;mode=light"></picture></a>
 
 
 ```text
