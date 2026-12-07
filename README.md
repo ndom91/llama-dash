@@ -3,10 +3,10 @@
 llama-dash is a dashboard and API gateway for your self-hosted [llama-swap](https://github.com/mostlygeek/llama-swap) + llama.cpp stack. Manage models, inspect requests, and control client access from one place.
 
 <p align="center">
-<a href="#quick-start-docker-compose"><img alt="badge" src="https://shieldcn.dev/badge/Quick-Start.svg?size=default&logo=lu%3ARocket&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
-<a href="#manual-setup"><img alt="badge" src="https://shieldcn.dev/badge/Manual-Setup.svg?size=default&logo=lu%3AHammer&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
-<a href="#client-setup"><img alt="badge" src="https://shieldcn.dev/badge/Client-Setup.svg?size=default&logo=ri%3ABsClaude&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
-<a href="https://llama-dash.dev/docs"><img alt="badge" src="https://shieldcn.dev/badge/Documentation.svg?size=default&logo=ri%3ATbBook&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="#quick-start-docker-compose"><img alt="badge" src="https://shieldcn.dev/badge/Quick-Start.svg?size=lg&logo=lu%3ARocket&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="#manual-setup"><img alt="badge" src="https://shieldcn.dev/badge/Manual-Setup.svg?size=lg&logo=lu%3AHammer&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="#client-setup"><img alt="badge" src="https://shieldcn.dev/badge/Client-Setup.svg?size=lg&logo=ri%3ABsClaude&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
+<a href="https://llama-dash.dev/docs"><img alt="badge" src="https://shieldcn.dev/badge/Documentation.svg?size=lg&logo=ri%3ATbBook&amp;logoColor=8A78A3&amp;color=070809&amp;valueColor=8A78A3"></a>
 </p>
 
 
