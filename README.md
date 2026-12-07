@@ -1,7 +1,4 @@
-<h1>
-  <img src="./public/favicon.svg" alt="" width="42" align="left" />
-  &nbsp;llama-dash
-</h1>
+<img alt="llama-dash" src="./.github/assets/header.svg" width="100%" />
 
 llama-dash is a dashboard and API gateway for your self-hosted [llama-swap](https://github.com/mostlygeek/llama-swap) + llama.cpp stack. Manage models, inspect requests, and control client access from one place.
 
