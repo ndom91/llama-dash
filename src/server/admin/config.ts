@@ -17,7 +17,7 @@ import { config } from '../config.ts'
 import { errorMessage } from '../error-message.ts'
 
 let cachedValidator: ValidateFunction | null = null
-const SCHEMA_URL = 'https://raw.githubusercontent.com/mostlygeek/llama-swap/refs/heads/main/config-schema.json'
+const SCHEMA_URL = 'https://raw.githubusercontent.com/mostlygeek/llama-swap/refs/heads/main/docs/config-schema.json'
 
 function configPath(): string {
   const p = config.inferenceConfigFile
