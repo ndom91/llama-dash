@@ -10,16 +10,26 @@ const toneStyles: Record<Tone, string> = {
 }
 
 export function StatusDot({ tone, live = false }: { tone: Tone; live?: boolean }) {
+  const pulse = live && (tone === 'ok' || tone === 'warn')
   return (
     <span
       className={cn(
-        'size-2 rounded-pill shrink-0 inline-block transition-[background-color,box-shadow] duration-[180ms]',
+        'relative size-2 rounded-pill shrink-0 inline-block transition-[background-color,box-shadow] duration-[180ms]',
         toneStyles[tone],
-        live && tone === 'ok' && 'animate-pulse-ok',
-        live && tone === 'warn' && 'animate-pulse-warn',
       )}
       aria-hidden="true"
-    />
+    >
+      {pulse && (
+        <span
+          className={cn(
+            'pointer-events-none absolute inset-0 rounded-pill motion-reduce:hidden',
+            tone === 'ok'
+              ? 'shadow-[0_0_12px_var(--ok)] animate-pulse-ok'
+              : 'shadow-[0_0_10px_var(--warn)] animate-pulse-warn',
+          )}
+        />
+      )}
+    </span>
   )
 }
 

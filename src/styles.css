@@ -45,8 +45,8 @@
 
   --shadow-focus: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 
-  --animate-pulse-ok: pulse-ok 1.6s ease-in-out infinite;
-  --animate-pulse-warn: pulse-warn 1.2s ease-in-out infinite;
+  --animate-pulse-ok: glow-pulse 1.6s ease-in-out infinite;
+  --animate-pulse-warn: glow-pulse 1.2s ease-in-out infinite;
   --animate-pg-pulse: pg-pulse 1s ease-in-out infinite;
 }
 
@@ -761,13 +761,11 @@
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 22%, transparent);
 }
 
-@keyframes pulse-ok {
-  0%, 100% { box-shadow: 0 0 6px var(--ok); }
-  50% { box-shadow: 0 0 12px var(--ok); }
-}
-@keyframes pulse-warn {
-  0%, 100% { box-shadow: 0 0 4px var(--warn); }
-  50% { box-shadow: 0 0 10px var(--warn); }
+/* Opacity only: StatusDot fades a pre-drawn glow layer. Animating box-shadow
+   repainted every frame, keeping idle tabs busy and churning GPU memory. */
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 
 /* Small text after a dot — e.g. `● ready` */
