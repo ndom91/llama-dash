@@ -21,6 +21,7 @@ it('persists late inference and its frozen-day rollup together', async () => {
   vi.setSystemTime(now)
   vi.doMock('../db/index.ts', () => ({ db, sqliteDb: sqlite, schema }))
   vi.doMock('../admin/settings.ts', () => ({
+    getNetworkProxySettings: () => ({ retentionDays: 14 }),
     getPrivacySettings: () => ({
       requestLogRetentionDays: 1,
       mcpRelaySuccessRetentionDays: 7,

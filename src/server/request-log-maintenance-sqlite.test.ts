@@ -31,6 +31,7 @@ beforeAll(async () => {
     },
   }))
   vi.doMock('./admin/settings.ts', () => ({
+    getNetworkProxySettings: () => ({ retentionDays: 14 }),
     getPrivacySettings: () => ({
       requestLogRetentionDays: 30,
       mcpRelaySuccessRetentionDays: 7,
@@ -84,6 +85,7 @@ it('uses the migrated partial index and preserves retention and cache eviction',
     mcpRelaySuccessDeleted: 1,
     mcpRelayErrorDeleted: 1,
     bodiesCleared: 1,
+    networkConnectionsDeleted: 0,
   })
   expect(evict.mock.calls.map(([id]) => id).sort()).toEqual([
     'body-cleared',
@@ -114,6 +116,7 @@ it('uses the migrated partial index and preserves retention and cache eviction',
     mcpRelaySuccessDeleted: 0,
     mcpRelayErrorDeleted: 0,
     bodiesCleared: 0,
+    networkConnectionsDeleted: 0,
   })
   expect(evict).not.toHaveBeenCalled()
   const watermark = sqlite.prepare('select value from settings where key = ?').get('usage_rollup_pruned_before')

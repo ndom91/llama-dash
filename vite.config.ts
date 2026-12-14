@@ -21,8 +21,8 @@ const gitCommit = (() => {
 })()
 
 // The dev server only routes fetch requests into src/server.ts. This forwards
-// /v1/realtime and /comfyui/* WebSocket upgrades to the hook it registers, and leaves every
-// other upgrade (Vite HMR) alone.
+// /v1/realtime and /comfyui/* WebSocket upgrades, plus every CONNECT (forward proxy
+// tunnels), to the hooks it registers, and leaves every other upgrade (Vite HMR) alone.
 function proxyUpgradeDevPlugin(): Plugin {
   return {
     name: 'llama-dash-proxy-upgrade',
@@ -32,25 +32,29 @@ function proxyUpgradeDevPlugin(): Plugin {
         // Same paths as isProxyUpgradePath in src/server/proxy/upgrade.ts.
         const pathname = new URL(req.url ?? '/', 'http://localhost').pathname
         if (pathname !== '/v1/realtime' && !pathname.startsWith('/comfyui/')) return
-        void forwardDevUpgrade(server, req, socket, head)
+        void forwardDevSocket(server, '__llamaDashUpgrade', req, socket, head)
+      })
+      server.httpServer?.on('connect', (req, socket, head) => {
+        void forwardDevSocket(server, '__llamaDashConnect', req, socket, head)
       })
     },
   }
 }
 
-async function forwardDevUpgrade(
+async function forwardDevSocket(
   server: ViteDevServer,
+  hook: '__llamaDashUpgrade' | '__llamaDashConnect',
   ...args: Parameters<NonNullable<typeof globalThis.__llamaDashUpgrade>>
 ) {
-  // The server entry loads on its first HTTP request, which registers the hook.
-  if (!globalThis.__llamaDashUpgrade) {
+  // The server entry loads on its first HTTP request, which registers the hooks.
+  if (!globalThis[hook]) {
     const address = server.httpServer?.address()
     if (address && typeof address === 'object') {
       const host = address.family === 'IPv6' ? `[${address.address}]` : address.address
       await fetch(`http://${host}:${address.port}/api/login-meta`).catch(() => null)
     }
   }
-  if (!globalThis.__llamaDashUpgrade?.(...args)) args[1].destroy()
+  if (!globalThis[hook]?.(...args)) args[1].destroy()
 }
 
 const config = defineConfig({

@@ -114,6 +114,7 @@ src/
     model-specs.ts        — records weights size, parameter count, and quantization of ready models
     model-watcher.ts      — polls /running every 15s, writes load/unload events
     db/                   — drizzle schema + SQLite init; migrations are applied explicitly with pnpm db:migrate
+    network-proxy/        — agent egress forward proxy: CONNECT handler, Proxy-Authorization parsing, target parsing, SSRF guard, queued logging
     proxy/                — /v1/* pass-through: context, handler, auth, body snapshots, transforms, forwarding, usage, queued logging, rate limits
     admin/                — /api/* admin surface: dispatcher plus grouped routes/, requests, model-events, model-detail, key-detail, api-keys, aliases, settings, events
     inference/            — selected inference backend facade plus backend-specific adapters and hints
@@ -134,6 +135,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 ## How it's wired
 
 - `src/server/proxy/upgrade.ts` — WebSocket upgrade dispatcher. srvx and Vite only hand fetch requests to `src/server.ts`, so `prod-server.mjs` and a dev plugin in `vite.config.ts` route Node `upgrade` events for `/v1/realtime` and `/comfyui/*` to the `globalThis.__llamaDashUpgrade` hook it registers. Shared socket plumbing lives in `ws-common.ts`; `ws-passthrough.ts` pipes UI sockets such as ComfyUI's `/comfyui/ws` unchanged (auth and routing rules apply, one row per session).
+- `src/server/network-proxy/*` — agent egress logging. Agents set `HTTPS_PROXY=http://<user>:<key>@<llama-dash>`; `prod-server.mjs` and the `vite.config.ts` dev plugin route Node `connect` events to the `globalThis.__llamaDashConnect` hook. Off by default (`/api/settings/network-proxy`). A valid API key is always required, even when no user keys exist (`Proxy-Authorization` Basic password or Bearer). Credential-less CONNECTs get a `407` challenge that is counted in metrics but not logged, because clients such as git send one before every authenticated retry. Ports must be in `allowedPorts` (default 443). DNS is resolved once and the host is refused if any answer is private, loopback, link-local, CGNAT or ULA, unless `allowPrivateDestinations` is set. `net.connect` gets a lookup that only returns the vetted addresses, so happy-eyeballs works without a second, unchecked lookup. Tunnels are opaque bytes, never decrypted. One `network_connections` row per tunnel, written on close through a bounded queue, plus a `network.completed` SSE event. Idle tunnels close after `idleTimeoutSeconds`. Shutdown cuts open tunnels (`__llamaDashCloseTunnels`), logging each. Plain-HTTP `HTTP_PROXY` (absolute-form requests) is not supported. See [`docs/2026_12_15_agent_network_proxy.md`](./docs/2026_12_15_agent_network_proxy.md).
 - `src/server/proxy/realtime.ts` — `/v1/realtime` WebSocket passthrough. Keys come from headers, the `openai-insecure-api-key.<key>` subprotocol, or `?api_key=` (stripped upstream, never logged). Model checks run on `?model=` before the upgrade, or on the first `session.update` naming a model (earlier frames buffered, 8 MiB / 30 s cap). No subprotocols are forwarded upstream because llama-server selects none. One request row per session, logged on close with summed `response.done` usage and per-type event counts instead of bodies. See [`docs/2026_11_14_realtime_proxy.md`](./docs/2026_11_14_realtime_proxy.md).
 - `src/server/proxy/*` — the `/v1/*` pass-through plus llama-swap's routes outside `/v1` (`/infill`, `/completion`, `/rerank`, `/reranking`, `/props`, versionless `/v/*`, `/sdapi/v1/*`, `/audioapi/v1/*`, `/audiocpp/*`, `/comfyui/*`; see `src/server/proxy-path.ts`). `/v/x` is treated as `/v1/x` for routing rules, logs, usage and metrics but forwarded unchanged. GET routes that name the model in `?model=` (`/props`, `/v1/audio/voices`, `/sdapi/v1/loras`) get the same allow-list, rewrite and alias checks as JSON bodies; other params such as `autoload=false` pass through. GETs through the `/comfyui` and `/audiocpp` UI passthroughs are logged without bodies. Browsers can't send a bearer key, so when API keys exist those UIs need a `passthrough` routing rule; llama.cpp TTS models are served through the standard `/v1/audio/speech` (wav or pcm only, no `speed`; voices are listed in llama-server `/props`, not `/v1/audio/voices`): streaming SSE preserved, proxy context/body snapshots kept isolated, full request/response capture by default with an optional persisted-body limit, token counts scraped from responses as they fly by, and one queued SQLite row per completed request.
 - `src/server/pricing.ts` — startup-cached `models.dev` model pricing used to estimate logged request cost from upstream usage counters.
@@ -175,7 +177,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
    system prompt + MCP relay allow-lists), `model_aliases` (global model name mapping),
     `routing_rules` (ordered request routing rules), `upstream_credentials`
    (encrypted direct-upstream bearer credentials), `mcp_relays` (configured
-   MCP reverse proxies with credential bindings), `settings` (key-value
+   MCP reverse proxies with credential bindings), `network_connections` (one
+   metadata-only row per agent egress tunnel: key, target host/port, resolved IP,
+   outcome, bytes, durations), `settings` (key-value
    config like request limits and attribution header mapping), and Better Auth's
    `user`, `session`, `account`, and `verification` tables for dashboard sessions.
 3. `/v1/*`, native llama.cpp `/infill`, and llama-swap `/audiocpp/*` pass-through proxy that streams SSE unchanged and queues one log row
@@ -244,9 +248,13 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/settings/system-thresholds` — GET/PATCH System page thresholds (GPU temp, GPU memory, RAM, 5m CPU, dropped log rows)
     - `/api/settings/usage` — GET/PATCH which dimension each Usage page breakdown panel shows
    - `/api/settings/request-limits` — GET/PATCH global request size limits
+   - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; filters `from`/`to` (ms), `key`, `host` (substring), `outcome`, `limit` ≤ 500
+   - `/api/network-connections/summary?window=1h|24h|7d` — totals plus top 20 hosts and per-key breakdown
+   - `/api/settings/network-proxy` — GET/PATCH forward proxy settings (`enabled`, `allowedPorts`, `allowPrivateDestinations`, `idleTimeoutSeconds`, `retentionDays`)
 6. `/metrics` — Prometheus text exporter with low-cardinality request, token,
    credential injection success/failure, latency-window, queue, upstream,
-   running-model, and GPU metrics.
+   running-model, GPU, and process-lifetime network proxy metrics (tunnels by
+   outcome, bytes by direction, open tunnels, network log queue).
 7. GPU poller: auto-detects NVIDIA (`nvidia-smi`), AMD (`rocm-smi`), or
    Apple Silicon (`system_profiler`). Polls every 10s (static-only for
    Apple), caches snapshots, and publishes GPU-change dashboard events. AMD uses GTT memory (not BIOS-limited VRAM) for APUs.
@@ -409,9 +417,12 @@ paths (proxy will grow middleware; admin will grow CRUD).
     string budget and one minute (active viewers are never evicted). SSE resync
     targets live queries, not completed request metadata/payloads; live list
     insertion rebalances bounded pages and preserves cursors.
-14. System update checks use the GitHub `main` branch head commit with a short in-memory cache and
+14. Agent network proxy (backend only so far; UI pending). Metadata-only
+    `HTTPS_PROXY` forward proxy for agents, logged to `network_connections` and
+    pruned by the hourly maintenance job after `retentionDays` (default 14).
+15. System update checks use the GitHub `main` branch head commit with a short in-memory cache and
     surface current/available/error state in the System runtime panel.
-15. Feature-local UI structure under `src/features/*`. Route files are thin
+16. Feature-local UI structure under `src/features/*`. Route files are thin
     entrypoints; page-specific components live with their feature instead of
     accumulating inside `src/routes/*` or flat shared component files.
 
@@ -558,6 +569,7 @@ Format: `{prefix}_{ulid}`, e.g. `req_01J5A3KWGF9QXRZ0N1BVCH6YPM`.
 | McpRelay    | `mrl`  |
 | ModelFootprint | `mfp` |
 | ModelSpecs  | `msp`  |
+| NetworkConnection | `net` |
 
 When adding a new table, pick a short (2–4 char) lowercase prefix, add it
 to the table above, and generate the ID at insert time via `ulidx`:

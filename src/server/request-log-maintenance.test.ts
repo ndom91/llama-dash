@@ -47,6 +47,7 @@ vi.mock('./usage-rollup.ts', () => ({
 
 vi.mock('./admin/settings.ts', () => ({
   getPrivacySettings: () => settingsMock.privacy,
+  getNetworkProxySettings: () => ({ retentionDays: 14 }),
 }))
 
 vi.mock('./proxy/recent-bodies.ts', () => ({
@@ -192,6 +193,7 @@ describe('request log maintenance', () => {
       mcpRelaySuccessDeleted: 1,
       mcpRelayErrorDeleted: 1,
       bodiesCleared: 1,
+      networkConnectionsDeleted: 0,
     })
 
     expect(dbMock.rows.map((r) => r.id)).toEqual(['new-inference', 'new-mcp-success', 'old-body', 'new-body'])
@@ -258,6 +260,7 @@ describe('request log maintenance', () => {
         mcpRelaySuccessDeleted: 0,
         mcpRelayErrorDeleted: 0,
         bodiesCleared: 0,
+        networkConnectionsDeleted: 0,
       })
       expect(JSON.stringify(info.mock.calls)).not.toContain('secret')
 

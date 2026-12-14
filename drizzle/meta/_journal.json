@@ -351,6 +351,13 @@
       "when": 1794853032052,
       "tag": "0049_organic_squadron_supreme",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1797292079937,
+      "tag": "0050_network_connections",
+      "breakpoints": true
     }
   ]
 }

@@ -40,12 +40,20 @@ startInferencePauseWatcher()
 const { handleProxyUpgrade } = await import('./server/proxy/upgrade.ts')
 globalThis.__llamaDashUpgrade = handleProxyUpgrade
 
+// Same for CONNECT: agents using llama-dash as HTTPS_PROXY open tunnels here.
+const { handleNetworkConnect, closeAllTunnels } = await import('./server/network-proxy/connect.ts')
+globalThis.__llamaDashConnect = handleNetworkConnect
+globalThis.__llamaDashCloseTunnels = closeAllTunnels
+
 // prod-server.mjs calls this after the HTTP server closes, right before exiting.
 const { flushRequestLogQueue } = await import('./server/proxy/log.ts')
 const { waitForStreamLogs } = await import('./server/proxy/forward.ts')
+const { flushNetworkLogQueue } = await import('./server/network-proxy/log.ts')
 globalThis.__llamaDashShutdown = async () => {
+  closeAllTunnels()
   await waitForStreamLogs(1000)
   flushRequestLogQueue()
+  flushNetworkLogQueue()
 }
 
 const ssrHandler = createStartHandler(defaultStreamHandler)

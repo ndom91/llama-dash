@@ -28,6 +28,7 @@ OpenAI SDK / Claude Code / Continue / Open WebUI
 - Inspect request history with filters (all-selected-by-default multi-selects, so "every key except this one" is one click), sorting, shareable time ranges, payloads, and timing details. Usage rollups outlive raw request logs.
 - Load and unload models, inspect capabilities and history, pause inference (llama-swap v268+), and edit validated configuration.
 - Control access with dashboard login, API keys, rate limits, model permissions, and MCP relay allow-lists.
+- Log where your agents connect: llama-dash doubles as an `HTTPS_PROXY` that records each tunnel's host, port, key, duration and bytes (metadata only, no TLS interception). Off by default.
 - Route requests to local models, peers, or direct upstreams. Rewrite model names, reject requests, inject credentials or system prompts, and limit request sizes.
 - Test chat, image, speech, transcription, and realtime voice models in the playground.
   Chat reads sampling defaults from each local model's `cmd` in the llama-swap YAML when `INFERENCE_CONFIG_FILE` is set. Use the sampling reset button to restore those defaults. The Reasoning dropdown lets you follow the model's default, turn thinking off, or turn it on with the default or a supported effort level.
@@ -175,6 +176,24 @@ See the [environment variables reference](https://llama-dash.dev/docs/reference/
 The **Connect** page has connection examples per request type (text, image, speech, transcribe, realtime, embeddings). Each type card lists the models that support it, based on llama-swap capability metadata. Pick a client (curl, Python, TypeScript, Claude Code, opencode, Home Assistant) and a model, and the snippet fills in your base URL and key. The selection lives in the URL, so links are shareable.
 
 See the [Claude Code & Anthropic passthrough guide](https://llama-dash.dev/docs/clients/claude-code) for proxy setup.
+
+### Agent network logging
+
+Enable the forward proxy (`PATCH /api/settings/network-proxy` with `{"enabled": true}`), then start the agent with:
+
+```sh
+HTTPS_PROXY=http://agent:sk-your-key@llama-dash:5173 \
+NO_PROXY=llama-dash,localhost,127.0.0.1 \
+claude
+```
+
+Every HTTPS connection the agent (and the tools it runs) opens is logged as one row: destination host and port, API key, duration, bytes each way, and outcome. Contents are never decrypted. A valid API key is always required. Only port 443 is allowed by default, and private, loopback and cloud-metadata destinations are refused unless you allow them.
+
+Notes:
+
+- `HTTPS_PROXY` is voluntary. Anything that ignores it, or uses SSH (for example a gitconfig `insteadOf` rewriting GitHub URLs to `git@`), goes direct and isn't logged.
+- Plain Node scripts need `NODE_USE_ENV_PROXY=1` to honour `HTTPS_PROXY`.
+- Plain-HTTP `HTTP_PROXY` isn't supported yet.
 
 ## Acknowledgements
 

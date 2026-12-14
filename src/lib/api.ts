@@ -36,6 +36,14 @@ import {
   LoginMetaSchema,
   type SystemTelemetryRange,
 } from './schemas/system'
+import {
+  NetworkConnectionsPageSchema,
+  type NetworkOutcome,
+  NetworkProxySettingsSchema,
+  NetworkSummarySchema,
+  type NetworkSummaryWindow,
+  type UpdateNetworkProxySettingsBody,
+} from './schemas/network'
 import { SystemThresholdsSchema, type UpdateSystemThresholdsBody } from './schemas/system-thresholds'
 import { ApiConfigReadSchema, ApiConfigSaveResultSchema, ApiConfigValidationSchema } from './schemas/config'
 import { GpuSnapshotSchema } from './schemas/gpu'
@@ -316,6 +324,30 @@ export const api = {
   gpu: (options: ApiFetchOptions = {}) => getJson('/api/gpu', GpuSnapshotSchema, { priority: 'low', ...options }),
   usage: (days: UsagePeriodDays) => getJson(`/api/usage?days=${days}`, ApiUsageReportSchema),
   usageSummary: () => getJson('/api/usage/summary', ApiUsageSummarySchema),
+  networkConnections: (
+    filters: {
+      from?: number
+      to?: number
+      key?: string
+      host?: string
+      outcome?: NetworkOutcome
+      cursor?: string
+      limit?: number
+    } = {},
+    options: ApiFetchOptions = {},
+  ) => {
+    const params = new URLSearchParams()
+    for (const [name, value] of Object.entries(filters)) {
+      if (value != null && value !== '') params.set(name, String(value))
+    }
+    const q = params.size > 0 ? `?${params}` : ''
+    return getJson(`/api/network-connections${q}`, NetworkConnectionsPageSchema, options)
+  },
+  networkSummary: (window: NetworkSummaryWindow = '24h', options: ApiFetchOptions = {}) =>
+    getJson(`/api/network-connections/summary?window=${window}`, NetworkSummarySchema, options),
+  getNetworkProxySettings: () => getJson('/api/settings/network-proxy', NetworkProxySettingsSchema),
+  updateNetworkProxySettings: (body: UpdateNetworkProxySettingsBody) =>
+    sendJson('/api/settings/network-proxy', NetworkProxySettingsSchema, { method: 'PATCH', body }),
   getSystemThresholds: () => getJson('/api/settings/system-thresholds', SystemThresholdsSchema),
   updateSystemThresholds: (body: UpdateSystemThresholdsBody) =>
     sendJson('/api/settings/system-thresholds', SystemThresholdsSchema, { method: 'PATCH', body }),

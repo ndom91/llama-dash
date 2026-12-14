@@ -4,6 +4,11 @@ import {
   type SystemThresholds,
   type UpdateSystemThresholdsBody,
 } from '../../lib/schemas/system-thresholds.ts'
+import {
+  type NetworkProxySettings,
+  parseNetworkProxySetting,
+  type UpdateNetworkProxySettingsBody,
+} from '../../lib/schemas/network.ts'
 import { parseUsagePanelsSetting, type UsagePanelSettings } from '../../lib/schemas/usage.ts'
 import { db, schema } from '../db/index.ts'
 
@@ -43,6 +48,7 @@ let _privacyCache: PrivacySettings | null = null
 let _attributionCache: AttributionSettings | null = null
 let _usagePanelsCache: UsagePanelSettings | null = null
 let _systemThresholdsCache: SystemThresholds | null = null
+let _networkProxyCache: NetworkProxySettings | null = null
 
 function invalidateCache() {
   _limitsCache = null
@@ -50,6 +56,7 @@ function invalidateCache() {
   _attributionCache = null
   _usagePanelsCache = null
   _systemThresholdsCache = null
+  _networkProxyCache = null
 }
 
 function parseBooleanSetting(value: string | null, fallback: boolean): boolean {
@@ -193,4 +200,14 @@ export function getSystemThresholds(): SystemThresholds {
 
 export function setSystemThresholds(update: UpdateSystemThresholdsBody) {
   setSetting('system_thresholds', JSON.stringify({ ...getSystemThresholds(), ...update }))
+}
+
+export function getNetworkProxySettings(): NetworkProxySettings {
+  if (_networkProxyCache) return _networkProxyCache
+  _networkProxyCache = parseNetworkProxySetting(getSetting('network_proxy'))
+  return _networkProxyCache
+}
+
+export function setNetworkProxySettings(update: UpdateNetworkProxySettingsBody) {
+  setSetting('network_proxy', JSON.stringify({ ...getNetworkProxySettings(), ...update }))
 }

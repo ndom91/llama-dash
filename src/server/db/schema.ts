@@ -338,3 +338,36 @@ export const settings = sqliteTable('settings', {
 })
 
 export type Setting = typeof settings.$inferSelect
+
+// One row per agent egress tunnel through the forward proxy (`CONNECT host:port`).
+// Metadata only: tunnels are opaque TLS bytes, so no paths, headers or bodies.
+export const networkConnections = sqliteTable(
+  'network_connections',
+  {
+    id: text('id').primaryKey(),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    durationMs: integer('duration_ms').notNull(),
+    keyId: text('key_id'),
+    clientHost: text('client_host'),
+    userAgent: text('user_agent'),
+    targetHost: text('target_host').notNull(),
+    targetPort: integer('target_port').notNull(),
+    resolvedIp: text('resolved_ip'),
+    outcome: text('outcome', {
+      enum: ['ok', 'auth_failed', 'denied', 'dns_failed', 'connect_failed', 'idle_timeout', 'error'],
+    }).notNull(),
+    statusCode: integer('status_code').notNull(),
+    bytesUp: integer('bytes_up').notNull().default(0),
+    bytesDown: integer('bytes_down').notNull().default(0),
+    connectMs: integer('connect_ms'),
+    error: text('error'),
+  },
+  (table) => [
+    index('idx_network_connections_started_at_id').on(table.startedAt, table.id),
+    index('idx_network_connections_key_started_at').on(table.keyId, table.startedAt),
+    index('idx_network_connections_host_started_at').on(table.targetHost, table.startedAt),
+  ],
+)
+
+export type NetworkConnectionRow = typeof networkConnections.$inferSelect
+export type NewNetworkConnectionRow = typeof networkConnections.$inferInsert

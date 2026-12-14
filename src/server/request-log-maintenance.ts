@@ -1,4 +1,4 @@
-import { getPrivacySettings } from './admin/settings.ts'
+import { getNetworkProxySettings, getPrivacySettings } from './admin/settings.ts'
 import { sqliteDb } from './db/index.ts'
 import { deleteRecentBodies, recentBodyIds } from './proxy/recent-bodies.ts'
 import {
@@ -32,6 +32,7 @@ export type RequestLogPruneResult = {
   mcpRelaySuccessDeleted: number
   mcpRelayErrorDeleted: number
   bodiesCleared: number
+  networkConnectionsDeleted: number
 }
 
 export function startRequestLogMaintenance() {
@@ -127,8 +128,19 @@ function runRequestLogPrune(now: number, allowInference: boolean) {
 
   for (const id of evictIds) deleteRecentBodies(id)
 
+  const networkCutoff = now - getNetworkProxySettings().retentionDays * DAY_MS
+  const networkConnectionsDeleted = sqliteDb
+    .prepare('delete from network_connections where started_at < ?')
+    .run(networkCutoff).changes
+
   return {
-    result: { inferenceDeleted, mcpRelaySuccessDeleted, mcpRelayErrorDeleted, bodiesCleared },
+    result: {
+      inferenceDeleted,
+      mcpRelaySuccessDeleted,
+      mcpRelayErrorDeleted,
+      bodiesCleared,
+      networkConnectionsDeleted,
+    },
     candidateRows: evictIds.length,
     selectionMs,
   }

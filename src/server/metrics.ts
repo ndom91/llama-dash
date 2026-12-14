@@ -2,6 +2,9 @@ import { count, gte, sql } from 'drizzle-orm'
 import { getGpuSnapshot } from './gpu-poller.ts'
 import { inferenceBackend } from './inference/backend.ts'
 import { getRequestLogQueueStats } from './proxy/log.ts'
+import { openTunnelCount } from './network-proxy/connect.ts'
+import { getNetworkLogStats } from './network-proxy/log.ts'
+import { NETWORK_OUTCOMES } from '../lib/schemas/network.ts'
 import { db, schema } from './db/index.ts'
 
 const ENDPOINT_ALLOWLIST = new Set([
@@ -160,6 +163,27 @@ export async function renderPrometheusMetrics(): Promise<string> {
   lines.push('# HELP llama_dash_log_queue_dropped_total Request log rows dropped by the bounded queue.')
   lines.push('# TYPE llama_dash_log_queue_dropped_total counter')
   lines.push(metricLine('llama_dash_log_queue_dropped_total', queue.dropped))
+
+  // Process-lifetime counters (reset on restart). No host label: destinations are unbounded.
+  const network = getNetworkLogStats()
+  lines.push('# HELP llama_dash_network_tunnels_total Forward proxy CONNECT attempts by outcome since start.')
+  lines.push('# TYPE llama_dash_network_tunnels_total counter')
+  for (const outcome of NETWORK_OUTCOMES) {
+    lines.push(metricLine('llama_dash_network_tunnels_total', network.outcomes.get(outcome) ?? 0, { outcome }))
+  }
+  lines.push('# HELP llama_dash_network_bytes_total Bytes relayed through forward proxy tunnels since start.')
+  lines.push('# TYPE llama_dash_network_bytes_total counter')
+  lines.push(metricLine('llama_dash_network_bytes_total', network.bytesUp, { direction: 'up' }))
+  lines.push(metricLine('llama_dash_network_bytes_total', network.bytesDown, { direction: 'down' }))
+  lines.push('# HELP llama_dash_network_tunnels_open Currently open forward proxy tunnels.')
+  lines.push('# TYPE llama_dash_network_tunnels_open gauge')
+  lines.push(metricLine('llama_dash_network_tunnels_open', openTunnelCount()))
+  lines.push('# HELP llama_dash_network_log_queue_depth Network connection rows waiting to be written.')
+  lines.push('# TYPE llama_dash_network_log_queue_depth gauge')
+  lines.push(metricLine('llama_dash_network_log_queue_depth', network.queued))
+  lines.push('# HELP llama_dash_network_log_queue_dropped_total Network connection rows dropped by the bounded queue.')
+  lines.push('# TYPE llama_dash_network_log_queue_dropped_total counter')
+  lines.push(metricLine('llama_dash_network_log_queue_dropped_total', network.dropped))
 
   lines.push('# HELP llama_dash_upstream_reachable Whether inference backend health is reachable.')
   lines.push('# TYPE llama_dash_upstream_reachable gauge')

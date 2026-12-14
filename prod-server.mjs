@@ -28,6 +28,12 @@ server.node?.server?.on('upgrade', (req, socket, head) => {
   socket.destroy()
 })
 
+// CONNECT tunnels for agents using llama-dash as their HTTPS_PROXY.
+server.node?.server?.on('connect', (req, socket, head) => {
+  if (globalThis.__llamaDashConnect?.(req, socket, head)) return
+  socket.destroy()
+})
+
 // Let in-flight requests finish, write their queued logs, then exit. Open
 // streams (dashboard SSE) are cut once the timeout passes. A second signal
 // exits at once.
@@ -38,7 +44,11 @@ async function shutdown(signal) {
   if (shuttingDown) process.exit(1)
   shuttingDown = true
   console.log(`${signal} received, shutting down`)
-  const forceClose = setTimeout(() => server.close(true), shutdownTimeoutMs)
+  // Tunnels are raw sockets that server.close(true) doesn't track, so cut them explicitly.
+  const forceClose = setTimeout(() => {
+    globalThis.__llamaDashCloseTunnels?.()
+    server.close(true)
+  }, shutdownTimeoutMs)
   await server.close()
   clearTimeout(forceClose)
   await globalThis.__llamaDashShutdown?.()
