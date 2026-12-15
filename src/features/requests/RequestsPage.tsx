@@ -2,25 +2,15 @@ import { ShimmerText } from '../../components/ShimmerText'
 import { useQueryClient } from '@tanstack/react-query'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ChevronDown, X } from 'lucide-react'
+import { LogHeader } from '../../components/LogHeader'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DurationBar } from '../../components/DurationBar'
 import { PageHeader } from '../../components/PageHeader'
-import {
-  ResponsiveDisclosure,
-  ResponsiveDisclosurePanel,
-  ResponsiveDisclosureTrigger,
-} from '../../components/ResponsiveDisclosure'
 import { RouteError } from '../../components/RouteError'
 import { StatusCell } from '../../components/StatusCell'
 import { cn } from '../../lib/cn'
 import { isTypingTarget } from '../../lib/is-typing-target'
-import {
-  DEFAULT_REQUEST_TIMEFRAME,
-  mergeRequestIntervals,
-  requestMatchesIntervals,
-  type RequestInterval,
-} from '../../lib/request-timeframe'
+import { DEFAULT_REQUEST_TIMEFRAME, type RequestInterval } from '../../lib/request-timeframe'
 import { isLeaderPending } from '../../lib/nav-leader'
 import {
   requestQueryOptions,
@@ -34,7 +24,7 @@ import { useMediaQuery } from '../../lib/use-media-query'
 import { useSkeletonReveal } from '../../lib/use-skeleton-reveal'
 import { RequestsFilterSidebar } from './RequestsFilterSidebar'
 import { RequestsMatchCount } from './RequestsMatchCount'
-import { RequestsHistogram } from './RequestsHistogram'
+import { LogTrafficChart } from './LogTrafficChart'
 import { RequestsPageSkeleton } from './RequestsPageSkeleton'
 import { RequestsPaginationCard } from './RequestsPaginationCard'
 import { RequestsTimeframePicker } from './RequestsTimeframePicker'
@@ -110,7 +100,6 @@ export function RequestsPage() {
   const endUserFilter = routeSearch.endUser ?? ''
   const sessionFilter = routeSearch.session ?? ''
   const [searchDraft, setSearchDraft] = useState(search)
-  const [filtersOpen, setFiltersOpen] = useState(false)
   const hasLocalFilters =
     searchDraft !== '' ||
     isSetFilterActive(modelFilter) ||
@@ -168,13 +157,6 @@ export function RequestsPage() {
   } = useRequestHistogram(histogramFilters, statusFilter)
   const histogram = histogramData?.buckets
   const bucketMs = histogramData?.bucketMs ?? 60_000
-  const selectedBuckets = useMemo(
-    () =>
-      histogram
-        ?.filter((b) => selectedRanges.length && requestMatchesIntervals(b.timestamp, selectedRanges))
-        .map((b) => b.timestamp) ?? [],
-    [histogram, selectedRanges],
-  )
   const updateSearch = useCallback(
     (patch: Partial<RequestsSearch>) => {
       navigate({
@@ -198,14 +180,8 @@ export function RequestsPage() {
     (ranges: RequestInterval[]) => updateSearch({ ranges: ranges.length ? ranges : undefined }),
     [updateSearch],
   )
-  const selectBuckets = useCallback(
-    (timestamps: number[]) =>
-      setSelectedRanges(mergeRequestIntervals(timestamps.map((from) => ({ from, to: from + bucketMs })))),
-    [bucketMs, setSelectedRanges],
-  )
   const [selectedIdx, setSelectedIdx] = useState(-1)
   const [hoveredRequestId, setHoveredRequestId] = useState<string | null>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -378,13 +354,6 @@ export function RequestsPage() {
       // selection up. See nav-leader.ts for why propagation can't be used here.
       if (isLeaderPending()) return
 
-      if (e.key === '/' && !e.metaKey && !e.ctrlKey) {
-        e.preventDefault()
-        setFiltersOpen(true)
-        requestAnimationFrame(() => searchRef.current?.focus())
-        return
-      }
-
       if (rows.length === 0) return
 
       if (e.key === 'ArrowDown' || e.key === 'j') {
@@ -436,8 +405,7 @@ export function RequestsPage() {
     isSetFilterActive(hostFilter) ||
     endUserFilter !== '' ||
     sessionFilter !== '' ||
-    selectedRanges.length > 0 ||
-    timeframe !== DEFAULT_REQUEST_TIMEFRAME
+    selectedRanges.length > 0
 
   const emptySetFilters = (
     [
@@ -452,9 +420,6 @@ export function RequestsPage() {
     setSearchDraft('')
     updateSearch({
       ranges: undefined,
-      timeframe: undefined,
-      from: undefined,
-      to: undefined,
       q: undefined,
       status: undefined,
       model: undefined,
@@ -500,16 +465,8 @@ export function RequestsPage() {
         {showPageSkeleton ? (
           <RequestsPageSkeleton />
         ) : (
-          <div
-            className={cn(
-              'grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)] items-stretch gap-0 max-[1280px]:grid-cols-[200px_minmax(0,1fr)] max-[1100px]:grid-cols-[180px_minmax(0,1fr)] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[auto_minmax(400px,1fr)]',
-              reveal && 't-reveal',
-            )}
-          >
+          <div className={cn('log-layout', reveal && 't-reveal')}>
             <RequestsFilterSidebar
-              open={filtersOpen}
-              onToggle={() => setFiltersOpen((open) => !open)}
-              searchRef={searchRef}
               searchDraft={searchDraft}
               onSearchDraftChange={setSearchDraft}
               filters={filters}
@@ -530,7 +487,7 @@ export function RequestsPage() {
               onClearFilters={clearFilters}
             />
 
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 border-l border-border bg-surface-0 max-[900px]:border-l-0">
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 border-l border-border bg-surface-0 max-[901px]:border-l-0">
               {histogramError ? (
                 <div
                   role="status"
@@ -551,67 +508,25 @@ export function RequestsPage() {
                 </p>
               ) : null}
               {histogram && histogram.length > 0 ? (
-                <ResponsiveDisclosure
-                  render={<section />}
-                  desktopMinWidth={768}
-                  className="panel rounded-none! border-t-0! border-x-0! bg-surface-1!"
-                >
-                  <div className="histogram-header panel-head bg-transparent px-4">
-                    <ResponsiveDisclosureTrigger className="responsive-disclosure-trigger flex items-center gap-2 min-[768px]:hidden">
-                      <span className="panel-title">Traffic</span>
-                      {selectedRanges.length > 0 ? (
-                        <span className="panel-sub">{selectedRanges.length} selected ranges</span>
-                      ) : null}
-                      <ChevronDown className="responsive-disclosure-chevron size-4 text-fg-dim" aria-hidden="true" />
-                    </ResponsiveDisclosureTrigger>
-                    <div className="max-[767px]:hidden">
-                      <span className="panel-title">Requests</span>
-                      <span className="panel-sub" style={{ marginLeft: 8 }}>
-                        {Math.round(bucketMs / 60_000)}m buckets ·{' '}
-                        {timeframe === 'all' ? 'retained history' : timeframe === 'custom' ? 'custom range' : timeframe}
-                      </span>
-                    </div>
-                    {selectedRanges.length > 0 ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs ml-auto !inline-flex items-center"
-                        aria-label="Clear time filter"
-                        onClick={() => setSelectedRanges([])}
-                      >
-                        <X className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" /> <span>clear</span>
-                      </button>
-                    ) : null}
-                  </div>
-                  <ResponsiveDisclosurePanel>
-                    <RequestsHistogram
-                      buckets={histogram}
-                      selected={selectedBuckets}
-                      onSelect={selectBuckets}
-                      bucketMs={bucketMs}
-                    />
-                    <div className="histogram-labels px-4 pb-3">
-                      <span>
-                        {histogramData?.from !== undefined ? new Date(histogramData.from).toLocaleString() : ''}
-                      </span>
-                      <span>{timeframe === 'custom' && to !== undefined ? new Date(to).toLocaleString() : 'now'}</span>
-                    </div>
-                  </ResponsiveDisclosurePanel>
-                </ResponsiveDisclosure>
+                <LogTrafficChart
+                  noun="requests"
+                  buckets={histogram}
+                  bucketMs={bucketMs}
+                  time={{ timeframe, from: histogramData?.from, to }}
+                  ranges={selectedRanges}
+                  onRangesChange={setSelectedRanges}
+                />
               ) : null}
 
               <section className="panel !rounded-none !border-x-0 !border-t-0 !bg-surface-1 flex min-h-0 flex-1 flex-col">
-                <div className="panel-head bg-transparent px-4">
-                  <span className="panel-title">Log</span>
+                <LogHeader>
                   <RequestsMatchCount
                     filters={queryFilters}
                     status={statusFilter}
                     loadedCount={displayed.length}
                     errorCount={errCount}
                   />
-                  <span className="ml-auto font-mono text-[11px] text-fg-dim max-[600px]:hidden">
-                    ↑↓ navigate · ⏎ open · / search
-                  </span>
-                </div>
+                </LogHeader>
                 {isLoading ? (
                   <div className="empty-state">
                     <ShimmerText text="Loading requests…" />

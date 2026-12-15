@@ -1,4 +1,4 @@
-import { RequestsFilterField } from './RequestsFilterField'
+import { LogFilterField } from '../../components/LogFilterField'
 
 type Props = {
   label: string
@@ -10,7 +10,7 @@ type Props = {
 
 export function RequestsAttributionFilterInput({ label, header, value, placeholder, onChange }: Props) {
   return (
-    <RequestsFilterField label={label} hint={header}>
+    <LogFilterField label={label} hint={header}>
       <input
         className="h-8 rounded border border-border-strong bg-surface-2 px-2 font-mono text-xs text-fg outline-none transition-[border-color,box-shadow] duration-100 focus:border-accent focus:[box-shadow:var(--shadow-focus)]"
         type="text"
@@ -22,6 +22,6 @@ export function RequestsAttributionFilterInput({ label, header, value, placehold
         data-lpignore="true"
         data-bwignore="true"
       />
-    </RequestsFilterField>
+    </LogFilterField>
   )
 }

@@ -72,10 +72,11 @@ src/
     playground/            · also the Realtime voice tab (`PlaygroundRealtime*.tsx`, hook in `src/lib/use-playground-realtime.ts`, pure audio helpers in `src/lib/realtime-audio.ts`)
     usage/                 · usage page: period switch, input/output chart, breakdown panels, and route/data loading skeletons
     policies/              · routing, credentials, and MCP relays (shared `PolicyPanel` shell)
-    network/               · Network page: filter bar, stats strip, tunnel histogram, virtualized table, push drawer (`?net=`), ProxyOff/ProxyWaiting empty states; `networkWhy.ts` builds the drawer's plain-language reasons, `networkSearch.ts` validates the URL, `networkRelated.ts` picks the drawer's related rows
+    network/               · Network page: filter sidebar, stats strip, tunnel histogram, virtualized table, push drawer (`?net=`), ProxyOff/ProxyWaiting empty states; `networkWhy.ts` builds the drawer's plain-language reasons, `networkSearch.ts` validates the URL, `networkRelated.ts` picks the drawer's related rows
     system/                · System page: resource tiles, SVG time-series charts, unified-memory bar, components rail + thresholds, compact detail grid (shared `SystemPanel` + `MetaRow`, helpers in `systemMetrics.ts`)
     config/, logs/         · config editor + log viewer feature-local pieces
   components/             — shared UI components reused across features
+    LogFilterSidebar.tsx, LogFilterField.tsx, LogHeader.tsx · shared Requests and Network filters, search shortcut and log header
     Sidebar.tsx             · nav + `g`-leader shortcuts + VRAM-resident readout in footer
     Sparkline.tsx           · SVG sparkline with above-line glow; dim hairline when no activity
     DurationBar.tsx         · inline latency bar for request tables
@@ -426,15 +427,15 @@ paths (proxy will grow middleware; admin will grow CRUD).
     logged to `network_connections` and pruned by the hourly maintenance job after
     `retentionDays` (default 14). Row IDs are seeded from the tunnel's start time so
     the ID cursor matches the TIME column even though rows are written on close.
-    The Network page (`/network`, `g w`) shows a filter bar (host search plus outcome,
-    key and port multi-selects with facet counts), a five-cell stats strip (open
+    The Network page (`/network`, `g w`) shares the Requests filter sidebar layout (host search plus outcome,
+    key, port and host multi-selects with facet counts), a five-cell stats strip (open
     tunnels from the in-process count), an ok/warn/err tunnel histogram reusing
-    `RequestsHistogram` (bucket selection writes `?ranges=` and leaves the bars
-    unfiltered), a virtualized table, and a 380px push drawer (`?net=`, full-screen
-    below `lg`) with the CONNECT result, total and TCP connect durations, bytes,
+    `LogTrafficChart` and `RequestsHistogram` (bucket selection writes `?ranges=` and leaves the bars
+    unfiltered), a virtualized table with duration bars and live row highlights, and a 380px push drawer (`?net=`, full-screen
+    below `xl`) with the CONNECT result, total and TCP connect durations, bytes,
     plain-language failure reasons, details, filter actions and up to six related
     rows by exact host, key, client or same-key denials in the selected time range.
-    Phone rows use two lines. Selection follows the connection ID across live refreshes.
+    Phone rows use two lines. Filters and traffic collapse on small screens. Both logs keep the timeframe when clearing filters. Selection follows the connection ID across live refreshes.
     The page shows ProxyOff when disabled and ProxyWaiting until the first row exists. Settings › Network proxy
     (`/settings#network-proxy`) edits all proxy settings. `network.completed` SSE
     events update loaded pages in 250ms batches. Summary and related queries refresh

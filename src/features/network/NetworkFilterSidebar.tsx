@@ -1,11 +1,13 @@
-import { Search, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { MultiSelectFilter, type MultiSelectFilterOption } from '../../components/MultiSelectFilter'
 import type { NetworkQuery } from '../../lib/network-query'
 import { NETWORK_NO_KEY, NETWORK_OUTCOMES, type NetworkSummary } from '../../lib/schemas/network'
 import type { SetFilter } from '../../lib/request-filters'
 import type { NetworkSetFilterDimension } from './networkSearch'
-import { LINK_BUTTON } from './networkStyles'
+import { LogFilterField } from '../../components/LogFilterField'
+import { LogFilterSidebar } from '../../components/LogFilterSidebar'
+import { withSelected } from '../requests/requestsListUtils'
 
 type Props = {
   query: NetworkQuery
@@ -22,7 +24,7 @@ const OUTCOME_OPTIONS: MultiSelectFilterOption[] = NETWORK_OUTCOMES.map((outcome
   label: outcome,
 }))
 
-export function NetworkFilterBar({
+export function NetworkFilterSidebar({
   query,
   facets,
   hasFilters,
@@ -42,14 +44,21 @@ export function NetworkFilterBar({
   const exact = query.hostExact && hostDraft === query.host
   const keyOptions = useMemo<MultiSelectFilterOption[]>(() => {
     const keys = (facets?.keys ?? []).filter((key) => key.keyId !== null)
-    return [
-      ...keys.map((key) => ({ value: key.keyId as string, label: key.keyName ?? (key.keyId as string) })),
-      { value: NETWORK_NO_KEY, label: 'No key', system: true },
-    ]
-  }, [facets?.keys])
+    return withSelected(
+      [
+        ...keys.map((key) => ({ value: key.keyId as string, label: key.keyName ?? (key.keyId as string) })),
+        { value: NETWORK_NO_KEY, label: 'No key', system: true },
+      ],
+      query.keyFilter.values,
+    )
+  }, [facets?.keys, query.keyFilter.values])
   const portOptions = useMemo<MultiSelectFilterOption[]>(
-    () => (facets?.ports ?? []).map(({ port }) => ({ value: String(port), label: String(port) })),
-    [facets?.ports],
+    () =>
+      withSelected(
+        (facets?.ports ?? []).map(({ port }) => ({ value: String(port), label: String(port) })),
+        query.portFilter.values,
+      ),
+    [facets?.ports, query.portFilter.values],
   )
   const hostOptions = useMemo<MultiSelectFilterOption[]>(() => {
     const hosts = new Set(facets?.hosts.map(({ host }) => host))
@@ -72,82 +81,73 @@ export function NetworkFilterBar({
   )
 
   return (
-    <div className="flex flex-wrap items-center gap-2 [--color-fg-dim:var(--fg-muted)] border-b border-border bg-surface-1 px-4 py-2.5">
-      <label className="relative flex h-8 w-[240px] items-center @max-[620px]/log:w-full">
-        <Search className="pointer-events-none absolute left-2.5 size-3.5 text-fg-muted" aria-hidden="true" />
-        <input
-          type="search"
-          aria-label={query.hostExact ? 'Exact host filter. Edit to search by substring' : 'Filter by host'}
-          placeholder="host contains…"
-          value={hostDraft}
-          onChange={(event) => setHostDraft(event.target.value)}
-          style={{ paddingRight: exact ? 52 : undefined }}
-          className="h-8 w-full rounded-[2px] border border-border-strong bg-surface-0 pr-2.5 pl-8 font-mono text-xs text-fg outline-none placeholder:text-fg-muted focus:border-accent"
-        />
-        {exact ? (
-          <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-accent-strong">exact</span>
-        ) : null}
-      </label>
-      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
+    <LogFilterSidebar
+      label={exact ? 'Exact host filter. Edit to search by substring' : 'Filter by host'}
+      placeholder="host contains…"
+      hint={exact ? 'exact host' : undefined}
+      searchDraft={hostDraft}
+      onSearchDraftChange={setHostDraft}
+      onClearSearch={() => {
+        setHostDraft('')
+        onHostChange(undefined)
+      }}
+      hasFilters={hasFilters || !!hostDraft}
+      onClearFilters={() => {
+        setHostDraft('')
+        onClear()
+      }}
+    >
+      <LogFilterField label="Outcome">
         <MultiSelectFilter
           aria-label="Filter by outcome"
           noun="outcomes"
-          allLabel="outcome all"
           options={OUTCOME_OPTIONS}
           counts={counts}
           value={query.outcomeFilter}
           onChange={(filter) => onSetFilterChange('outcome', filter)}
         />
-      </div>
-      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
+      </LogFilterField>
+      <LogFilterField label="Key">
         <MultiSelectFilter
           aria-label="Filter by key"
           noun="keys"
-          allLabel="key all"
           options={keyOptions}
           counts={counts}
           value={query.keyFilter}
           onChange={(filter) => onSetFilterChange('key', filter)}
         />
-      </div>
-      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
+      </LogFilterField>
+      <LogFilterField label="Port">
         <MultiSelectFilter
           aria-label="Filter by port"
           noun="ports"
-          allLabel="port all"
           options={portOptions}
           counts={portCounts}
           value={query.portFilter}
           onChange={(filter) => onSetFilterChange('port', filter)}
         />
-      </div>
-      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
+      </LogFilterField>
+      <LogFilterField label="Host">
         <MultiSelectFilter
           aria-label="Filter by hostnames"
           noun="hosts"
-          allLabel="host all"
           options={hostOptions}
           counts={hostCounts}
           value={query.hostFilter}
           onChange={(filter) => onSetFilterChange('targetHost', filter)}
         />
-      </div>
+      </LogFilterField>
       {query.client ? (
         <button
           type="button"
           onClick={onClearClient}
-          className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] border border-border bg-surface-2 px-2 font-mono text-[11px] text-fg"
+          className="mb-4 inline-flex max-w-full h-7 cursor-pointer items-center gap-1.5 rounded-[2px] border border-border bg-surface-2 px-2 font-mono text-[11px] text-fg"
           aria-label={`Remove client filter ${query.client}`}
         >
-          client {query.client}
+          <span className="truncate">client {query.client}</span>
           <X className="size-3 text-fg-muted" aria-hidden="true" />
         </button>
       ) : null}
-      {hasFilters ? (
-        <button type="button" className={LINK_BUTTON} onClick={onClear}>
-          clear
-        </button>
-      ) : null}
-    </div>
+    </LogFilterSidebar>
   )
 }

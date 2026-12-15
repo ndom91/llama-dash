@@ -95,7 +95,7 @@ export function NetworkDrawer(props: Props) {
         </div>
         {row && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-fg-muted">
-            <NetworkOutcome outcome={row.outcome} className="text-fg" />
+            <NetworkOutcome outcome={row.outcome} />
             <span>CONNECT {row.statusCode}</span>
             <time
               className="ml-auto tabular-nums"

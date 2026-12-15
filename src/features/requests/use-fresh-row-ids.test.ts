@@ -48,3 +48,20 @@ it('drops rows once they are no longer fresh', () => {
   rerender({ rows: [row('req_02'), row('req_01')], resetKey: FILTERS_A })
   expect(result.current.has('req_02')).toBe(false)
 })
+
+it('highlights out-of-order tunnel completions within the loaded window and skips older pages', () => {
+  const { result, rerender } = renderHook((ids: string[]) => useFreshRowIds(ids.map(row), FILTERS_A, 'partial'), {
+    initialProps: ['net_04', 'net_02'],
+  })
+  expect(result.current.size).toBe(0)
+  rerender(['net_05', 'net_04', 'net_03', 'net_02', 'net_01'])
+  expect([...result.current]).toEqual(['net_05', 'net_03'])
+})
+
+it('highlights a long-running tunnel that finishes last when all pages were loaded', () => {
+  const { result, rerender } = renderHook((ids: string[]) => useFreshRowIds(ids.map(row), FILTERS_A, 'complete'), {
+    initialProps: ['net_03', 'net_02'],
+  })
+  rerender(['net_03', 'net_02', 'net_01'])
+  expect([...result.current]).toEqual(['net_01'])
+})

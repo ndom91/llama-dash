@@ -190,7 +190,9 @@ NO_PROXY=llama-dash,localhost,127.0.0.1 \
 claude
 ```
 
-Each completed CONNECT tunnel logs its destination host and port, API key ID, duration, bytes each way, and outcome. The **Network** page streams new rows into the filtered list. The chart and totals refresh within five seconds of activity.
+Each completed CONNECT tunnel logs its destination host and port, API key ID, duration, bytes each way, and outcome. The **Network** page (`/network`) highlights completed tunnels as they arrive. Press `/` to search by host, use `↑` and `↓` to navigate, and press Enter to inspect a connection. The chart and totals refresh within five seconds of activity.
+
+Both **Requests** and **Network** let you select time buckets to narrow the log. **Clear filters** resets the search, filters, and selected buckets while keeping the timeframe. On smaller screens, expand **Filters** or **Traffic** to use those controls.
 
 Host search matches substrings, while links in the drawer match the exact host. Select a row to compare connections by host, key or client within the current time range. Use **J** and **K** to step between rows, **Enter** to inspect and **Esc** to close. The CONNECT code describes the proxy response. The total duration includes setup and the TCP connect time.
 

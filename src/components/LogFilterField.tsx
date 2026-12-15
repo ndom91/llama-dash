@@ -6,7 +6,7 @@ type Props = {
   children: ReactNode
 }
 
-export function RequestsFilterField({ label, hint, children }: Props) {
+export function LogFilterField({ label, hint, children }: Props) {
   return (
     <div className="mb-4 flex flex-col gap-1.5">
       <div className="text-[10px] uppercase tracking-[0.12em] text-fg-dim">

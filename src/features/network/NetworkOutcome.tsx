@@ -1,10 +1,11 @@
+import { StatusDot } from '../../components/StatusDot'
 import { cn } from '../../lib/cn'
 import type { NetworkOutcome as Outcome } from '../../lib/schemas/network'
 import { outcomeTone } from './networkFormat'
 
-const DOT = { ok: 'bg-ok', warn: 'bg-warn', err: 'bg-err' } as const
+const LABEL = { ok: 'text-ok', warn: 'text-warn', err: 'text-err' } as const
 
-/** 6px state dot plus the outcome name; `dotOnly` keeps the name for screen readers only. */
+/** `dotOnly` keeps the outcome name for screen readers. */
 export function NetworkOutcome({
   outcome,
   dotOnly,
@@ -14,10 +15,11 @@ export function NetworkOutcome({
   dotOnly?: boolean
   className?: string
 }) {
+  const tone = outcomeTone(outcome)
   return (
-    <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap', className)}>
-      <span className={cn('size-1.5 shrink-0 rounded-full', DOT[outcomeTone(outcome)])} aria-hidden="true" />
-      <span className={dotOnly ? 'sr-only' : undefined}>{outcome}</span>
+    <span className={cn('inline-flex items-baseline gap-1.5 leading-none whitespace-nowrap', className)}>
+      <StatusDot tone={tone} />
+      <span className={dotOnly ? 'sr-only' : cn('mono', LABEL[tone])}>{outcome}</span>
     </span>
   )
 }

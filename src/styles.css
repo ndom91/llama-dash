@@ -149,12 +149,20 @@
     padding-right: 2rem;
   }
 
+  .log-layout {
+    @apply grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)] items-stretch gap-0 max-[1280px]:grid-cols-[200px_minmax(0,1fr)] max-[1100px]:grid-cols-[180px_minmax(0,1fr)] max-[901px]:grid-cols-1 max-[901px]:grid-rows-[auto_minmax(400px,1fr)];
+  }
+
   .dtable {
     @apply w-full border-collapse text-xs;
   }
-  .dtable thead th {
-    @apply text-fg-dim font-mono text-[10px] font-medium uppercase tracking-widest text-left px-3.5 py-2 border-b border-border sticky top-0 z-[1];
+  .dtable thead th,
+  .dtable-head {
+    @apply text-fg-dim font-mono text-[10px] font-medium uppercase tracking-widest text-left px-3.5 py-2 border-b border-border;
     background: color-mix(in srgb, var(--bg-0) 72%, var(--bg-1));
+  }
+  .dtable thead th {
+    @apply sticky top-0 z-[1];
   }
   .dtable thead th.num {
     @apply text-right;
@@ -1681,11 +1689,6 @@ a {
   border-radius: 1px 1px 0 0;
   min-height: 3px;
   transition: height var(--duration-slow) var(--ease-out);
-}
-/* Network page: successful tunnels are identity-coloured, not "ok" state. */
-.histogram-bar-ok.histogram-bar-ok-accent {
-  background: var(--accent);
-  opacity: 0.75;
 }
 .histogram-bar:hover .histogram-bar-ok {
   opacity: 1;

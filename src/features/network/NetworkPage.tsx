@@ -1,5 +1,7 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { LogHeader } from '../../components/LogHeader'
+import { ShimmerText } from '../../components/ShimmerText'
 import { PageHeader } from '../../components/PageHeader'
 import { RouteNetworkSkeleton } from '../../components/skeleton/RouteNetworkSkeleton'
 import { isLeaderPending } from '../../lib/nav-leader'
@@ -10,12 +12,14 @@ import {
   useNetworkProxySettings,
   useNetworkSummary,
 } from '../../lib/queries'
-import { isSetFilterActive, type SetFilter } from '../../lib/request-filters'
+import { ALL_SET_FILTER, isSetFilterActive, isSetFilterEmpty, type SetFilter } from '../../lib/request-filters'
 import { setFilterPatch } from '../../lib/search-set-filter'
+import { cn } from '../../lib/cn'
+import { useSkeletonReveal } from '../../lib/use-skeleton-reveal'
 import { useMediaQuery } from '../../lib/use-media-query'
 import { RequestsTimeframePicker } from '../requests/RequestsTimeframePicker'
 import { NetworkDrawer } from './NetworkDrawer'
-import { NetworkFilterBar } from './NetworkFilterBar'
+import { NetworkFilterSidebar } from './NetworkFilterSidebar'
 import { NetworkProxyOff } from './NetworkProxyOff'
 import { NetworkProxyPill } from './NetworkProxyPill'
 import { NetworkProxyWaiting } from './NetworkProxyWaiting'
@@ -46,7 +50,8 @@ const FILTER_PARAMS = [
 
 export function NetworkPage() {
   const search = routeApi.useSearch()
-  const mobile = useMediaQuery('(width < 64rem)')
+  // Leave room for both the filter sidebar and the 380px inspector.
+  const mobile = useMediaQuery('(width < 80rem)')
   const navigate = useNavigate()
   const settingsQuery = useNetworkProxySettings()
   const settings = settingsQuery.data
@@ -141,7 +146,11 @@ export function NetworkPage() {
       const target = event.target as HTMLElement
       if (target.closest?.('[data-request-histogram], [data-request-timeframe], [role="listbox"], [role="menu"]'))
         return
-      if (isTypingTarget(event) || isLeaderPending()) return
+      if (isTypingTarget(event)) {
+        if (event.key === 'Escape') target.blur()
+        return
+      }
+      if (isLeaderPending()) return
       if (event.key === 'Escape' && openId) {
         event.preventDefault()
         closeConnection()
@@ -188,6 +197,17 @@ export function NetworkPage() {
     !!query.ranges?.length ||
     [query.keyFilter, query.outcomeFilter, query.portFilter, query.hostFilter].some(isSetFilterActive)
 
+  const emptyFilters = (
+    [
+      { dim: 'outcome', noun: 'outcomes', filter: query.outcomeFilter },
+      { dim: 'key', noun: 'keys', filter: query.keyFilter },
+      { dim: 'port', noun: 'ports', filter: query.portFilter },
+      { dim: 'targetHost', noun: 'hosts', filter: query.hostFilter },
+    ] as const
+  ).filter(({ filter }) => isSetFilterEmpty(filter))
+  const showSkeleton = !settings || (enabled && !summary)
+  const reveal = useSkeletonReveal(showSkeleton)
+
   if (settingsQuery.error && !settings) {
     return (
       <NetworkQueryError
@@ -208,7 +228,7 @@ export function NetworkPage() {
       </div>
     )
   }
-  if (!settings || (enabled && !summary)) return <RouteNetworkSkeleton />
+  if (showSkeleton) return <RouteNetworkSkeleton />
 
   let body: ReactNode
   if (!enabled) {
@@ -218,8 +238,8 @@ export function NetworkPage() {
   } else {
     body = (
       <div className="flex min-h-0 flex-1">
-        <div className="@container/log flex min-h-0 min-w-0 flex-1 flex-col bg-surface-0">
-          <NetworkFilterBar
+        <div className={cn('log-layout min-w-0', reveal && 't-reveal')}>
+          <NetworkFilterSidebar
             query={query}
             facets={summary.facets}
             hasFilters={hasFilters}
@@ -228,40 +248,69 @@ export function NetworkPage() {
             onClearClient={() => updateSearch({ client: undefined })}
             onClear={() => updateSearch({}, true)}
           />
-          <NetworkStatsStrip summary={summary} />
-          <NetworkTrafficChart
-            summary={summary}
-            ranges={query.ranges}
-            onRangesChange={(ranges) => updateSearch({ ranges: ranges.length ? ranges : undefined })}
-          />
-          {list.error ? (
-            <NetworkQueryError
-              message={list.isFetchNextPageError ? 'Could not load more connections.' : 'Could not load connections.'}
-              // Recover live rows missed during the error. The table then loads the next page if still near the end.
-              onRetry={() => void list.refetch()}
+          <div className="@container/log flex min-h-0 min-w-0 flex-col border-l border-border bg-surface-1 max-[901px]:border-l-0">
+            <NetworkStatsStrip summary={summary} />
+            <NetworkTrafficChart
+              summary={summary}
+              time={query}
+              ranges={query.ranges}
+              onRangesChange={(ranges) => updateSearch({ ranges: ranges.length ? ranges : undefined })}
             />
-          ) : null}
-          {list.error && !rows.length ? null : list.isLoading ? (
-            <div className="empty-state">Loading connections…</div>
-          ) : rows.length === 0 ? (
-            <div className="border-b border-border px-4 py-3 font-mono text-[12px] text-fg-muted">
-              No connections in this range
-            </div>
-          ) : (
-            <NetworkTable
-              rows={rows}
-              selectedIdx={selectedIdx}
-              compact={!!openId && !mobile}
-              scrollRef={scrollRef}
-              pagination={{
-                hasNextPage: !!list.hasNextPage,
-                isFetching: list.isFetching,
-                isFetchNextPageError: list.isFetchNextPageError,
-                fetchNextPage: () => void list.fetchNextPage({ cancelRefetch: false }),
-              }}
-              onOpen={openConnection}
-            />
-          )}
+            <LogHeader>
+              <span className="panel-sub">
+                {rows.length.toLocaleString()} loaded ·{' '}
+                {summaryQuery.isPlaceholderData || rows.length > summary.totals.connections
+                  ? 'counting matches…'
+                  : `${summary.totals.connections.toLocaleString()} ${summary.totals.connections === 1 ? 'match' : 'matches'}`}
+              </span>
+            </LogHeader>
+            {list.error ? (
+              <NetworkQueryError
+                message={list.isFetchNextPageError ? 'Could not load more connections.' : 'Could not load connections.'}
+                // Recover live rows missed during the error. The table then loads the next page if still near the end.
+                onRetry={() => void list.refetch()}
+              />
+            ) : null}
+            {list.error && !rows.length ? null : list.isLoading ? (
+              <div className="empty-state" role="status">
+                <ShimmerText text="Loading connections…" />
+              </div>
+            ) : !rows.length && emptyFilters.length ? (
+              <div className="empty-state">
+                No {emptyFilters.map(({ noun }) => noun).join(' or ')} selected.{' '}
+                <button
+                  type="button"
+                  className="cursor-pointer bg-transparent p-0 text-accent hover:underline"
+                  onClick={() =>
+                    updateSearch(
+                      Object.assign({}, ...emptyFilters.map(({ dim }) => setFilterPatch(dim, ALL_SET_FILTER))),
+                    )
+                  }
+                >
+                  Select all
+                </button>
+              </div>
+            ) : rows.length === 0 ? (
+              <div className="empty-state">
+                {hasFilters ? 'No connections match filters' : 'No connections in this range'}
+              </div>
+            ) : (
+              <NetworkTable
+                rows={rows}
+                selectedIdx={selectedIdx}
+                filterKey={filterKey}
+                scrollRef={scrollRef}
+                pagination={{
+                  hasNextPage: !!list.hasNextPage,
+                  isFetching: list.isFetching,
+                  isFetchingNextPage: list.isFetchingNextPage,
+                  isFetchNextPageError: list.isFetchNextPageError,
+                  fetchNextPage: () => void list.fetchNextPage({ cancelRefetch: false }),
+                }}
+                onOpen={openConnection}
+              />
+            )}
+          </div>
         </div>
         {openId ? (
           <NetworkDrawer

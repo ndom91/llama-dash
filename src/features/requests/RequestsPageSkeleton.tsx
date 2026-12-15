@@ -1,3 +1,4 @@
+import { LogHeader } from '../../components/LogHeader'
 import { ShimmerText } from '../../components/ShimmerText'
 import { RequestsHistogramSkeleton } from '../../components/skeleton/RequestsHistogramSkeleton'
 
@@ -5,8 +6,8 @@ const ROWS = Array.from({ length: 10 }, (_, index) => `request-row-${index}`)
 
 export function RequestsPageSkeleton() {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[240px_minmax(0,1fr)] items-stretch gap-0 max-[1280px]:grid-cols-[200px_minmax(0,1fr)] max-[1100px]:grid-cols-[180px_minmax(0,1fr)] max-[900px]:grid-cols-1">
-      <aside className="h-full border-border bg-surface-1 px-4 py-4 font-mono text-[11px] text-fg max-[900px]:border-r-0 max-[900px]:border-b">
+    <div className="log-layout">
+      <aside className="h-full border-border bg-surface-1 px-4 py-4 font-mono text-[11px] text-fg max-[901px]:hidden">
         {['Search', 'Status', 'Model', 'Key', 'Routing', 'Host', 'Client', 'End user', 'Session'].map((label) => (
           <div key={label} className="mb-4 flex flex-col gap-1.5">
             <div className="text-[10px] uppercase tracking-[0.12em] text-fg-dim">{label}</div>
@@ -16,7 +17,10 @@ export function RequestsPageSkeleton() {
         <span className="skel skel-text" style={{ width: 84, height: 24 }} />
       </aside>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 border-l border-border bg-surface-0 max-[900px]:border-l-0">
+      <div className="hidden border-b border-border p-3 max-[901px]:block">
+        <span className="skel skel-text" style={{ width: '100%', height: 32 }} />
+      </div>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0 border-l border-border bg-surface-0 max-[901px]:border-l-0">
         <section className="panel rounded-none! border-t-0! border-x-0! bg-surface-1!">
           <div className="histogram-header panel-head bg-transparent px-4">
             <div>
@@ -30,11 +34,9 @@ export function RequestsPageSkeleton() {
         </section>
 
         <section className="panel !rounded-none !border-x-0 !border-t-0 !bg-surface-1 flex min-h-0 flex-1 flex-col">
-          <div className="panel-head bg-transparent px-4">
-            <span className="panel-title">Log</span>
+          <LogHeader>
             <ShimmerText className="panel-sub" text="loading rows…" />
-            <span className="ml-auto font-mono text-[11px] text-fg-dim">↑↓ navigate · ⏎ open · / search</span>
-          </div>
+          </LogHeader>
 
           <table className="dtable dtable-virtual">
             <thead>

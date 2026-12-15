@@ -61,10 +61,14 @@ themselves; check their userinfo auth before relying on it.
 
 ## Network page
 
-- `/network` follows the design handoff: filter bar, stats strip, an ok/warn/err
-  histogram, a virtualized table, and a 380px push drawer opened by `?net=`.
-  Below `lg` the drawer becomes a full-screen modal sheet. Phone rows use two
-  lines. The table keeps the upload column while the drawer is open if space allows.
+- `/network` shares the Requests filter sidebar, traffic chart controls and log
+  header. Press `/` to search by host. Clearing filters preserves the timeframe.
+  Filters and traffic collapse on small screens. The stats strip and the
+  ok/warn/err legend show tunnel activity.
+- The virtualized table highlights live insertions and shows duration bars on
+  desktop. Columns adapt to the space left by the sidebar and the 380px push
+  drawer opened by `?net=`. Below `xl` the drawer becomes a full-screen modal
+  sheet. Phone rows use two lines.
 - The drawer shows the CONNECT response code, a millisecond start time, and
   total elapsed time including setup. TCP connect is part of that total.
   Failure explanations appear above metrics. The ID copy button copies the full ID.
