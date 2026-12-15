@@ -24,6 +24,8 @@ OpenAI SDK / Claude Code / Continue / Open WebUI
 
 ## What it does
 
+![TeaserVideo](./.github/assets/llama-dash-proxy-teaser-final.mp4)
+
 - Monitor traffic, token usage, cost estimates, and CPU/GPU health.
 - Inspect request history with filters (all-selected-by-default multi-selects, so "every key except this one" is one click), sorting, shareable time ranges, payloads, and timing details. Usage rollups outlive raw request logs.
 - Load and unload models, inspect capabilities and history, pause inference (llama-swap v268+), and edit validated configuration.
