@@ -104,6 +104,17 @@ describe('network connections', () => {
     expect(ids({ from: undefined, to: undefined })).toHaveLength(5)
   })
 
+  it('matches exact hosts in the list and summary without including subdomains', () => {
+    insert([{ id: 'net_06', at: NOW, host: 'api.github.com' }])
+    const match = { host: 'GitHub.com', hostExact: true }
+    expect(ids({ host: match.host })).toEqual(['net_06', 'net_03', 'net_02'])
+    expect(ids(match)).toEqual(['net_03', 'net_02'])
+    const summary = getNetworkSummary({ ...base, ...match }, NOW)
+    expect(summary.totals.connections).toBe(2)
+    expect(summary.facets.ports).toEqual([{ port: 443, count: 2 }])
+    expect(summary.buckets.reduce((sum, b) => sum + b.ok + b.err + b.warn, 0)).toBe(2)
+  })
+
   it('summarises totals, outcome buckets and facets', () => {
     const summary = getNetworkSummary(base, NOW)
     expect(summary.totals).toEqual({ connections: 4, denied: 2, bytesUp: 4, bytesDown: 2500 })

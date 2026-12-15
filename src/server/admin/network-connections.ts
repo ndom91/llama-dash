@@ -22,6 +22,7 @@ export type NetworkConnectionFilters = {
   /** Histogram bucket selections; a row must fall in one of them. */
   ranges: readonly RequestInterval[]
   host: string | null
+  hostExact?: boolean
   client: string | null
   keys: SetFilter
   outcomes: SetFilter
@@ -62,7 +63,11 @@ function timeWhere(filters: Pick<NetworkConnectionFilters, 'from' | 'to' | 'rang
 function baseWhere(filters: NetworkConnectionFilters) {
   return and(
     timeWhere(filters),
-    filters.host ? sql`${t.targetHost} like ${`%${escapeLike(filters.host.toLowerCase())}%`} escape '\\'` : undefined,
+    filters.host && filters.hostExact
+      ? sql`${t.targetHost} = ${filters.host} collate nocase`
+      : filters.host
+        ? sql`${t.targetHost} like ${`%${escapeLike(filters.host.toLowerCase())}%`} escape '\\'`
+        : undefined,
     filters.client ? eq(t.clientHost, filters.client) : undefined,
   )
 }

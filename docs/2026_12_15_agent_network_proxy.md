@@ -58,8 +58,17 @@ themselves; check their userinfo auth before relying on it.
 
 - `/network` follows the design handoff: filter bar, stats strip, an ok/warn/err
   histogram, a virtualized table, and a 380px push drawer opened by `?net=`.
-  Below `lg` the drawer becomes a full-screen sheet, and the table keeps a 1000px
-  minimum width and scrolls sideways.
+  Below `lg` the drawer becomes a full-screen modal sheet. Phone rows use two
+  lines. The table keeps the upload column while the drawer is open if space allows.
+- The drawer shows the CONNECT response code, a millisecond start time, and
+  total elapsed time including setup. TCP connect is part of that total.
+  Failure explanations appear above metrics. The ID copy button copies the full ID.
+- Related connections use the active time range and selected histogram intervals.
+  The host, key, client and same-key denial views ignore other filters. **View all**
+  replaces those filters. Drawer filter buttons narrow the existing search.
+  Drawer host actions use `hostExact=true` with `host`. Editing the host search
+  switches back to substring matching. The full-screen sheet closes when a filter
+  is applied so the results are visible.
 - The drawer's WHY text comes from `networkWhy.ts`, keyed on outcome, status code
   and the server's error strings. Private-destination denials store the offending
   address in `resolved_ip`, so the drawer can name the range.

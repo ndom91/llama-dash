@@ -1,43 +1,34 @@
-import { EMPTY_NETWORK_QUERY, type NetworkQuery } from '../../lib/network-query'
 import { NETWORK_NO_KEY, type NetworkConnection } from '../../lib/schemas/network'
-import type { NetworkSearch } from './networkSearch'
+import { networkQueryFromSearch, type NetworkSearch } from './networkSearch'
 
-export type RelatedSpec = {
-  label: string
-  /** What each related row shows after the time and dot. */
-  show: 'key' | 'host'
-  query: NetworkQuery
-  /** Applied to the page URL by "all N →"; replaces the current filters. */
-  search: Partial<NetworkSearch>
+export type RelatedBy = 'host' | 'key' | 'client' | 'denials'
+
+export function relatedOptions(row: NetworkConnection): { value: RelatedBy; label: string }[] {
+  const options: { value: RelatedBy; label: string }[] = []
+  if (row.targetHost) options.push({ value: 'host', label: 'Host' })
+  options.push({ value: 'key', label: row.keyId ? 'Key' : 'No key' })
+  if (row.clientHost) options.push({ value: 'client', label: 'Client' })
+  if (row.outcome === 'denied') options.push({ value: 'denials', label: 'Denials' })
+  return options
 }
 
-/** Same host for normal tunnels, same key's denials for denied rows, same client for rejected keys. */
-export function relatedSpec(row: NetworkConnection): RelatedSpec {
-  if (row.outcome === 'auth_failed' && row.clientHost) {
-    return {
-      label: 'Same client · last 1h',
-      show: 'host',
-      query: { ...EMPTY_NETWORK_QUERY, client: row.clientHost },
-      search: { client: row.clientHost },
-    }
+export function defaultRelation(row: NetworkConnection): RelatedBy {
+  if (row.outcome === 'denied') return 'denials'
+  if (row.outcome === 'auth_failed' && row.clientHost) return 'client'
+  return row.targetHost ? 'host' : 'key'
+}
+
+/** Related rows and "View all" share a time window and histogram selection, independent of other filters. */
+export function relatedSpec(row: NetworkConnection, by: RelatedBy, { timeframe, from, to, ranges }: NetworkSearch) {
+  const search: NetworkSearch = { timeframe, from, to, ranges }
+  if (by === 'host') {
+    search.host = row.targetHost
+    search.hostExact = true
+  } else if (by === 'client') {
+    search.client = row.clientHost ?? undefined
+  } else {
+    search.key = [row.keyId ?? NETWORK_NO_KEY]
+    if (by === 'denials') search.outcome = ['denied']
   }
-  if (row.outcome === 'denied') {
-    const key = row.keyId ?? NETWORK_NO_KEY
-    return {
-      label: 'Same key · denied · last 1h',
-      show: 'host',
-      query: {
-        ...EMPTY_NETWORK_QUERY,
-        keyFilter: { mode: 'include', values: [key] },
-        outcomeFilter: { mode: 'include', values: ['denied'] },
-      },
-      search: { key: [key], outcome: ['denied'] },
-    }
-  }
-  return {
-    label: 'Same host · last 1h',
-    show: 'key',
-    query: { ...EMPTY_NETWORK_QUERY, host: row.targetHost },
-    search: { host: row.targetHost },
-  }
+  return { search, query: networkQueryFromSearch(search) }
 }

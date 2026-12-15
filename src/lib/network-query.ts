@@ -5,6 +5,7 @@ import type { RequestInterval, RequestTimeFilter } from './schemas/request-searc
 export type NetworkQuery = RequestTimeFilter & {
   ranges?: readonly RequestInterval[]
   host?: string
+  hostExact?: boolean
   client?: string
   keyFilter: SetFilter
   outcomeFilter: SetFilter

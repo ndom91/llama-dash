@@ -881,16 +881,21 @@ export function useNetworkRelated(filters: NetworkQuery | null, limit = 6): UseQ
     queryKey: [...qk.networkRelated, filters, limit],
     queryFn: ({ signal }) => api.networkConnections(filters as NetworkQuery, { limit }, { signal, priority: 'low' }),
     enabled: filters !== null,
-    placeholderData: (previous) => previous,
+    refetchInterval: filters ? networkPollInterval(filters) : false,
   })
 }
 
-export function useNetworkConnection(id: string | undefined): UseQueryResult<NetworkConnection> {
+export function useNetworkConnection(
+  id: string | undefined,
+  listed?: NetworkConnection,
+): UseQueryResult<NetworkConnection> {
   return useQuery({
     queryKey: qk.networkConnection(id ?? ''),
     queryFn: ({ signal }) => api.networkConnection(id as string, { signal }),
-    enabled: !!id,
-    staleTime: Number.POSITIVE_INFINITY,
+    // Keep an inspected row visible while the main list reloads after a filter change.
+    initialData: listed,
+    enabled: !!id && !listed,
+    retry: false,
   })
 }
 

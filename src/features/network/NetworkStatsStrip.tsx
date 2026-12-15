@@ -14,16 +14,33 @@ export function NetworkStatsStrip({ summary }: { summary: NetworkSummary | undef
       value: totals ? totals.denied.toLocaleString() : '—',
       err: (totals?.denied ?? 0) > 0,
     },
-    { label: '↓ Down', value: totals ? formatBytes(totals.bytesDown) : '—' },
-    { label: '↑ Up', value: totals ? formatBytes(totals.bytesUp) : '—' },
-    { label: 'Open now', value: summary ? String(summary.openTunnels) : '—' },
+    { label: '↓ Down', layout: '@max-[620px]/log:col-span-3', value: totals ? formatBytes(totals.bytesDown) : '—' },
+    { label: '↑ Up', layout: '@max-[620px]/log:col-span-3', value: totals ? formatBytes(totals.bytesUp) : '—' },
+    {
+      label: 'Open now',
+      layout: '@max-[620px]/log:col-start-5 @max-[620px]/log:row-start-1 @max-[620px]/log:col-span-2',
+      value: summary ? String(summary.openTunnels) : '—',
+    },
   ]
   return (
-    <div className="grid grid-cols-5 divide-x divide-border border-b border-border bg-surface-1 max-md:grid-cols-2 max-md:divide-x-0">
+    <div className="grid grid-cols-5 divide-x divide-border border-b border-border bg-surface-1 @max-[620px]/log:grid-cols-6 @max-[620px]/log:divide-x-0">
       {cells.map((cell) => (
-        <div key={cell.label} className="min-w-0 px-4 py-3 max-md:border-b max-md:border-border">
-          <div className={SECTION_LABEL}>{cell.label}</div>
-          <div className={cn('mt-1 truncate font-mono text-[22px] tabular-nums text-fg', cell.err && 'text-err')}>
+        <div
+          key={cell.label}
+          className={cn(
+            'min-w-0 px-4 py-3 @max-[820px]/log:px-2 @max-[620px]/log:border-b @max-[620px]/log:border-border @max-[620px]/log:py-1.5',
+            cell.layout ?? '@max-[620px]/log:col-span-2',
+          )}
+        >
+          <div className={cn(SECTION_LABEL, '@max-[820px]/log:text-[10px] @max-[820px]/log:tracking-normal')}>
+            {cell.label}
+          </div>
+          <div
+            className={cn(
+              'mt-1 @max-[620px]/log:mt-0 @max-[820px]/log:text-base truncate font-mono text-[22px] tabular-nums text-fg',
+              cell.err && 'text-err',
+            )}
+          >
             <NumberPopIn value={cell.value} />
           </div>
         </div>

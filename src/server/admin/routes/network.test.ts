@@ -29,6 +29,11 @@ describe('parseNetworkFilters', () => {
     })
   })
 
+  it('only enables exact host matching when requested', () => {
+    expect(parse('host=example.com')).toMatchObject({ hostExact: false })
+    expect(parse('host=example.com&hostExact=true')).toMatchObject({ host: 'example.com', hostExact: true })
+  })
+
   it('rejects unknown outcomes, bad ports and malformed ranges', async () => {
     for (const query of ['outcome=nope', 'port=https', 'ranges=nope', 'timeframe=custom&from=5&to=1']) {
       const result = parse(query)

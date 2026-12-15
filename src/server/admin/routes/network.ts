@@ -47,7 +47,16 @@ export function parseNetworkFilters(params: URLSearchParams, now = Date.now()): 
   }
 
   const bounds = requestTimeBounds(time.output, now)
-  return { ...bounds, ranges: ranges.output, host, client, keys, outcomes, ports }
+  return {
+    ...bounds,
+    ranges: ranges.output,
+    host,
+    hostExact: params.get('hostExact') === 'true',
+    client,
+    keys,
+    outcomes,
+    ports,
+  }
 }
 
 export const networkRoutes: Route[] = [

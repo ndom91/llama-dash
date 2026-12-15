@@ -142,7 +142,7 @@ async function readJsonResponse<T extends AnySchema>(res: Response, schema: T) {
       jsonCache.clear()
     }
     const body = await res.text().catch(() => '')
-    throw new Error(`${res.status} ${res.statusText}: ${body.slice(0, 200)}`)
+    throw Object.assign(new Error(`${res.status} ${res.statusText}: ${body.slice(0, 200)}`), { status: res.status })
   }
   const text = await res.text()
   return { data: v.parse(schema, JSON.parse(text)), bytes: text.length * 2 }
@@ -234,6 +234,7 @@ function networkFilterParams(f: NetworkQuery) {
   appendSetFilterParams(q, 'outcome', f.outcomeFilter)
   appendSetFilterParams(q, 'port', f.portFilter)
   if (f.host) q.set('host', f.host)
+  if (f.host && f.hostExact) q.set('hostExact', 'true')
   if (f.client) q.set('client', f.client)
   if (f.ranges?.length) q.set('ranges', JSON.stringify(f.ranges))
   const time = requestApiTimeFilter(f)

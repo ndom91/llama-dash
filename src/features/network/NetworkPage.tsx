@@ -13,6 +13,7 @@ import {
 } from '../../lib/queries'
 import { isSetFilterActive, type SetFilter } from '../../lib/request-filters'
 import { setFilterPatch } from '../../lib/search-set-filter'
+import { useMediaQuery } from '../../lib/use-media-query'
 import { RequestsTimeframePicker } from '../requests/RequestsTimeframePicker'
 import { NetworkDrawer } from './NetworkDrawer'
 import { NetworkFilterBar } from './NetworkFilterBar'
@@ -30,6 +31,7 @@ const routeApi = getRouteApi('/network')
 /** Filter params cleared by "clear"; the time range and open row stay. */
 const FILTER_PARAMS = [
   'host',
+  'hostExact',
   'client',
   'key',
   'key_not',
@@ -42,6 +44,7 @@ const FILTER_PARAMS = [
 
 export function NetworkPage() {
   const search = routeApi.useSearch()
+  const mobile = useMediaQuery('(width < 64rem)')
   const navigate = useNavigate()
   const settingsQuery = useNetworkProxySettings()
   const settings = settingsQuery.data
@@ -56,10 +59,9 @@ export function NetworkPage() {
 
   const summaryQuery = useNetworkSummary(query, enabled)
   const summary = summaryQuery.data
-  const showList = enabled && summary?.everLogged === true
+  const showList = enabled && (summary?.everLogged === true || !!openId)
   const list = useNetworkConnections(query, showList)
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.items) ?? [], [list.data])
-  const total = list.data?.pages[0]?.total
 
   const updateSearch = useCallback(
     (patch: Partial<NetworkSearch>, replaceFilters = false) => {
@@ -81,60 +83,103 @@ export function NetworkPage() {
     [navigate],
   )
 
-  const [selectedIdx, setSelectedIdx] = useState(-1)
+  const [cursorId, setCursorId] = useState<string>()
   const scrollRef = useRef<HTMLDivElement>(null)
-  const openIndex = openId ? rows.findIndex((row) => row.id === openId) : -1
+  const selectedId = openId ?? cursorId
+  const selectedIdx = selectedId ? rows.findIndex((row) => row.id === selectedId) : -1
+  const openIndex = openId ? selectedIdx : -1
   // Linked rows outside the loaded pages are fetched on their own.
-  const openRowQuery = useNetworkConnection(openId && openIndex === -1 ? openId : undefined)
+  const openRowQuery = useNetworkConnection(openId, rows[openIndex])
   const openRow = openIndex >= 0 ? rows[openIndex] : openRowQuery.data
 
   const openConnection = useCallback(
-    (id: string | undefined, index?: number) => {
-      if (index !== undefined) setSelectedIdx(index)
+    (id: string) => {
       updateSearch({ net: id })
     },
     [updateSearch],
   )
+
+  const restoreFocus = useRef(false)
+  const closeConnection = useCallback(
+    (patch: NetworkSearch = {}, replaceFilters = false) => {
+      restoreFocus.current = true
+      setCursorId(openId)
+      updateSearch({ ...patch, net: undefined }, replaceFilters)
+    },
+    [updateSearch, openId],
+  )
+
+  // The modal covers the filtered results. Reveal them immediately after applying a filter.
+  const applyDrawerFilters = mobile ? closeConnection : updateSearch
+
+  useEffect(() => {
+    if (openId || !restoreFocus.current || list.isLoading) return
+    // A changed filter can remount the virtualizer. Wait for its first visible rows.
+    const frame = requestAnimationFrame(() => {
+      restoreFocus.current = false
+      scrollRef.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [openId, list.isLoading])
+
   const step = useCallback(
     (delta: 1 | -1) => {
-      if (rows.length === 0) return
-      const from = openId ? openIndex : selectedIdx
-      const index = Math.max(0, Math.min(rows.length - 1, from + delta))
-      if (openId) openConnection(rows[index].id, index)
-      else setSelectedIdx(index)
+      if (!rows.length || (openId && selectedIdx < 0)) return
+      const index = Math.max(0, Math.min(rows.length - 1, selectedIdx + delta))
+      if (openId) openConnection(rows[index].id)
+      else setCursorId(rows[index].id)
     },
-    [rows, openId, openIndex, selectedIdx, openConnection],
+    [rows, openId, selectedIdx, openConnection],
   )
 
   useEffect(() => {
     if (!showList) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
-      if ((event.target as HTMLElement).closest?.('[data-request-histogram], [data-request-timeframe]')) return
+      const target = event.target as HTMLElement
+      if (target.closest?.('[data-request-histogram], [data-request-timeframe], [role="listbox"], [role="menu"]'))
+        return
       if (isTypingTarget(event) || isLeaderPending()) return
-      if (event.key === 'ArrowDown' || event.key === 'j') {
+      if (event.key === 'Escape' && openId) {
         event.preventDefault()
-        step(1)
-      } else if (event.key === 'ArrowUp' || event.key === 'k') {
-        event.preventDefault()
-        step(-1)
-      } else if (event.key === 'Enter' && selectedIdx >= 0 && selectedIdx < rows.length) {
-        event.preventDefault()
-        openConnection(rows[selectedIdx].id, selectedIdx)
-      } else if (event.key === 'Escape' && openId) {
-        event.preventDefault()
-        openConnection(undefined)
+        closeConnection()
+        return
       }
+      const focusedRow = target.closest?.('[data-network-row]')
+      if (event.key === 'Enter') {
+        // Buttons and links handle their own Enter, including every virtualized row.
+        if (target === document.body && !openId && selectedIdx >= 0) {
+          event.preventDefault()
+          openConnection(rows[selectedIdx].id)
+        }
+        return
+      }
+      if (
+        !focusedRow &&
+        !target.closest?.('[data-network-drawer]') &&
+        target.closest?.('button, a, summary, [role="button"]')
+      )
+        return
+      const delta =
+        event.key === 'ArrowDown' || event.key === 'j' ? 1 : event.key === 'ArrowUp' || event.key === 'k' ? -1 : 0
+      if (!delta) return
+      event.preventDefault()
+      // Tabbing into the first row starts navigation there, even before a selection exists.
+      if (focusedRow && !openId && selectedIdx < 0) setCursorId(rows[delta === 1 && rows.length > 1 ? 1 : 0]?.id)
+      else step(delta)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [showList, step, selectedIdx, rows, openId, openConnection])
+  }, [showList, step, selectedIdx, rows, openId, openConnection, closeConnection])
 
   const onSetFilterChange = useCallback(
     (dim: NetworkSetFilterDimension, filter: SetFilter) => updateSearch(setFilterPatch(dim, filter)),
     [updateSearch],
   )
-  const onHostChange = useCallback((host: string | undefined) => updateSearch({ host }), [updateSearch])
+  const onHostChange = useCallback(
+    (host: string | undefined) => updateSearch({ host, hostExact: undefined }),
+    [updateSearch],
+  )
   const hasFilters =
     !!query.host ||
     !!query.client ||
@@ -150,6 +195,15 @@ export function NetworkPage() {
       />
     )
   }
+  if (enabled && !summary && summaryQuery.error) {
+    return (
+      <RouteError
+        kicker="net · connections"
+        title="Failed to load network summary"
+        message={summaryQuery.error.message}
+      />
+    )
+  }
   if (!settings || (enabled && !summary)) return <RouteNetworkSkeleton />
 
   let body: ReactNode
@@ -160,11 +214,10 @@ export function NetworkPage() {
   } else {
     body = (
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface-0">
+        <div className="@container/log flex min-h-0 min-w-0 flex-1 flex-col bg-surface-0">
           <NetworkFilterBar
             query={query}
             facets={summary.facets}
-            total={total}
             hasFilters={hasFilters}
             onHostChange={onHostChange}
             onSetFilterChange={onSetFilterChange}
@@ -179,17 +232,22 @@ export function NetworkPage() {
           />
           {list.isLoading ? (
             <div className="empty-state">Loading connections…</div>
+          ) : list.isError && !rows.length ? (
+            <div className="p-4 text-sm text-fg-muted">
+              Could not load connections.{' '}
+              <button type="button" className="cursor-pointer text-accent" onClick={() => void list.refetch()}>
+                Retry
+              </button>
+            </div>
           ) : rows.length === 0 ? (
-            <div className="border-b border-border px-4 py-3 font-mono text-[12px] text-fg-faint">
+            <div className="border-b border-border px-4 py-3 font-mono text-[12px] text-fg-muted">
               No connections in this range
             </div>
           ) : (
             <NetworkTable
               rows={rows}
               selectedIdx={selectedIdx}
-              openId={openId}
-              compact={!!openId}
-              idleTimeoutMs={settings.idleTimeoutSeconds * 1000}
+              compact={!!openId && !mobile}
               scrollRef={scrollRef}
               pagination={{
                 hasNextPage: !!list.hasNextPage,
@@ -197,23 +255,28 @@ export function NetworkPage() {
                 isFetchNextPageError: list.isFetchNextPageError,
                 fetchNextPage: () => void list.fetchNextPage({ cancelRefetch: false }),
               }}
-              onOpen={(id, index) => openConnection(id, index)}
+              onOpen={openConnection}
             />
           )}
         </div>
         {openId ? (
           <NetworkDrawer
+            mobile={mobile}
             row={openRow}
+            search={search}
+            error={openRowQuery.error}
+            onRetry={() => void openRowQuery.refetch()}
+            outsideList={openIndex < 0 && !list.isLoading}
             settings={settings}
             proxyUrl={proxyUrl(origin)}
             hasPrev={openIndex > 0}
             hasNext={openIndex >= 0 && openIndex < rows.length - 1}
             onPrev={() => step(-1)}
             onNext={() => step(1)}
-            onClose={() => openConnection(undefined)}
-            onOpen={(id) => openConnection(id)}
-            onFilter={(patch) => updateSearch(patch)}
-            onReplaceFilters={(patch) => updateSearch(patch, true)}
+            onClose={() => closeConnection()}
+            onOpen={openConnection}
+            onFilter={(patch) => applyDrawerFilters(patch)}
+            onReplaceFilters={(patch) => applyDrawerFilters(patch, true)}
           />
         ) : null}
       </div>
@@ -240,7 +303,7 @@ export function NetworkPage() {
                   value={{ timeframe: search.timeframe, from: search.from, to: search.to }}
                   earliestRetainedAt={summary?.earliestRetainedAt}
                   onChange={(value) => {
-                    setSelectedIdx(-1)
+                    setCursorId(undefined)
                     scrollRef.current?.scrollTo({ top: 0 })
                     updateSearch({ ...value, ranges: undefined })
                   }}

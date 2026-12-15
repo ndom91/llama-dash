@@ -1685,7 +1685,7 @@ a {
 /* Network page: successful tunnels are identity-coloured, not "ok" state. */
 .histogram-bar-ok.histogram-bar-ok-accent {
   background: var(--accent);
-  opacity: 0.55;
+  opacity: 0.75;
 }
 .histogram-bar:hover .histogram-bar-ok {
   opacity: 1;

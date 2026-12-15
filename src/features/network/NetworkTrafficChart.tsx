@@ -14,7 +14,7 @@ type Props = {
 }
 
 const LEGEND = [
-  { label: 'ok', className: 'bg-accent opacity-55' },
+  { label: 'ok', className: 'bg-accent opacity-75' },
   { label: 'auth / timeout', className: 'bg-warn' },
   { label: 'denied / failed', className: 'bg-err' },
 ]
@@ -39,17 +39,23 @@ export function NetworkTrafficChart({ summary, ranges, onRangesChange }: Props) 
   )
   const ticks = useMemo(() => {
     if (buckets.length < 2) return []
-    const step = Math.max(1, Math.floor((buckets.length - 1) / 4))
-    return buckets.filter((_, i) => i % step === 0 || i === buckets.length - 1).map((b) => b.timestamp)
+    const steps = Math.min(4, buckets.length - 1)
+    return Array.from(
+      { length: steps + 1 },
+      (_, i) => buckets[Math.round((i * (buckets.length - 1)) / steps)].timestamp,
+    )
   }, [buckets])
   const unit = bucketMs === 60_000 ? 'min' : `${Math.round(bucketMs / 60_000)}m`
 
   return (
-    <section className="border-b border-border bg-surface-1" aria-label="Tunnels over time">
+    <section
+      className="border-b border-border bg-surface-1 @max-[760px]/log:[&_.histogram]:gap-px! @max-[520px]/log:[&_.histogram]:gap-0!"
+      aria-label="Tunnels over time"
+    >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pt-3">
         <span className={SECTION_LABEL}>Tunnels / {unit}</span>
         {LEGEND.map((item) => (
-          <span key={item.label} className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-fg-dim">
+          <span key={item.label} className="inline-flex items-center gap-1.5 font-mono text-[10.5px] text-fg-muted">
             <span className={`size-2 rounded-[1px] ${item.className}`} aria-hidden="true" />
             {item.label}
           </span>
@@ -75,7 +81,7 @@ export function NetworkTrafficChart({ summary, ranges, onRangesChange }: Props) 
           onRangesChange(mergeRequestIntervals(timestamps.map((from) => ({ from, to: from + bucketMs }))))
         }
       />
-      <div className="histogram-labels px-4 pb-2">
+      <div className="flex justify-between px-4 pb-2 font-mono text-[11px] text-fg-muted">
         {ticks.map((tick) => (
           <span key={tick}>{formatClock(tick).slice(0, 5)}</span>
         ))}

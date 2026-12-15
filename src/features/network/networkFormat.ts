@@ -21,9 +21,11 @@ export function formatTunnelDuration(ms: number): string {
   return `${Math.floor(totalSeconds / 60)}m ${String(totalSeconds % 60).padStart(2, '0')}s`
 }
 
+const clock = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+
 /** `14:39:58` in the browser's zone. */
 export function formatClock(iso: string | number): string {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+  return clock.format(new Date(iso))
 }
 
 /** Parses `443, 8443` into sorted unique ports; null when any entry is not a port. */
@@ -35,4 +37,10 @@ export function parsePortList(text: string): number[] | null {
   const ports = parts.map(Number)
   if (ports.some((port) => !Number.isInteger(port) || port < 1 || port > 65535)) return null
   return [...new Set(ports)].sort((a, b) => a - b)
+}
+
+/** Local timestamp for distinguishing connections opened within the same second. */
+export function preciseClock(iso: string): string {
+  const date = new Date(iso)
+  return `${clock.format(date)}.${String(date.getMilliseconds()).padStart(3, '0')}`
 }

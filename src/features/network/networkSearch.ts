@@ -14,6 +14,7 @@ export type NetworkSetFilterDimension = 'key' | 'outcome' | 'port'
 export type NetworkSearch = RequestTimeFilter & {
   ranges?: RequestInterval[]
   host?: string
+  hostExact?: boolean
   /** Exact client address; set by "filter this client" on rows without a key. */
   client?: string
   key?: string[]
@@ -52,6 +53,7 @@ export function validateNetworkSearch(search: Record<string, unknown>): NetworkS
     timeframe: time.success ? (time.output.timeframe ?? DEFAULT_REQUEST_TIMEFRAME) : DEFAULT_REQUEST_TIMEFRAME,
     ranges: ranges.success && ranges.output.length ? ranges.output : undefined,
     host: asString(search.host),
+    hostExact: asString(search.host) && (search.hostExact === true || search.hostExact === 'true') ? true : undefined,
     client: asString(search.client),
     key: asIncludeList(search.key),
     key_not: asStringList(search.key_not),
@@ -71,6 +73,7 @@ export function networkQueryFromSearch(search: NetworkSearch): NetworkQuery {
     to: search.to,
     ranges: search.ranges,
     host: search.host,
+    hostExact: search.hostExact,
     client: search.client,
     keyFilter: setFilterFromLists(search.key, search.key_not),
     outcomeFilter: setFilterFromLists(search.outcome, search.outcome_not),

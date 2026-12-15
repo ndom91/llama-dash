@@ -10,7 +10,6 @@ import { LINK_BUTTON } from './networkStyles'
 type Props = {
   query: NetworkQuery
   facets: NetworkSummary['facets'] | undefined
-  total: number | undefined
   hasFilters: boolean
   onHostChange: (host: string | undefined) => void
   onSetFilterChange: (dim: NetworkSetFilterDimension, filter: SetFilter) => void
@@ -26,7 +25,6 @@ const OUTCOME_OPTIONS: MultiSelectFilterOption[] = NETWORK_OUTCOMES.map((outcome
 export function NetworkFilterBar({
   query,
   facets,
-  total,
   hasFilters,
   onHostChange,
   onSetFilterChange,
@@ -41,6 +39,7 @@ export function NetworkFilterBar({
     return () => window.clearTimeout(timeout)
   }, [hostDraft, query.host, onHostChange])
 
+  const exact = query.hostExact && hostDraft === query.host
   const keyOptions = useMemo<MultiSelectFilterOption[]>(() => {
     const keys = (facets?.keys ?? []).filter((key) => key.keyId !== null)
     return [
@@ -64,19 +63,23 @@ export function NetworkFilterBar({
   )
 
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-1 px-4 py-2.5">
-      <label className="relative flex h-8 w-[240px] items-center max-sm:w-full">
-        <Search className="pointer-events-none absolute left-2.5 size-3.5 text-fg-faint" aria-hidden="true" />
+    <div className="flex flex-wrap items-center gap-2 [--color-fg-dim:var(--fg-muted)] border-b border-border bg-surface-1 px-4 py-2.5">
+      <label className="relative flex h-8 w-[240px] items-center @max-[620px]/log:w-full">
+        <Search className="pointer-events-none absolute left-2.5 size-3.5 text-fg-muted" aria-hidden="true" />
         <input
           type="search"
-          aria-label="Filter by host"
+          aria-label={query.hostExact ? 'Exact host filter. Edit to search by substring' : 'Filter by host'}
           placeholder="host contains…"
           value={hostDraft}
           onChange={(event) => setHostDraft(event.target.value)}
-          className="h-8 w-full rounded-[2px] border border-border-strong bg-surface-0 pr-2.5 pl-8 font-mono text-xs text-fg outline-none placeholder:text-fg-faint focus:border-accent"
+          style={{ paddingRight: exact ? 52 : undefined }}
+          className="h-8 w-full rounded-[2px] border border-border-strong bg-surface-0 pr-2.5 pl-8 font-mono text-xs text-fg outline-none placeholder:text-fg-muted focus:border-accent"
         />
+        {exact ? (
+          <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-accent-strong">exact</span>
+        ) : null}
       </label>
-      <div className="w-[150px] max-sm:min-w-[120px] max-sm:flex-1">
+      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by outcome"
           noun="outcomes"
@@ -87,7 +90,7 @@ export function NetworkFilterBar({
           onChange={(filter) => onSetFilterChange('outcome', filter)}
         />
       </div>
-      <div className="w-[150px] max-sm:min-w-[120px] max-sm:flex-1">
+      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by key"
           noun="keys"
@@ -98,7 +101,7 @@ export function NetworkFilterBar({
           onChange={(filter) => onSetFilterChange('key', filter)}
         />
       </div>
-      <div className="w-[150px] max-sm:min-w-[120px] max-sm:flex-1">
+      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by port"
           noun="ports"
@@ -117,7 +120,7 @@ export function NetworkFilterBar({
           aria-label={`Remove client filter ${query.client}`}
         >
           client {query.client}
-          <X className="size-3 text-fg-faint" aria-hidden="true" />
+          <X className="size-3 text-fg-muted" aria-hidden="true" />
         </button>
       ) : null}
       {hasFilters ? (
@@ -125,9 +128,6 @@ export function NetworkFilterBar({
           clear
         </button>
       ) : null}
-      <span className="ml-auto font-mono text-[11.5px] text-fg-faint tabular-nums">
-        {total === undefined ? '' : `${total.toLocaleString()} tunnels`}
-      </span>
     </div>
   )
 }

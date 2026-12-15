@@ -2,22 +2,19 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { type RefObject, useCallback, useEffect, useRef } from 'react'
 import { cn } from '../../lib/cn'
 import type { NetworkConnection } from '../../lib/schemas/network'
-import { RequestsVirtualColgroup } from '../requests/RequestsVirtualColgroup'
+import { useMediaQuery } from '../../lib/use-media-query'
 import { shouldLoadNextRequestPage } from '../requests/requestPagination'
 import { NetworkBytes } from './NetworkBytes'
-import { NetworkDurationCell } from './NetworkDurationCell'
 import { NetworkOutcome } from './NetworkOutcome'
-import { formatClock, formatTunnelDuration, tunnelOpened } from './networkFormat'
+import { formatClock, formatTunnelDuration, preciseClock, tunnelOpened } from './networkFormat'
+import { SELECTED_CONNECTION } from './networkStyles'
 
 export const NETWORK_ROW_HEIGHT = 30
 
 type Props = {
   rows: NetworkConnection[]
   selectedIdx: number
-  openId: string | undefined
-  /** The drawer takes width, so CODE, ↑ UP and CONNECT drop while it is open. */
   compact: boolean
-  idleTimeoutMs: number
   scrollRef: RefObject<HTMLDivElement | null>
   pagination: {
     hasNextPage: boolean
@@ -25,26 +22,15 @@ type Props = {
     isFetchNextPageError: boolean
     fetchNextPage: () => void
   }
-  onOpen: (id: string, index: number) => void
+  onOpen: (id: string) => void
 }
 
-const FULL_WIDTHS = [82, 130, undefined, 130, 56, 150, 86, 80, 76] as const
-const COMPACT_WIDTHS = [82, 120, undefined, 130, 150, 86] as const
-
-export function NetworkTable({
-  rows,
-  selectedIdx,
-  openId,
-  compact,
-  idleTimeoutMs,
-  scrollRef,
-  pagination,
-  onOpen,
-}: Props) {
-  const widths = (compact ? COMPACT_WIDTHS : FULL_WIDTHS).map((w) => w ?? 'auto')
+export function NetworkTable({ rows, selectedIdx, compact, scrollRef, pagination, onOpen }: Props) {
+  const phone = useMediaQuery('(width < 48rem)')
+  const rowHeight = phone ? 52 : NETWORK_ROW_HEIGHT
+  const full = !phone && !compact
   const paginationRef = useRef(pagination)
   paginationRef.current = pagination
-
   const loadNextIfNearEnd = useCallback(
     (lastIndex: number | undefined) => {
       const next = paginationRef.current
@@ -58,10 +44,15 @@ export function NetworkTable({
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => NETWORK_ROW_HEIGHT,
+    estimateSize: () => rowHeight,
     overscan: 20,
     onChange: (v) => loadNextIfNearEnd(v.getVirtualItems().at(-1)?.index),
   })
+
+  useEffect(() => {
+    // Invalidate cached offsets when switching between one-line and two-line rows.
+    if (virtualizer.getVirtualItems().some((item) => item.size !== rowHeight)) virtualizer.measure()
+  }, [virtualizer, rowHeight])
 
   useEffect(() => {
     if (!pagination.isFetching && !pagination.isFetchNextPageError) {
@@ -70,98 +61,100 @@ export function NetworkTable({
   }, [pagination.isFetching, pagination.isFetchNextPageError, virtualizer, loadNextIfNearEnd])
 
   useEffect(() => {
-    if (selectedIdx >= 0) virtualizer.scrollToIndex(selectedIdx, { align: 'auto' })
-  }, [selectedIdx, virtualizer])
+    if (selectedIdx < 0) return
+    const focused = scrollRef.current?.contains(document.activeElement)
+    virtualizer.scrollToIndex(selectedIdx, { align: 'auto' })
+    if (!focused) return
+    const frame = requestAnimationFrame(() =>
+      scrollRef.current?.querySelector<HTMLButtonElement>('[aria-current]')?.focus({ preventScroll: true }),
+    )
+    return () => cancelAnimationFrame(frame)
+  }, [selectedIdx, virtualizer, scrollRef])
 
-  const header = (
-    <tr>
-      <th className="mono">time</th>
-      <th>key</th>
-      <th>target</th>
-      <th>outcome</th>
-      {compact ? null : <th className="num">code</th>}
-      <th className="num">duration</th>
-      <th className="num">↓ down</th>
-      {compact ? null : <th className="num">↑ up</th>}
-      {compact ? null : <th className="num">connect</th>}
-    </tr>
+  // Container width accounts for both the collapsible nav and the inspector.
+  const columns = cn(
+    'grid w-full items-center gap-x-3 px-3.5 text-left font-mono',
+    phone
+      ? 'grid-cols-[84px_minmax(0,1fr)_64px] gap-y-0'
+      : compact
+        ? 'grid-cols-[70px_102px_minmax(0,1fr)_114px_72px_74px] @min-[820px]:grid-cols-[70px_102px_minmax(0,1fr)_114px_72px_74px_74px]'
+        : 'grid-cols-[70px_118px_minmax(0,1fr)_114px_48px_72px_74px_74px_68px]',
   )
-
+  const up = cn('text-right', phone ? 'hidden' : compact && 'hidden @min-[820px]:block')
   return (
-    <section className="dtable-virtual-wrap min-w-0 max-md:overflow-x-auto" aria-label="Network connections">
-      {/* Fixed-layout columns need room; on phones the table scrolls sideways instead of collapsing TARGET. */}
-      <div className="flex min-h-0 flex-1 flex-col max-md:min-w-[1000px]">
-        <table className="dtable dtable-virtual">
-          <RequestsVirtualColgroup widths={widths} />
-          <thead>{header}</thead>
-        </table>
+    <section
+      className="@container flex min-h-[220px] min-w-0 flex-1 flex-col overflow-x-auto"
+      aria-label="Network connections"
+    >
+      <div className={cn('flex min-h-0 flex-1 flex-col', !phone && (compact ? 'min-w-[640px]' : 'min-w-[880px]'))}>
+        <div
+          className={cn(
+            columns,
+            'border-b border-border bg-surface-0 py-2 text-[10.5px] font-medium tracking-widest text-fg-muted uppercase',
+          )}
+        >
+          <span>Time</span>
+          {!phone && <span>Key</span>}
+          <span>Target</span>
+          {!phone && <span>Outcome</span>}
+          {full && <span className="text-right">Code</span>}
+          <span className="text-right">Duration</span>
+          {!phone && <span className="text-right">↓ Down</span>}
+          <span className={up}>↑ Up</span>
+          {full && <span className="text-right">Connect</span>}
+        </div>
         <div ref={scrollRef} className="dtable-virtual-body">
           <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
-            {virtualizer.getVirtualItems().map((vRow) => {
-              const row = rows[vRow.index]
+            {virtualizer.getVirtualItems().map(({ index, start }) => {
+              const row = rows[index]
               const opened = tunnelOpened(row)
+              const selected = index === selectedIdx
               return (
-                // biome-ignore lint/a11y/noStaticElementInteractions: virtual row wrapper; keyboard nav is handled by the page
-                <div
+                <button
                   key={row.id}
-                  tabIndex={-1}
+                  type="button"
+                  data-network-row={row.id}
+                  tabIndex={index === Math.max(0, selectedIdx) ? 0 : -1}
+                  aria-current={selected || undefined}
                   className={cn(
-                    'vt-row clickable-row',
-                    (vRow.index === selectedIdx || row.id === openId) && 'selected-row',
+                    columns,
+                    'absolute top-0 left-0 cursor-pointer max-md:py-1 max-md:border-b max-md:border-border text-[11.5px] whitespace-nowrap text-fg tabular-nums focus-visible:-outline-offset-2',
+                    selected ? SELECTED_CONNECTION : 'hover:bg-surface-2',
                   )}
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    width: '100%',
-                    height: NETWORK_ROW_HEIGHT,
-                    transform: `translateY(${vRow.start}px)`,
-                  }}
-                  onClick={() => onOpen(row.id, vRow.index)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') onOpen(row.id, vRow.index)
-                  }}
+                  style={{ height: rowHeight, transform: `translateY(${start}px)` }}
+                  onClick={() => onOpen(row.id)}
                 >
-                  <table className="dtable dtable-virtual font-mono text-[11.5px]">
-                    <RequestsVirtualColgroup widths={widths} />
-                    <tbody>
-                      <tr className="h-[30px]">
-                        <td className="mono tabular-nums">{formatClock(row.startedAt)}</td>
-                        <td className="truncate" translate="no">
-                          <KeyLabel row={row} />
-                        </td>
-                        <td className="truncate" translate="no">
-                          <span className="text-fg">{row.targetHost}</span>
-                          <span className="text-fg-faint">:{row.targetPort}</span>
-                        </td>
-                        <td>
-                          <NetworkOutcome outcome={row.outcome} />
-                        </td>
-                        {compact ? null : <td className="num text-fg-dim">{row.statusCode}</td>}
-                        <td className="num">
-                          <NetworkDurationCell row={row} idleTimeoutMs={idleTimeoutMs} />
-                        </td>
-                        <td className="num">
-                          <NetworkBytes bytes={row.bytesDown} />
-                        </td>
-                        {compact ? null : (
-                          <td className="num">
-                            <NetworkBytes bytes={row.bytesUp} />
-                          </td>
-                        )}
-                        {compact ? null : (
-                          <td className="num text-fg-dim">
-                            {opened && row.connectMs != null ? (
-                              formatTunnelDuration(row.connectMs)
-                            ) : (
-                              <span className="text-fg-faint">—</span>
-                            )}
-                          </td>
-                        )}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                  <time dateTime={row.startedAt} title={preciseClock(row.startedAt)}>
+                    {formatClock(row.startedAt)}
+                  </time>
+                  <span className="truncate max-md:col-start-2 max-md:row-start-2 max-md:text-fg-muted" translate="no">
+                    {row.keyName ?? row.keyId ?? '—'}
+                  </span>
+                  <span className="truncate" translate="no" title={row.targetHost}>
+                    {row.targetHost}
+                    <span className="text-fg-muted">:{row.targetPort}</span>
+                  </span>
+                  <NetworkOutcome
+                    outcome={row.outcome}
+                    className="max-md:col-start-1 max-md:row-start-2 max-md:text-[10px]"
+                  />
+                  {full && <span className="text-right text-fg-muted">{row.statusCode}</span>}
+                  <span className="text-right">{opened ? formatTunnelDuration(row.durationMs) : '—'}</span>
+                  <span className="text-right">
+                    <span className="sr-only">Down </span>
+                    <NetworkBytes bytes={row.bytesDown} />
+                  </span>
+                  <span className={up}>
+                    <span className="sr-only">Up </span>
+                    <NetworkBytes bytes={row.bytesUp} />
+                  </span>
+                  {full && (
+                    <span className="text-right text-fg-muted">
+                      <span className="sr-only">TCP connect </span>
+                      {opened && row.connectMs != null ? formatTunnelDuration(row.connectMs) : '—'}
+                    </span>
+                  )}
+                </button>
               )
             })}
           </div>
@@ -169,11 +162,4 @@ export function NetworkTable({
       </div>
     </section>
   )
-}
-
-/** Key name, the raw ID for a deleted key, or a dim dash when no key was sent. */
-function KeyLabel({ row }: { row: NetworkConnection }) {
-  if (row.keyName) return row.keyName
-  if (row.keyId) return <span className="text-fg-dim">{row.keyId}</span>
-  return <span className="text-fg-faint">—</span>
 }

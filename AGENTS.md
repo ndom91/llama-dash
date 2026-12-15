@@ -251,7 +251,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/settings/system-thresholds` — GET/PATCH System page thresholds (GPU temp, GPU memory, RAM, 5m CPU, dropped log rows)
     - `/api/settings/usage` — GET/PATCH which dimension each Usage page breakdown panel shows
    - `/api/settings/request-limits` — GET/PATCH global request size limits
-   - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; the first page also returns the matching `total`. Filters use the Requests time params (`timeframe`, `from`/`to`, `ranges`), set filters `key`/`key_not` (`none` = no key), `outcome`/`outcome_not`, `port`/`port_not`, plus `host` (substring) and `client` (exact), `limit` ≤ 500
+   - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; the first page also returns the matching `total`. Filters use the Requests time params (`timeframe`, `from`/`to`, `ranges`), set filters `key`/`key_not` (`none` = no key), `outcome`/`outcome_not`, `port`/`port_not`, plus `host` (substring by default, whole hostname with `hostExact=true`) and `client` (exact), `limit` ≤ 500
    - `/api/network-connections/:id` — one tunnel row (for `?net=` drawer deep links)
    - `/api/network-connections/summary` — same filters; totals, ok/warn/err histogram buckets (≤240, epoch-aligned, shared `histogramBucketMs`), multi-select facet counts over time + text filters only, `openTunnels`, and `everLogged`
    - `/api/settings/network-proxy` — GET/PATCH forward proxy settings (`enabled`, `allowedPorts`, `allowPrivateDestinations`, `idleTimeoutSeconds`, `retentionDays`, `publicAddress`); responses add the read-only `listenPort` (`globalThis.__llamaDashListenPort`, set by `prod-server.mjs` / the dev plugin) so the Network page can advertise llama-dash's real port from behind a reverse proxy. `publicAddress` (`host:port`) overrides it for port mappings
@@ -430,9 +430,11 @@ paths (proxy will grow middleware; admin will grow CRUD).
     tunnels from the in-process count), an ok/warn/err tunnel histogram reusing
     `RequestsHistogram` (bucket selection writes `?ranges=` and leaves the bars
     unfiltered), a virtualized table, and a 380px push drawer (`?net=`, full-screen
-    below `lg`) with timing, bytes, a plain-language WHY box, details, filter actions
-    and up to six related rows. The page shows ProxyOff when disabled and
-    ProxyWaiting until the first row exists. Settings › Network proxy
+    below `lg`) with the CONNECT result, total and TCP connect durations, bytes,
+    plain-language failure reasons, details, filter actions and up to six related
+    rows by exact host, key, client or same-key denials in the selected time range.
+    Phone rows use two lines. Selection follows the connection ID across live refreshes.
+    The page shows ProxyOff when disabled and ProxyWaiting until the first row exists. Settings › Network proxy
     (`/settings#network-proxy`) edits all proxy settings. `network.completed` SSE
     events invalidate the `['network']` queries at most once a second.
 15. System update checks use the GitHub `main` branch head commit with a short in-memory cache and

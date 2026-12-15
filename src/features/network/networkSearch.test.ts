@@ -17,6 +17,15 @@ describe('validateNetworkSearch', () => {
     })
   })
 
+  it('keeps exact matching with its host and drops orphaned flags', () => {
+    for (const hostExact of [true, 'true']) {
+      const search = validateNetworkSearch({ host: 'api.example.com', hostExact })
+      expect(networkQueryFromSearch(search)).toMatchObject({ host: 'api.example.com', hostExact: true })
+    }
+    expect(validateNetworkSearch({ hostExact: true }).hostExact).toBeUndefined()
+    expect(validateNetworkSearch({ host: 'api', hostExact: 'false' }).hostExact).toBeUndefined()
+  })
+
   it('maps the search to API set filters', () => {
     const query = networkQueryFromSearch(
       validateNetworkSearch({ key_not: ['none'], outcome: ['denied'], net: 'net_01JF8Q4ZK3M9X2T7AAAAAAAAAA' }),
