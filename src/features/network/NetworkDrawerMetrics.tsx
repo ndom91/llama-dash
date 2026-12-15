@@ -10,11 +10,14 @@ export function NetworkDrawerMetrics({ row }: { row: NetworkConnection }) {
     ['↑ Up', formatBytes(row.bytesUp)],
   ]
   return (
-    <dl className="m-0 flex flex-wrap justify-between gap-x-2 gap-y-3 border-b border-border px-5 py-4 font-mono">
+    <dl className="m-0 grid grid-cols-4 border-b border-border font-mono max-[360px]:grid-cols-2 min-[361px]:divide-x min-[361px]:divide-border">
       {metrics.map(([label, value]) => (
-        <div key={label} className="max-[360px]:w-[45%]">
+        <div
+          key={label}
+          className="px-3 py-4 first:pl-5 max-[360px]:border-border max-[360px]:odd:border-r max-[360px]:odd:pl-5 max-[360px]:[&:nth-child(-n+2)]:border-b"
+        >
           <dt className="text-[11px] text-fg-muted">{label}</dt>
-          <dd className="m-0 mt-1 text-[15px] whitespace-nowrap text-fg tabular-nums">{value}</dd>
+          <dd className="m-0 mt-1 text-[15px] text-fg tabular-nums [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>

@@ -46,14 +46,12 @@ export function NetworkDrawerRelated({ row, search, onOpen, onShowAll }: Props) 
           </button>
         )}
       </div>
-      <div className="h-8 [--tabs-text-muted:var(--fg-muted)] pointer-coarse:h-11">
+      <div className="flex pointer-coarse:[&_button]:min-h-11">
         <SegmentedControl<RelatedBy>
           legend="Find related connections by"
           value={by}
           onChange={setChoice}
           options={options}
-          fullWidth
-          variant="strip"
         />
       </div>
       {!data?.items.length ? (
