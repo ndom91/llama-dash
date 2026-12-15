@@ -52,7 +52,7 @@ src/
     requests.$id.tsx        · /requests/:id detail view
     network.tsx             · /network agent egress tunnels (list, stats, histogram, `?net=` drawer)
     usage.tsx               · /usage rolling 24-hour or 7/30/90 UTC-day usage and three configurable breakdowns
-    keys.index.tsx          · /keys list + create/revoke/delete
+    keys.index.tsx          · /keys list with last use + create/revoke/delete
     keys.$id.tsx            · /keys/:id detail (stats, model breakdown, requests)
     attribution.tsx         · /attribution header mapping + client setup examples
     policies.tsx            · /policies model aliases + request limits
@@ -242,7 +242,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/playground/article-extract` — fetch and Readability-parse an article URL into clean text for Speech playground TTS
    - `/api/config` — read/save llama-swap config with schema validation enforced before writes
    - `/api/config/validate` — validate config content against llama-swap's published JSON schema
-   - `/api/keys` — CRUD for API keys (create, list, revoke, delete)
+   - `/api/keys` — CRUD for API keys (create, list, revoke, delete). `lastUsedAt` is the latest retained request start time for the key, or `null`.
     - `/api/keys/:id` — key detail (stats, model breakdown, recent requests); PATCH accepts `name`, `modelAccessMode`, `allowedModels`, `allowedMcpRelays`, `systemPrompt`
     - `/api/aliases` — CRUD for model aliases (global model name mapping)
     - `/api/routing-rules` — CRUD + reorder for ordered routing rules
@@ -286,7 +286,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
      effort levels are available when the running model reports them. The timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit
     validate action plus pre-save schema validation, Settings (appearance controls
-    and global proxy/privacy/retention defaults), API Keys (list +
+    and global proxy/privacy/retention defaults), API Keys (list with last use +
     per-key detail), Attribution (header mapping + client setup examples),
     Policies (request limits + persisted routing rule editor with rewrite,
     reject, auth passthrough, direct upstream target controls, credential vault

@@ -13,6 +13,7 @@ export function KeysPageSkeleton() {
           <th className="num hide-mobile">tpm</th>
           <th className="hide-mobile">expires</th>
           <th className="hide-mobile">created</th>
+          <th className="hide-mobile whitespace-nowrap">last used</th>
           <th style={{ width: 90 }} className="num">
             actions
           </th>
@@ -44,6 +45,9 @@ export function KeysPageSkeleton() {
             </td>
             <td className="hide-mobile">
               <span className="skel skel-text" style={{ width: 72 }} />
+            </td>
+            <td className="hide-mobile">
+              <span className="skel skel-text" style={{ width: 64 }} />
             </td>
             <td className="num">
               <span className="skel skel-text" style={{ width: 52, height: 24 }} />

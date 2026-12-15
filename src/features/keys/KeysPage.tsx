@@ -17,7 +17,7 @@ import { isInactiveKey } from './keyUtils'
 const CREATE_FORM_EXIT_TIMEOUT_MS = 400
 
 export function KeysPage() {
-  const { data: keys, error, isLoading } = useApiKeys()
+  const { data: keys, error, isLoading } = useApiKeys({ refreshUsage: true })
   const { data: models } = useModels()
   const reveal = useSkeletonReveal(isLoading)
   const [showCreate, setShowCreate] = useState(false)
@@ -88,7 +88,7 @@ export function KeysPage() {
 
         <section
           className={cn(
-            'panel flex min-h-0 flex-1 flex-col !rounded-none !border-x-0 !bg-surface-1',
+            'panel flex min-h-0 flex-1 flex-col overflow-x-auto !rounded-none !border-x-0 !bg-surface-1',
             showCreate && 'border-t',
             reveal && 't-reveal',
           )}

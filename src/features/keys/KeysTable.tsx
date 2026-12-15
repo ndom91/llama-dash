@@ -14,6 +14,7 @@ export function KeysTable({ keys, modelIds }: { keys: Array<ApiKeyItem>; modelId
           <th className="num hide-mobile">tpm</th>
           <th className="hide-mobile">expires</th>
           <th className="hide-mobile">created</th>
+          <th className="hide-mobile whitespace-nowrap">last used</th>
           <th style={{ width: 90 }} className="num">
             actions
           </th>

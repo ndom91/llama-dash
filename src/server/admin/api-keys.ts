@@ -1,24 +1,31 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, getTableColumns, max, sql } from 'drizzle-orm'
 import { ulid } from 'ulidx'
 import type { ApiKeyItem, ModelAccessMode } from '../../lib/schemas/api-key.ts'
 import { db, schema } from '../db/index.ts'
 
-export function listApiKeys(): Array<ApiKeyItem> {
-  const rows = db
-    .select()
+function selectApiKeys() {
+  // The key/time index lets SQLite look up the latest request for each key.
+  const latest = db
+    .select({ startedAt: max(schema.requests.startedAt) })
+    .from(schema.requests)
+    .where(eq(schema.requests.keyId, schema.apiKeys.id))
+  return db
+    .select({
+      ...getTableColumns(schema.apiKeys),
+      lastUsedAt: sql`${latest}`.mapWith(schema.requests.startedAt),
+    })
     .from(schema.apiKeys)
-    .where(eq(schema.apiKeys.system, false))
-    .orderBy(desc(schema.apiKeys.createdAt))
-    .all()
+}
+
+export function listApiKeys(): Array<ApiKeyItem> {
+  const rows = selectApiKeys().where(eq(schema.apiKeys.system, false)).orderBy(desc(schema.apiKeys.createdAt)).all()
 
   return rows.map(toApiShape)
 }
 
 export function getApiKeyById(id: string): ApiKeyItem | null {
-  const row = db
-    .select()
-    .from(schema.apiKeys)
+  const row = selectApiKeys()
     .where(and(eq(schema.apiKeys.id, id), eq(schema.apiKeys.system, false)))
     .get()
   return row ? toApiShape(row) : null
@@ -61,13 +68,11 @@ export function createApiKey(input: {
   db.insert(schema.apiKeys).values(row).run()
   invalidateKeyCache()
 
-  return { key: toApiShape(row), rawKey }
+  return { key: toApiShape({ ...row, lastUsedAt: null }), rawKey }
 }
 
 export function rotateApiKey(id: string): { key: ApiKeyItem; rawKey: string } | null {
-  const existing = db
-    .select()
-    .from(schema.apiKeys)
+  const existing = selectApiKeys()
     .where(and(eq(schema.apiKeys.id, id), eq(schema.apiKeys.system, false)))
     .get()
   if (!existing || existing.disabledAt) return null
@@ -222,12 +227,13 @@ function generateKey(prefix: string, visiblePrefixLength: number) {
   return { rawKey, keyHash, keyPrefix: rawKey.slice(0, visiblePrefixLength) }
 }
 
-function toApiShape(row: schema.ApiKey): ApiKeyItem {
+function toApiShape(row: schema.ApiKey & { lastUsedAt: Date | null }): ApiKeyItem {
   return {
     id: row.id,
     name: row.name,
     keyPrefix: row.keyPrefix,
     createdAt: row.createdAt.toISOString(),
+    lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
     disabledAt: row.disabledAt?.toISOString() ?? null,
     expiresAt: row.expiresAt?.toISOString() ?? null,
     modelAccessMode: row.modelAccessMode,

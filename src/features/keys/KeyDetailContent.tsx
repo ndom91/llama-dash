@@ -31,7 +31,6 @@ export function KeyDetailContent({ data }: Props) {
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [confirmRotate, setConfirmRotate] = useState(false)
   const [rotatedRawKey, setRotatedRawKey] = useState<string | null>(null)
-  const lastUsedAt = requests.rows[0]?.startedAt ?? null
   const availableAllowedModels = models
     ? key.allowedModels.filter((modelId) => models.some((model) => model.id === modelId)).length
     : key.allowedModels.length
@@ -223,7 +222,7 @@ export function KeyDetailContent({ data }: Props) {
               </div>
               <div>
                 <dt>last used</dt>
-                <dd>{lastUsedAt ? formatRelative(lastUsedAt) : 'never'}</dd>
+                <dd>{key.lastUsedAt ? formatRelative(key.lastUsedAt) : 'never'}</dd>
               </div>
             </dl>
           </div>

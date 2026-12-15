@@ -10,6 +10,7 @@ export const ApiKeySchema = v.object({
   name: v.string(),
   keyPrefix: v.string(),
   createdAt: v.string(),
+  lastUsedAt: v.nullable(v.string()),
   disabledAt: v.nullable(v.string()),
   expiresAt: v.nullable(v.string()),
   modelAccessMode: ModelAccessModeSchema,

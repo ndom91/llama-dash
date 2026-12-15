@@ -7,6 +7,7 @@ import type { ApiKeyItem } from '../../lib/api'
 import { clickableRowFocusClass, clickableRowProps } from '../../lib/clickable-row-props'
 import { cn } from '../../lib/cn'
 import { useDeleteApiKey, useRevokeApiKey } from '../../lib/queries'
+import { formatRelative } from './keyUtils'
 
 type Props = {
   apiKey: ApiKeyItem
@@ -70,6 +71,15 @@ export function KeyRow({ apiKey, modelIds }: Props) {
       </td>
       <td className="hide-mobile" style={{ fontSize: 12, color: 'var(--fg-dim)' }}>
         {new Date(apiKey.createdAt).toLocaleDateString()}
+      </td>
+      <td className="hide-mobile whitespace-nowrap text-fg-dim tabular-nums">
+        {apiKey.lastUsedAt ? (
+          <Tooltip label={new Date(apiKey.lastUsedAt).toLocaleString()}>
+            <time dateTime={apiKey.lastUsedAt}>{formatRelative(apiKey.lastUsedAt)}</time>
+          </Tooltip>
+        ) : (
+          <span className="dim">Never</span>
+        )}
       </td>
       <td className="num">
         {isRevoked ? (

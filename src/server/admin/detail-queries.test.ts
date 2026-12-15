@@ -12,6 +12,7 @@ const db = drizzle(sqlite, {
 })
 
 describe('key and model detail queries', () => {
+  const now = Date.now()
   let keyDetail: typeof import('./key-detail')
   let modelDetail: typeof import('./model-detail')
 
@@ -21,7 +22,6 @@ describe('key and model detail queries', () => {
       (id, started_at, duration_ms, method, endpoint, status_code, key_id, model, total_tokens, completion_tokens,
        request_headers, request_body, response_headers, response_body)
       values (?, ?, 1000, 'POST', '/v1/test', ?, ?, ?, 10, 4, 'secret', 'secret', 'secret', 'secret')`)
-    const now = Date.now()
     insert.run('req_1', now - 60_000, 200, 'key_1', 'model')
     insert.run('req_2', now - 30_000, 500, 'key_1', 'peer/model')
     insert.run('req_3', now - 31 * 60_000, 200, 'key_1', 'model')
@@ -36,6 +36,36 @@ describe('key and model detail queries', () => {
     vi.doUnmock('../db/index.ts')
     vi.doUnmock('../inference/backend.ts')
     sqlite.close()
+  })
+
+  it('looks up the latest request time per key in one indexed query, including unused keys', async () => {
+    const { listApiKeys, getApiKeyById } = await import('./api-keys')
+    db.insert(schema.apiKeys)
+      .values(
+        ['key_1', 'key_2', 'unused'].map((id, i) => ({
+          id,
+          name: id,
+          keyHash: id,
+          keyPrefix: id,
+          createdAt: new Date(now - 3600_000 - i),
+        })),
+      )
+      .run()
+
+    queries.length = 0
+    const keys = listApiKeys()
+    expect(keys).toMatchObject([
+      { id: 'key_1', lastUsedAt: new Date(now - 30_000).toISOString() },
+      { id: 'key_2', lastUsedAt: new Date(now - 20_000).toISOString() },
+      { id: 'unused', lastUsedAt: null },
+    ])
+    expect(queries).toHaveLength(1)
+    const [query] = queries
+    const plan = sqlite.prepare(`explain query plan ${query.sql}`).all(...query.params)
+    expect(plan).toContainEqual(
+      expect.objectContaining({ detail: expect.stringContaining('idx_requests_key_started_at') }),
+    )
+    expect(getApiKeyById('key_1')?.lastUsedAt).toBe(keys[0].lastUsedAt)
   })
 
   it('uses the migrated key/time index for both real 30-minute queries', () => {

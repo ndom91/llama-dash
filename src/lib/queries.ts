@@ -456,10 +456,13 @@ export function useKeyDetail(id: string): UseQueryResult<ApiKeyDetail> {
   })
 }
 
-export function useApiKeys(): UseQueryResult<Array<ApiKeyItem>> {
+export function useApiKeys({ refreshUsage = false } = {}): UseQueryResult<Array<ApiKeyItem>> {
   return useQuery({
     queryKey: qk.keys,
     queryFn: () => api.listKeys().then((r) => r.keys),
+    refetchInterval: refreshUsage ? FALLBACK_POLL_MS : false,
+    // Relative times age even when the server returns the same timestamps.
+    notifyOnChangeProps: refreshUsage ? 'all' : undefined,
   })
 }
 

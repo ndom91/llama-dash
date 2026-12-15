@@ -30,6 +30,7 @@ https://github.com/user-attachments/assets/6aea9bf3-704a-4654-b324-319c21de99d0
 - Inspect request history with filters (all-selected-by-default multi-selects, so "every key except this one" is one click), sorting, shareable time ranges, payloads, and timing details. Usage rollups outlive raw request logs.
 - Load and unload models, inspect capabilities and history, pause inference (llama-swap v268+), and edit validated configuration.
 - Control access with dashboard login, API keys, rate limits, model permissions, and MCP relay allow-lists.
+- See when each key was last used on the **API Keys** page. Hover over the relative time for the exact local timestamp. “Never” means no request for that key remains in the log.
 - Log where your agents connect: llama-dash doubles as an `HTTPS_PROXY` that records each tunnel's host, port, key, duration and bytes (metadata only, no TLS interception). Off by default.
 - Route requests to local models, peers, or direct upstreams. Rewrite model names, reject requests, inject credentials or system prompts, and limit request sizes.
 - Test chat, image, speech, transcription, and realtime voice models in the playground.
