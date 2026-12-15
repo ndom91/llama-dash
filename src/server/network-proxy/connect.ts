@@ -99,6 +99,7 @@ async function runConnect(req: IncomingMessage, client: Socket, head: Buffer, de
 
   const resolved = await resolveTarget(target.host, settings.allowPrivateDestinations, deps.lookup)
   if (!resolved.ok) {
+    base.resolvedIp = resolved.address ?? null
     return reject(resolved.reason, resolved.reason === 'denied' ? 403 : 502, resolved.message)
   }
   const vetted = resolved.addresses

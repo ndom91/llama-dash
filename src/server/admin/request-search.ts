@@ -10,7 +10,7 @@ import { ALL_SET_FILTER, ROUTING_VALUES, type SetFilter } from '../../lib/reques
 import type { RequestSearchOptions } from './requests.ts'
 
 /** Reads `name` (inclusion) or `name_not` (exclusion); a lone empty `name` selects nothing. */
-function parseSetFilter(params: URLSearchParams, name: string): SetFilter | null {
+export function parseSetFilter(params: URLSearchParams, name: string): SetFilter | null {
   const include = params.getAll(name)
   const exclude = params.getAll(`${name}_not`)
   if (include.length && exclude.length) return null

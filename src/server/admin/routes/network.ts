@@ -1,20 +1,49 @@
 import * as v from 'valibot'
+import { requestTimeBounds } from '../../../lib/request-timeframe.ts'
+import { NETWORK_OUTCOMES, UpdateNetworkProxySettingsBodySchema } from '../../../lib/schemas/network.ts'
+import { RequestIntervalsSchema, RequestTimeFilterSchema } from '../../../lib/schemas/request-search.ts'
 import {
-  NetworkOutcomeSchema,
-  NetworkSummaryWindowSchema,
-  UpdateNetworkProxySettingsBodySchema,
-} from '../../../lib/schemas/network.ts'
-import { getNetworkSummary, listNetworkConnections } from '../network-connections.ts'
+  getNetworkConnection,
+  getNetworkSummary,
+  listNetworkConnections,
+  type NetworkConnectionFilters,
+} from '../network-connections.ts'
+import { parseSetFilter } from '../request-search.ts'
 import { getNetworkProxySettings, setNetworkProxySettings } from '../settings.ts'
 import { clamp, error, json, parseBody, type Route } from './types.ts'
 
 const DEFAULT_PAGE_SIZE = 100
 const MAX_PAGE_SIZE = 500
+const MAX_TEXT_FILTER = 255
 
-function optionalTimestamp(value: string | null): number | null | Response {
-  if (value == null || value === '') return null
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : error(400, `Invalid timestamp: ${value}`)
+/** Same time params as /api/requests (`timeframe`, `from`, `to`, `ranges`) plus the network filters. */
+export function parseNetworkFilters(params: URLSearchParams, now = Date.now()): NetworkConnectionFilters | Response {
+  const time = v.safeParse(RequestTimeFilterSchema, {
+    timeframe: params.get('timeframe') ?? undefined,
+    from: params.has('from') ? Number(params.get('from')) : undefined,
+    to: params.has('to') ? Number(params.get('to')) : undefined,
+  })
+  if (!time.success) return error(400, 'Invalid time range')
+  const ranges = v.safeParse(v.pipe(v.string(), v.parseJson(), RequestIntervalsSchema), params.get('ranges') ?? '[]')
+  if (!ranges.success) return error(400, 'Invalid time intervals')
+
+  const keys = parseSetFilter(params, 'key')
+  const outcomes = parseSetFilter(params, 'outcome')
+  const ports = parseSetFilter(params, 'port')
+  if (!keys || !outcomes || !ports) return error(400, 'Invalid network filter')
+  if (outcomes.values.some((value) => !(NETWORK_OUTCOMES as readonly string[]).includes(value))) {
+    return error(400, 'Invalid outcome filter')
+  }
+  if (ports.values.some((value) => !/^\d{1,5}$/.test(value))) return error(400, 'Invalid port filter')
+
+  const host = params.get('host')?.trim() || null
+  const client = params.get('client')?.trim() || null
+  if ((host?.length ?? 0) > MAX_TEXT_FILTER || (client?.length ?? 0) > MAX_TEXT_FILTER) {
+    return error(400, 'Invalid network filter')
+  }
+
+  const bounds = requestTimeBounds(time.output, now)
+  return { ...bounds, ranges: ranges.output, host, client, keys, outcomes, ports }
 }
 
 export const networkRoutes: Route[] = [
@@ -23,23 +52,16 @@ export const networkRoutes: Route[] = [
     pattern: /^\/api\/network-connections$/,
     handler: async (request) => {
       const params = new URL(request.url).searchParams
-      const from = optionalTimestamp(params.get('from'))
-      if (from instanceof Response) return from
-      const to = optionalTimestamp(params.get('to'))
-      if (to instanceof Response) return to
-      const rawOutcome = params.get('outcome')
-      const outcome = rawOutcome ? v.safeParse(NetworkOutcomeSchema, rawOutcome) : null
-      if (outcome && !outcome.success) return error(400, `Invalid outcome: ${rawOutcome}`)
+      const filters = parseNetworkFilters(params)
+      if (filters instanceof Response) return filters
+      const cursor = params.get('cursor') || null
+      if (cursor && !/^net_[0-9A-Z]{26}$/.test(cursor)) return error(400, 'Invalid cursor')
       const limit = Number(params.get('limit') ?? DEFAULT_PAGE_SIZE)
       return json(
         200,
         listNetworkConnections({
-          from,
-          to,
-          keyId: params.get('key') || null,
-          host: params.get('host')?.trim() || null,
-          outcome: outcome?.output ?? null,
-          cursor: params.get('cursor') || null,
+          ...filters,
+          cursor,
           limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
         }),
       )
@@ -49,10 +71,17 @@ export const networkRoutes: Route[] = [
     method: 'GET',
     pattern: /^\/api\/network-connections\/summary$/,
     handler: async (request) => {
-      const raw = new URL(request.url).searchParams.get('window') ?? '24h'
-      const window = v.safeParse(NetworkSummaryWindowSchema, raw)
-      if (!window.success) return error(400, `Invalid window: ${raw}`)
-      return json(200, getNetworkSummary(window.output))
+      const filters = parseNetworkFilters(new URL(request.url).searchParams)
+      if (filters instanceof Response) return filters
+      return json(200, getNetworkSummary(filters))
+    },
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/network-connections\/(net_[0-9A-Z]{26})$/,
+    handler: async (_request, match) => {
+      const row = getNetworkConnection(match[1])
+      return row ? json(200, row) : error(404, 'Network connection not found')
     },
   },
   {

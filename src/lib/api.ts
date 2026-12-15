@@ -37,13 +37,13 @@ import {
   type SystemTelemetryRange,
 } from './schemas/system'
 import {
+  NetworkConnectionSchema,
   NetworkConnectionsPageSchema,
-  type NetworkOutcome,
   NetworkProxySettingsSchema,
   NetworkSummarySchema,
-  type NetworkSummaryWindow,
   type UpdateNetworkProxySettingsBody,
 } from './schemas/network'
+import type { NetworkQuery } from './network-query'
 import { SystemThresholdsSchema, type UpdateSystemThresholdsBody } from './schemas/system-thresholds'
 import { ApiConfigReadSchema, ApiConfigSaveResultSchema, ApiConfigValidationSchema } from './schemas/config'
 import { GpuSnapshotSchema } from './schemas/gpu'
@@ -228,6 +228,21 @@ function requestFilterParams(f?: import('./request-query-data').RequestListQuery
   return q
 }
 
+function networkFilterParams(f: NetworkQuery) {
+  const q = new URLSearchParams()
+  appendSetFilterParams(q, 'key', f.keyFilter)
+  appendSetFilterParams(q, 'outcome', f.outcomeFilter)
+  appendSetFilterParams(q, 'port', f.portFilter)
+  if (f.host) q.set('host', f.host)
+  if (f.client) q.set('client', f.client)
+  if (f.ranges?.length) q.set('ranges', JSON.stringify(f.ranges))
+  const time = requestApiTimeFilter(f)
+  if (time.timeframe) q.set('timeframe', time.timeframe)
+  if (time.from !== undefined) q.set('from', String(time.from))
+  if (time.to !== undefined) q.set('to', String(time.to))
+  return q
+}
+
 export const api = {
   listModels: () => getJson('/api/models', ModelsResponseSchema),
   getModelDetail: (id: string) => getJson(`/api/models/${encodeURIComponent(id)}`, ModelDetailResponseSchema),
@@ -325,26 +340,19 @@ export const api = {
   usage: (days: UsagePeriodDays) => getJson(`/api/usage?days=${days}`, ApiUsageReportSchema),
   usageSummary: () => getJson('/api/usage/summary', ApiUsageSummarySchema),
   networkConnections: (
-    filters: {
-      from?: number
-      to?: number
-      key?: string
-      host?: string
-      outcome?: NetworkOutcome
-      cursor?: string
-      limit?: number
-    } = {},
+    f: NetworkQuery,
+    page: { cursor?: string; limit?: number } = {},
     options: ApiFetchOptions = {},
   ) => {
-    const params = new URLSearchParams()
-    for (const [name, value] of Object.entries(filters)) {
-      if (value != null && value !== '') params.set(name, String(value))
-    }
-    const q = params.size > 0 ? `?${params}` : ''
-    return getJson(`/api/network-connections${q}`, NetworkConnectionsPageSchema, options)
+    const q = networkFilterParams(f)
+    if (page.cursor) q.set('cursor', page.cursor)
+    if (page.limit) q.set('limit', String(page.limit))
+    return getJson(`/api/network-connections?${q}`, NetworkConnectionsPageSchema, { priority: 'high', ...options })
   },
-  networkSummary: (window: NetworkSummaryWindow = '24h', options: ApiFetchOptions = {}) =>
-    getJson(`/api/network-connections/summary?window=${window}`, NetworkSummarySchema, options),
+  networkConnection: (id: string, options: ApiFetchOptions = {}) =>
+    getJson(`/api/network-connections/${encodeURIComponent(id)}`, NetworkConnectionSchema, options),
+  networkSummary: (f: NetworkQuery, options: ApiFetchOptions = {}) =>
+    getJson(`/api/network-connections/summary?${networkFilterParams(f)}`, NetworkSummarySchema, options),
   getNetworkProxySettings: () => getJson('/api/settings/network-proxy', NetworkProxySettingsSchema),
   updateNetworkProxySettings: (body: UpdateNetworkProxySettingsBody) =>
     sendJson('/api/settings/network-proxy', NetworkProxySettingsSchema, { method: 'PATCH', body }),

@@ -54,7 +54,8 @@ export type VettedAddress = { address: string; family: 4 | 6 }
 
 export type ResolvedTarget =
   | { ok: true; addresses: Array<VettedAddress> }
-  | { ok: false; reason: 'dns_failed' | 'denied'; message: string }
+  /** `address` is the first private answer on a denial, so the log can name the range. */
+  | { ok: false; reason: 'dns_failed' | 'denied'; message: string; address?: string }
 
 /**
  * Resolves `host` once and returns the addresses that may be dialled. The caller
@@ -81,8 +82,14 @@ export async function resolveTarget(
     }
   }
   if (addresses.length === 0) return { ok: false, reason: 'dns_failed', message: 'DNS lookup returned no addresses' }
-  if (!allowPrivate && addresses.some((entry) => isPrivateAddress(entry.address))) {
-    return { ok: false, reason: 'denied', message: 'Destination resolves to a private address' }
+  const privateAnswer = allowPrivate ? undefined : addresses.find((entry) => isPrivateAddress(entry.address))
+  if (privateAnswer) {
+    return {
+      ok: false,
+      reason: 'denied',
+      message: 'Destination resolves to a private address',
+      address: privateAnswer.address,
+    }
   }
   return {
     ok: true,

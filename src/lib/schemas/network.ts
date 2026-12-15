@@ -76,46 +76,47 @@ export type NetworkConnection = v.InferOutput<typeof NetworkConnectionSchema>
 export const NetworkConnectionsPageSchema = v.object({
   items: v.array(NetworkConnectionSchema),
   nextCursor: v.nullable(v.string()),
+  /** Matching row count; only on the first page (no cursor). */
+  total: v.optional(v.number()),
 })
 
 export type NetworkConnectionsPage = v.InferOutput<typeof NetworkConnectionsPageSchema>
 
-export const NETWORK_SUMMARY_WINDOWS = ['1h', '24h', '7d'] as const
+/** Key filter value for rows logged without a key (rejected credentials, invalid targets). */
+export const NETWORK_NO_KEY = 'none'
 
-export const NetworkSummaryWindowSchema = v.picklist(NETWORK_SUMMARY_WINDOWS)
+/** Outcomes that are informational or the client's fault, drawn in the warning tone. */
+export const NETWORK_WARN_OUTCOMES: ReadonlySet<NetworkOutcome> = new Set(['auth_failed', 'idle_timeout'])
 
-export type NetworkSummaryWindow = v.InferOutput<typeof NetworkSummaryWindowSchema>
-
-export const NetworkSummaryHostSchema = v.object({
-  targetHost: v.string(),
-  connections: v.number(),
-  denied: v.number(),
-  bytesUp: v.number(),
-  bytesDown: v.number(),
-  lastSeenAt: v.string(),
+export const NetworkHistogramBucketSchema = v.object({
+  timestamp: v.number(),
+  ok: v.number(),
+  warn: v.number(),
+  err: v.number(),
 })
 
-export const NetworkSummaryKeySchema = v.object({
-  keyId: v.nullable(v.string()),
-  keyName: v.nullable(v.string()),
-  connections: v.number(),
-  denied: v.number(),
-  bytesUp: v.number(),
-  bytesDown: v.number(),
-  hosts: v.number(),
-})
+export type NetworkHistogramBucket = v.InferOutput<typeof NetworkHistogramBucketSchema>
 
 export const NetworkSummarySchema = v.object({
-  window: NetworkSummaryWindowSchema,
   totals: v.object({
     connections: v.number(),
+    /** Everything except ok and idle_timeout. */
     denied: v.number(),
     bytesUp: v.number(),
     bytesDown: v.number(),
-    hosts: v.number(),
   }),
-  topHosts: v.array(NetworkSummaryHostSchema),
-  keys: v.array(NetworkSummaryKeySchema),
+  buckets: v.array(NetworkHistogramBucketSchema),
+  bucketMs: v.number(),
+  earliestRetainedAt: v.nullable(v.number()),
+  /** Per-option counts over the time range and host search only, so unchecked options keep their counts. */
+  facets: v.object({
+    keys: v.array(v.object({ keyId: v.nullable(v.string()), keyName: v.nullable(v.string()), count: v.number() })),
+    outcomes: v.array(v.object({ outcome: NetworkOutcomeSchema, count: v.number() })),
+    ports: v.array(v.object({ port: v.number(), count: v.number() })),
+  }),
+  openTunnels: v.number(),
+  /** Whether any connection has ever been logged; false shows the "waiting" empty state. */
+  everLogged: v.boolean(),
 })
 
 export type NetworkSummary = v.InferOutput<typeof NetworkSummarySchema>

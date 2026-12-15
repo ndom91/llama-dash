@@ -209,5 +209,7 @@ export function getNetworkProxySettings(): NetworkProxySettings {
 }
 
 export function setNetworkProxySettings(update: UpdateNetworkProxySettingsBody) {
-  setSetting('network_proxy', JSON.stringify({ ...getNetworkProxySettings(), ...update }))
+  const next = { ...getNetworkProxySettings(), ...update }
+  next.allowedPorts = [...new Set(next.allowedPorts)].sort((a, b) => a - b)
+  setSetting('network_proxy', JSON.stringify(next))
 }

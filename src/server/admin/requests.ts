@@ -1,3 +1,4 @@
+import { histogramBucketMs } from './histogram-buckets.ts'
 import {
   and,
   asc,
@@ -722,9 +723,7 @@ export function getFilteredRequestHistogram(opts: RequestSearchOptions) {
       .get()?.time ?? null
   const from = bounds.from ?? Math.min(earliest ?? now - 3_600_000, now - 60_000)
   const to = bounds.to ?? now + 1
-  // Epoch-aligned buckets stay stable across refreshes. Round up to a whole minute
-  // and leave room for a partial bucket on each edge (at most 240 bars).
-  const bucketMs = Math.max(60_000, Math.ceil((to - from) / (238 * 60_000)) * 60_000)
+  const bucketMs = histogramBucketMs(from, to)
   const first = Math.floor(from / bucketMs)
   const last = Math.ceil(to / bucketMs) - 1
   const bucket = sql<number>`cast(${schema.requests.startedAt} / ${bucketMs} as integer)`

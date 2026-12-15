@@ -61,7 +61,7 @@ describe('resolveTarget', () => {
         { address: '127.0.0.1', family: 4 },
       ]),
     )
-    expect(result).toMatchObject({ ok: false, reason: 'denied' })
+    expect(result).toMatchObject({ ok: false, reason: 'denied', address: '127.0.0.1' })
   })
 
   it('checks IP literals without DNS', async () => {

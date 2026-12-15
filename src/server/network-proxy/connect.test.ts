@@ -188,7 +188,11 @@ describe('handleNetworkConnect', () => {
     settingsMock.value = { ...settingsMock.value, allowPrivateDestinations: false }
     const { status } = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
     expect(status).toBe(403)
-    expect(await waitForLog()).toMatchObject({ outcome: 'denied', error: 'Destination resolves to a private address' })
+    expect(await waitForLog()).toMatchObject({
+      outcome: 'denied',
+      resolvedIp: '127.0.0.1',
+      error: 'Destination resolves to a private address',
+    })
   })
 
   it('answers 502 when the upstream refuses the connection', async () => {

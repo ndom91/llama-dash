@@ -248,8 +248,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/settings/system-thresholds` — GET/PATCH System page thresholds (GPU temp, GPU memory, RAM, 5m CPU, dropped log rows)
     - `/api/settings/usage` — GET/PATCH which dimension each Usage page breakdown panel shows
    - `/api/settings/request-limits` — GET/PATCH global request size limits
-   - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; filters `from`/`to` (ms), `key`, `host` (substring), `outcome`, `limit` ≤ 500
-   - `/api/network-connections/summary?window=1h|24h|7d` — totals plus top 20 hosts and per-key breakdown
+   - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; the first page also returns the matching `total`. Filters use the Requests time params (`timeframe`, `from`/`to`, `ranges`), set filters `key`/`key_not` (`none` = no key), `outcome`/`outcome_not`, `port`/`port_not`, plus `host` (substring) and `client` (exact), `limit` ≤ 500
+   - `/api/network-connections/:id` — one tunnel row (for `?net=` drawer deep links)
+   - `/api/network-connections/summary` — same filters; totals, ok/warn/err histogram buckets (≤240, epoch-aligned, shared `histogramBucketMs`), multi-select facet counts over time + text filters only, `openTunnels`, and `everLogged`
    - `/api/settings/network-proxy` — GET/PATCH forward proxy settings (`enabled`, `allowedPorts`, `allowPrivateDestinations`, `idleTimeoutSeconds`, `retentionDays`)
 6. `/metrics` — Prometheus text exporter with low-cardinality request, token,
    credential injection success/failure, latency-window, queue, upstream,

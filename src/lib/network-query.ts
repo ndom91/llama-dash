@@ -1,0 +1,19 @@
+import { ALL_SET_FILTER, type SetFilter } from './request-filters'
+import type { RequestInterval, RequestTimeFilter } from './schemas/request-search'
+
+/** Filters shared by the Network list, summary, and drawer related-rows queries. */
+export type NetworkQuery = RequestTimeFilter & {
+  ranges?: readonly RequestInterval[]
+  host?: string
+  client?: string
+  keyFilter: SetFilter
+  outcomeFilter: SetFilter
+  portFilter: SetFilter
+}
+
+export const EMPTY_NETWORK_QUERY: NetworkQuery = {
+  timeframe: '1h',
+  keyFilter: ALL_SET_FILTER,
+  outcomeFilter: ALL_SET_FILTER,
+  portFilter: ALL_SET_FILTER,
+}
