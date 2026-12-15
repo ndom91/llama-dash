@@ -30,6 +30,10 @@ describe('parseNetworkFilters', () => {
   })
 
   it('only enables exact host matching when requested', () => {
+    expect(parse('host=example&targetHost_not=api.example.com&targetHost_not=cdn.example.com')).toMatchObject({
+      host: 'example',
+      hosts: { mode: 'exclude', values: ['api.example.com', 'cdn.example.com'] },
+    })
     expect(parse('host=example.com')).toMatchObject({ hostExact: false })
     expect(parse('host=example.com&hostExact=true')).toMatchObject({ host: 'example.com', hostExact: true })
   })

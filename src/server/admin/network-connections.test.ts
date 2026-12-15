@@ -68,6 +68,7 @@ const base: NetworkConnectionFilters = {
   keys: ALL_SET_FILTER,
   outcomes: ALL_SET_FILTER,
   ports: ALL_SET_FILTER,
+  hosts: ALL_SET_FILTER,
 }
 
 const ids = (filters: Partial<NetworkConnectionFilters>, limit = 100) =>
@@ -118,6 +119,19 @@ describe('network connections', () => {
     expect(ids({ keys: { mode: 'include', values: [] } })).toEqual([])
     expect(ids({ outcomes: { mode: 'exclude', values: ['ok', 'idle_timeout'] } })).toEqual([denied, auth])
     expect(ids({ ports: { mode: 'include', values: ['5432'] } })).toEqual([denied])
+  })
+
+  it('excludes selected hostnames from the list and summary while retaining their facet counts', () => {
+    const sub = idAt(NOW)
+    insert([{ id: sub, at: NOW, host: 'api.github.com' }])
+    const hosts = { mode: 'exclude', values: ['github.com', '10.0.4.12'] } as const
+    expect(ids({ hosts })).toEqual([sub, auth])
+    expect(ids({ hosts, host: 'github' })).toEqual([sub])
+    expect(ids({ hosts: { mode: 'include', values: [] } })).toEqual([])
+    const summary = getNetworkSummary({ ...base, hosts }, NOW)
+    expect(summary.totals.connections).toBe(2)
+    expect(summary.buckets.reduce((sum, b) => sum + b.ok + b.err + b.warn, 0)).toBe(2)
+    expect(summary.facets.hosts).toContainEqual({ host: 'github.com', count: 2 })
   })
 
   it('filters by host substring (LIKE wildcards literal), client and intervals', () => {

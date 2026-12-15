@@ -8,6 +8,7 @@ export type NetworkQuery = RequestTimeFilter & {
   ranges?: readonly RequestInterval[]
   host?: string
   hostExact?: boolean
+  hostFilter: SetFilter
   client?: string
   keyFilter: SetFilter
   outcomeFilter: SetFilter
@@ -16,6 +17,7 @@ export type NetworkQuery = RequestTimeFilter & {
 
 export const EMPTY_NETWORK_QUERY: NetworkQuery = {
   timeframe: '1h',
+  hostFilter: ALL_SET_FILTER,
   keyFilter: ALL_SET_FILTER,
   outcomeFilter: ALL_SET_FILTER,
   portFilter: ALL_SET_FILTER,

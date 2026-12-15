@@ -28,6 +28,7 @@ export type NetworkConnectionFilters = {
   keys: SetFilter
   outcomes: SetFilter
   ports: SetFilter
+  hosts: SetFilter
 }
 
 export type NetworkListOptions = NetworkConnectionFilters & {
@@ -80,6 +81,7 @@ function baseWhere(filters: NetworkConnectionFilters) {
 function networkWhere(filters: NetworkConnectionFilters) {
   return and(
     baseWhere(filters),
+    setFilterWhere(sql`${t.targetHost}`, filters.hosts, [...filters.hosts.values]),
     setFilterWhere(keyValue, filters.keys, [...filters.keys.values]),
     setFilterWhere(sql`${t.outcome}`, filters.outcomes, [...filters.outcomes.values]),
     setFilterWhere(sql`${t.targetPort}`, filters.ports, filters.ports.values.map(Number)),
@@ -175,12 +177,20 @@ export function getNetworkSummary(filters: NetworkConnectionFilters, now = Date.
     .orderBy(desc(count()))
     .all()
 
+  const hosts = db
+    .select({ host: t.targetHost, count: count() })
+    .from(t)
+    .where(facetWhere)
+    .groupBy(t.targetHost)
+    .orderBy(t.targetHost)
+    .all()
+
   return {
     totals,
     buckets,
     bucketMs,
     earliestRetainedAt: earliest,
-    facets: { keys, outcomes, ports },
+    facets: { keys, outcomes, ports, hosts },
     openTunnels: openTunnelCount(),
     everLogged: earliest != null,
   }

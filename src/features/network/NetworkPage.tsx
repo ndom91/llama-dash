@@ -32,6 +32,8 @@ const routeApi = getRouteApi('/network')
 const FILTER_PARAMS = [
   'host',
   'hostExact',
+  'targetHost',
+  'targetHost_not',
   'client',
   'key',
   'key_not',
@@ -184,7 +186,7 @@ export function NetworkPage() {
     !!query.host ||
     !!query.client ||
     !!query.ranges?.length ||
-    [query.keyFilter, query.outcomeFilter, query.portFilter].some(isSetFilterActive)
+    [query.keyFilter, query.outcomeFilter, query.portFilter, query.hostFilter].some(isSetFilterActive)
 
   if (settingsQuery.error && !settings) {
     return (

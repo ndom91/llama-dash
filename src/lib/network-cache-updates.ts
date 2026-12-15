@@ -11,6 +11,7 @@ function matches(row: NetworkConnection, filters: NetworkQuery, now: number) {
   const client = filters.client?.trim()
   return (
     (!host || (filters.hostExact ? target === host : target.includes(host))) &&
+    setFilterIncludes(filters.hostFilter, row.targetHost) &&
     (!client || row.clientHost === client) &&
     setFilterIncludes(filters.keyFilter, row.keyId ?? NETWORK_NO_KEY) &&
     setFilterIncludes(filters.outcomeFilter, row.outcome) &&

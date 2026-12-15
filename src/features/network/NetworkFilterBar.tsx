@@ -51,6 +51,15 @@ export function NetworkFilterBar({
     () => (facets?.ports ?? []).map(({ port }) => ({ value: String(port), label: String(port) })),
     [facets?.ports],
   )
+  const hostOptions = useMemo<MultiSelectFilterOption[]>(() => {
+    const hosts = new Set(facets?.hosts.map(({ host }) => host))
+    for (const host of query.hostFilter.values) hosts.add(host)
+    return [...hosts].sort().map((host) => ({ value: host, label: host }))
+  }, [facets?.hosts, query.hostFilter.values])
+  const hostCounts = useMemo(
+    () => Object.fromEntries((facets?.hosts ?? []).map(({ host, count }) => [host, count])),
+    [facets?.hosts],
+  )
   const counts = useMemo(() => {
     const out: Record<string, number> = {}
     for (const key of facets?.keys ?? []) out[key.keyId ?? NETWORK_NO_KEY] = key.count
@@ -79,7 +88,7 @@ export function NetworkFilterBar({
           <span className="pointer-events-none absolute right-2 font-mono text-[11px] text-accent-strong">exact</span>
         ) : null}
       </label>
-      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
+      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by outcome"
           noun="outcomes"
@@ -90,7 +99,7 @@ export function NetworkFilterBar({
           onChange={(filter) => onSetFilterChange('outcome', filter)}
         />
       </div>
-      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
+      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by key"
           noun="keys"
@@ -101,7 +110,7 @@ export function NetworkFilterBar({
           onChange={(filter) => onSetFilterChange('key', filter)}
         />
       </div>
-      <div className="w-[150px] @max-[800px]/log:min-w-[104px] @max-[800px]/log:flex-1">
+      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
         <MultiSelectFilter
           aria-label="Filter by port"
           noun="ports"
@@ -110,6 +119,17 @@ export function NetworkFilterBar({
           counts={portCounts}
           value={query.portFilter}
           onChange={(filter) => onSetFilterChange('port', filter)}
+        />
+      </div>
+      <div className="w-[150px] @max-[920px]/log:min-w-[104px] @max-[920px]/log:flex-1">
+        <MultiSelectFilter
+          aria-label="Filter by hostnames"
+          noun="hosts"
+          allLabel="host all"
+          options={hostOptions}
+          counts={hostCounts}
+          value={query.hostFilter}
+          onChange={(filter) => onSetFilterChange('targetHost', filter)}
         />
       </div>
       {query.client ? (

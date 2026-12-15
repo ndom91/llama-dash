@@ -11,9 +11,10 @@ describe('validateNetworkSearch', () => {
   })
 
   it('keeps router-parsed numeric ports and an explicit empty selection', () => {
-    expect(validateNetworkSearch({ port: [443, '8443'], outcome: [] })).toMatchObject({
+    expect(validateNetworkSearch({ port: [443, '8443'], outcome: [], targetHost: [] })).toMatchObject({
       port: ['443', '8443'],
       outcome: [],
+      targetHost: [],
     })
   })
 
@@ -28,10 +29,11 @@ describe('validateNetworkSearch', () => {
 
   it('maps the search to API set filters', () => {
     const query = networkQueryFromSearch(
-      validateNetworkSearch({ key_not: ['none'], outcome: ['denied'], net: 'net_01JF8Q4ZK3M9X2T7AAAAAAAAAA' }),
+      validateNetworkSearch({ key_not: ['none'], outcome: ['denied'], targetHost_not: ['api.example.com'] }),
     )
     expect(query.keyFilter).toEqual({ mode: 'exclude', values: ['none'] })
     expect(query.outcomeFilter).toEqual({ mode: 'include', values: ['denied'] })
+    expect(query.hostFilter).toEqual({ mode: 'exclude', values: ['api.example.com'] })
     expect(query.portFilter).toEqual({ mode: 'exclude', values: [] })
   })
 })

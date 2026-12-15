@@ -9,12 +9,14 @@ import {
 } from '../../lib/schemas/request-search'
 import { asIncludeList, asStringList, setFilterFromLists } from '../../lib/search-set-filter'
 
-export type NetworkSetFilterDimension = 'key' | 'outcome' | 'port'
+export type NetworkSetFilterDimension = 'key' | 'outcome' | 'port' | 'targetHost'
 
 export type NetworkSearch = RequestTimeFilter & {
   ranges?: RequestInterval[]
   host?: string
   hostExact?: boolean
+  targetHost?: string[]
+  targetHost_not?: string[]
   /** Exact client address; set by "filter this client" on rows without a key. */
   client?: string
   key?: string[]
@@ -54,6 +56,8 @@ export function validateNetworkSearch(search: Record<string, unknown>): NetworkS
     ranges: ranges.success && ranges.output.length ? ranges.output : undefined,
     host: asString(search.host),
     hostExact: asString(search.host) && (search.hostExact === true || search.hostExact === 'true') ? true : undefined,
+    targetHost: asIncludeList(search.targetHost),
+    targetHost_not: asStringList(search.targetHost_not),
     client: asString(search.client),
     key: asIncludeList(search.key),
     key_not: asStringList(search.key_not),
@@ -75,6 +79,7 @@ export function networkQueryFromSearch(search: NetworkSearch): NetworkQuery {
     host: search.host,
     hostExact: search.hostExact,
     client: search.client,
+    hostFilter: setFilterFromLists(search.targetHost, search.targetHost_not),
     keyFilter: setFilterFromLists(search.key, search.key_not),
     outcomeFilter: setFilterFromLists(search.outcome, search.outcome_not),
     portFilter: setFilterFromLists(search.port, search.port_not),

@@ -233,6 +233,7 @@ function networkFilterParams(f: NetworkQuery) {
   appendSetFilterParams(q, 'key', f.keyFilter)
   appendSetFilterParams(q, 'outcome', f.outcomeFilter)
   appendSetFilterParams(q, 'port', f.portFilter)
+  appendSetFilterParams(q, 'targetHost', f.hostFilter)
   if (f.host) q.set('host', f.host)
   if (f.host && f.hostExact) q.set('hostExact', 'true')
   if (f.client) q.set('client', f.client)

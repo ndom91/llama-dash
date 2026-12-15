@@ -52,7 +52,7 @@ it('merges filtered out-of-order events once per burst without refetching loaded
     to: 2000,
     ranges: [{ from: 0, to: 1000 }],
     host: 'example.test',
-    hostExact: true,
+    hostFilter: { mode: 'exclude', values: ['api.example.test'] },
     client: 'client',
     keyFilter: { mode: 'include', values: ['none'] },
     outcomeFilter: { mode: 'exclude', values: ['error'] },

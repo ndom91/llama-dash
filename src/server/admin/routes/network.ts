@@ -34,7 +34,8 @@ export function parseNetworkFilters(params: URLSearchParams, now = Date.now()): 
   const keys = parseSetFilter(params, 'key')
   const outcomes = parseSetFilter(params, 'outcome')
   const ports = parseSetFilter(params, 'port')
-  if (!keys || !outcomes || !ports) return error(400, 'Invalid network filter')
+  const hosts = parseSetFilter(params, 'targetHost')
+  if (!keys || !outcomes || !ports || !hosts) return error(400, 'Invalid network filter')
   if (outcomes.values.some((value) => !(NETWORK_OUTCOMES as readonly string[]).includes(value))) {
     return error(400, 'Invalid outcome filter')
   }
@@ -56,6 +57,7 @@ export function parseNetworkFilters(params: URLSearchParams, now = Date.now()): 
     keys,
     outcomes,
     ports,
+    hosts,
   }
 }
 

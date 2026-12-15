@@ -141,6 +141,7 @@ export const NetworkSummarySchema = v.object({
   facets: v.object({
     keys: v.array(v.object({ keyId: v.nullable(v.string()), keyName: v.nullable(v.string()), count: v.number() })),
     outcomes: v.array(v.object({ outcome: NetworkOutcomeSchema, count: v.number() })),
+    hosts: v.array(v.object({ host: v.string(), count: v.number() })),
     ports: v.array(v.object({ port: v.number(), count: v.number() })),
   }),
   openTunnels: v.number(),
