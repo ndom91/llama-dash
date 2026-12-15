@@ -3,6 +3,7 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { subscribeAdminEvents } from './admin/events'
 
 const sqlite = new Database(':memory:')
 const queries: { sql: string; params: (string | number)[] }[] = []
@@ -74,6 +75,13 @@ it('uses the migrated partial index and preserves retention and cache eviction',
   insert.run('recent-kept', now - day, 'inference', 200, null, null, 'x', null, null)
   sqlite.exec(readFileSync('drizzle/0043_common_victor_mancha.sql', 'utf8'))
 
+  const tunnel = sqlite.prepare(`insert into network_connections
+    (id,started_at,duration_ms,target_host,target_port,outcome,status_code)
+    values (?,?,1,'example.test',443,'ok',200)`)
+  tunnel.run('expired', now - 14 * day - 1)
+  tunnel.run('keep', now - 14 * day)
+  const onEvent = vi.fn()
+  const unsubscribe = subscribeAdminEvents(onEvent)
   vi.useFakeTimers()
   vi.setSystemTime(now)
   const { pruneRequestLogs, startRequestLogMaintenance } = await import('./request-log-maintenance')
@@ -85,7 +93,7 @@ it('uses the migrated partial index and preserves retention and cache eviction',
     mcpRelaySuccessDeleted: 1,
     mcpRelayErrorDeleted: 1,
     bodiesCleared: 1,
-    networkConnectionsDeleted: 0,
+    networkConnectionsDeleted: 1,
   })
   expect(evict.mock.calls.map(([id]) => id).sort()).toEqual([
     'body-cleared',
@@ -118,6 +126,10 @@ it('uses the migrated partial index and preserves retention and cache eviction',
     bodiesCleared: 0,
     networkConnectionsDeleted: 0,
   })
+  unsubscribe()
+  expect(onEvent).toHaveBeenCalledOnce()
+  expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'network.pruned' }))
+  expect(sqlite.prepare('select id from network_connections').all()).toEqual([{ id: 'keep' }])
   expect(evict).not.toHaveBeenCalled()
   const watermark = sqlite.prepare('select value from settings where key = ?').get('usage_rollup_pruned_before')
   sqlite.exec(

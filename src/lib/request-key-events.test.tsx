@@ -25,6 +25,9 @@ it('invalidates request and key caches when another client changes key names', (
   const client = new QueryClient()
   const keys = [
     qk.keys,
+    qk.networkList,
+    qk.networkSummary,
+    qk.networkConnection('net_done'),
     qk.requestsList,
     [...qk.requestsFilteredList, '', 'all'],
     qk.requestsRecent(10),

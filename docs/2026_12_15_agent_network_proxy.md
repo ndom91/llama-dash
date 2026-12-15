@@ -41,8 +41,13 @@ themselves; check their userinfo auth before relying on it.
   `llama_dash_network_tunnels_total{outcome="auth_failed"}`. Wrong, revoked or
   malformed credentials are logged.
 - **One row per tunnel, written on close** through a bounded queue (1000 rows,
-  drop when full), mirroring the request log. Shutdown cuts open tunnels so each
-  one is logged and HTTP server close can finish.
+  drop when full). Each flush inserts its batch in one transaction. Committed
+  rows emit `network.completed`. Failed batches count towards dropped logs.
+- The 512 slots cover pending and established tunnels. The open gauge counts
+  established tunnels only. DNS and TCP share a 10-second setup deadline.
+  Shutdown cuts both phases and discards late DNS answers. A socket error after
+  the handshake keeps status 200 and records outcome `error`. Failed TCP dials
+  retain `connectMs`.
 
 ## Limits
 
@@ -69,13 +74,21 @@ themselves; check their userinfo auth before relying on it.
   Drawer host actions use `hostExact=true` with `host`. Editing the host search
   switches back to substring matching. The full-screen sheet closes when a filter
   is applied so the results are visible.
-- The drawer's WHY text comes from `networkWhy.ts`, keyed on outcome, status code
-  and the server's error strings. Private-destination denials store the offending
-  address in `resolved_ip`, so the drawer can name the range.
+- The drawer uses the outcome, status code and nullable `denial_reason` from
+  migration 0051. Older rows retain their raw diagnostics. Private-destination
+  denials store the offending address in `resolved_ip` so the drawer can name the
+  range.
+- Active lists merge completed rows every 250ms, ordered by start time. The
+  summary and related rows refresh at most once every five seconds during traffic.
+  Reconnects, key-name changes and `network.pruned` resync cached rows.
 - Credential-less 407s are never logged, so the auth drawer only covers rejected
   keys, not "missing Proxy-Authorization".
 - Row IDs are ULIDs seeded from `started_at`, so newest-first by ID matches the
-  TIME column even though long tunnels are written when they close.
+  TIME column even though long tunnels are written when they close. The API
+  decodes the timestamp from the cursor to seek the `(started_at, id)` index.
+  The main list uses `includeTotal=false` and reads the count from the summary.
+  Run `NETWORK_BENCHMARK=1 pnpm test src/server/admin/network-connections.test.ts`
+  for a disposable 100,000-row in-memory benchmark.
 - The histogram ignores its own `ranges` selection; stats and the table respect it.
 - The advertised proxy address is the page's hostname plus the server's real
   listen port (`listenPort` on the settings response), because the browser's own

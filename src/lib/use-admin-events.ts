@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { BaseIssue, BaseSchema } from 'valibot'
 import * as v from 'valibot'
+import { updateNetworkLists } from './network-cache-updates'
 import { qk } from './query-keys'
 import {
   invalidateRequestKeyNames,
@@ -11,14 +12,15 @@ import {
   updateRequestsListCache,
 } from './request-cache-updates'
 import { GpuSnapshotSchema } from './schemas/gpu'
+import { type NetworkConnection, NetworkConnectionSchema } from './schemas/network'
 import { type ApiRequest, ApiRequestSchema } from './schemas/request'
 import { SystemTelemetryEventSchema } from './schemas/system'
 import { appendSystemTelemetryPoint } from './system-telemetry-cache'
 
 const RequestCompletedEventSchema = v.object({ request: ApiRequestSchema })
 const REQUEST_STATS_INVALIDATE_MS = 1_000
-const NETWORK_INVALIDATE_MS = 1_000
-const REQUEST_AGGREGATES_INVALIDATE_MS = 5_000
+const NETWORK_BATCH_MS = 250
+const AGGREGATES_INVALIDATE_MS = 5_000
 // Ignore quick alt-tabs; only resync after the tab was hidden long enough for
 // the browser to throttle or drop the event stream.
 const RESYNC_AFTER_HIDDEN_MS = 10_000
@@ -62,14 +64,29 @@ export function useAdminEvents() {
     let requestAggregatesTimer: ReturnType<typeof setTimeout> | null = null
     let requestStatsTimer: ReturnType<typeof setTimeout> | null = null
     let networkTimer: ReturnType<typeof setTimeout> | null = null
+    let networkAggregatesTimer: ReturnType<typeof setTimeout> | null = null
+    let networkBatch: NetworkConnection[] = []
 
-    // Tunnel rows land in bursts (an npm install opens dozens); refetch the page at most once a second.
-    const scheduleNetworkInvalidation = () => {
-      if (networkTimer) return
-      networkTimer = setTimeout(() => {
-        networkTimer = null
-        queryClient.invalidateQueries({ queryKey: qk.network })
-      }, NETWORK_INVALIDATE_MS)
+    const invalidateNetwork = () => {
+      networkBatch = []
+      void queryClient.invalidateQueries({ queryKey: qk.network })
+    }
+    const updateNetwork = (event: MessageEvent) => {
+      const row = parseEventData(NetworkConnectionSchema, event)
+      if (!row) return invalidateNetwork()
+      networkBatch.push(row)
+      if (!networkTimer)
+        networkTimer = setTimeout(() => {
+          networkTimer = null
+          if (networkBatch.length) updateNetworkLists(queryClient, networkBatch)
+          networkBatch = []
+        }, NETWORK_BATCH_MS)
+      if (!networkAggregatesTimer)
+        networkAggregatesTimer = setTimeout(() => {
+          networkAggregatesTimer = null
+          void queryClient.invalidateQueries({ queryKey: qk.networkSummary })
+          void queryClient.invalidateQueries({ queryKey: qk.networkRelated })
+        }, AGGREGATES_INVALIDATE_MS)
     }
 
     const scheduleRequestStatsInvalidation = () => {
@@ -89,7 +106,7 @@ export function useAdminEvents() {
           requestAggregatesTimer = null
           queryClient.invalidateQueries({ queryKey: qk.requestHistogram })
           queryClient.invalidateQueries({ queryKey: qk.requestCount })
-        }, REQUEST_AGGREGATES_INVALIDATE_MS)
+        }, AGGREGATES_INVALIDATE_MS)
       if (!data) {
         invalidateRequestLists(queryClient)
         return
@@ -106,6 +123,7 @@ export function useAdminEvents() {
     }
 
     const invalidateKeyNames = () => {
+      networkBatch = []
       invalidateRequestKeyNames(queryClient)
     }
 
@@ -126,7 +144,10 @@ export function useAdminEvents() {
 
     // Events are not replayed, so anything published while the stream was down
     // is missing from the SSE-fed caches. Refetch whatever is currently mounted.
-    const resync = () => resyncLiveQueries(queryClient)
+    const resync = () => {
+      networkBatch = []
+      resyncLiveQueries(queryClient)
+    }
 
     const connect = () => {
       events = new EventSource('/api/events')
@@ -140,7 +161,8 @@ export function useAdminEvents() {
       events.addEventListener('gpu.updated', updateGpu)
       events.addEventListener('system.changed', invalidateSystem)
       events.addEventListener('system.telemetry', updateTelemetry)
-      events.addEventListener('network.completed', scheduleNetworkInvalidation)
+      events.addEventListener('network.completed', updateNetwork)
+      events.addEventListener('network.pruned', invalidateNetwork)
     }
 
     const onVisibilityChange = () => {
@@ -168,6 +190,7 @@ export function useAdminEvents() {
       if (requestStatsTimer) clearTimeout(requestStatsTimer)
       if (requestAggregatesTimer) clearTimeout(requestAggregatesTimer)
       if (networkTimer) clearTimeout(networkTimer)
+      if (networkAggregatesTimer) clearTimeout(networkAggregatesTimer)
     }
   }, [queryClient])
 }

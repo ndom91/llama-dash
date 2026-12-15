@@ -52,7 +52,7 @@ import type { CreateRoutingRuleBody, UpdateRoutingRuleBody } from './schemas/rou
 import type { UpdateAttributionSettingsBody, UpdatePrivacySettingsBody } from './schemas/settings'
 import { type ApiSystemTelemetry, isLiveAppendRange, type SystemTelemetryRange } from './schemas/system'
 import type { SystemThresholds, UpdateSystemThresholdsBody } from './schemas/system-thresholds'
-import type { NetworkQuery } from './network-query'
+import { NETWORK_PAGE_SIZE, type NetworkQuery } from './network-query'
 import type {
   NetworkConnection,
   NetworkConnectionsPage,
@@ -823,7 +823,14 @@ export function usePruneRequestLogs(): UseMutationResult<unknown, Error, void> {
   return useMutation({
     mutationFn: () => api.pruneRequestLogs(),
     onSuccess: () => {
-      invalidateKeys(qc, [qk.requests, qk.requestPayloadsRoot, qk.requestStats, qk.requestHistogram, qk.systemStatus])
+      invalidateKeys(qc, [
+        qk.requests,
+        qk.requestPayloadsRoot,
+        qk.requestStats,
+        qk.requestHistogram,
+        qk.systemStatus,
+        qk.network,
+      ])
       toast.success('Request log retention applied')
     },
     onError: (e) => {
@@ -846,8 +853,6 @@ export function useCompactDatabase(): UseMutationResult<unknown, Error, void> {
   })
 }
 
-export const NETWORK_PAGE_SIZE = 100
-
 /** Rolling timeframes keep moving, so their queries poll; fixed ranges only refresh on SSE. */
 function networkPollInterval(filters: NetworkQuery) {
   return filters.timeframe && filters.timeframe !== 'all' && filters.timeframe !== 'custom' ? FALLBACK_POLL_MS : false
@@ -857,7 +862,7 @@ export function useNetworkConnections(filters: NetworkQuery, enabled = true) {
   return useInfiniteQuery({
     queryKey: [...qk.networkList, filters],
     queryFn: ({ pageParam, signal }) =>
-      api.networkConnections(filters, { cursor: pageParam, limit: NETWORK_PAGE_SIZE }, { signal }),
+      api.networkConnections(filters, { cursor: pageParam, limit: NETWORK_PAGE_SIZE, includeTotal: false }, { signal }),
     enabled,
     refetchInterval: networkPollInterval(filters),
     initialPageParam: undefined as string | undefined,

@@ -342,10 +342,11 @@ export const api = {
   usageSummary: () => getJson('/api/usage/summary', ApiUsageSummarySchema),
   networkConnections: (
     f: NetworkQuery,
-    page: { cursor?: string; limit?: number } = {},
+    page: { cursor?: string; limit?: number; includeTotal?: boolean } = {},
     options: ApiFetchOptions = {},
   ) => {
     const q = networkFilterParams(f)
+    if (page.includeTotal === false) q.set('includeTotal', 'false')
     if (page.cursor) q.set('cursor', page.cursor)
     if (page.limit) q.set('limit', String(page.limit))
     return getJson(`/api/network-connections?${q}`, NetworkConnectionsPageSchema, { priority: 'high', ...options })

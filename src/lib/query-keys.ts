@@ -37,7 +37,7 @@ export const qk = {
   usagePanelSettings: ['settings', 'usage'] as const,
   systemThresholds: ['settings', 'system-thresholds'] as const,
   networkProxySettings: ['settings', 'network-proxy'] as const,
-  /** Prefix for every Network page query; `network.completed` events invalidate it. */
+  /** Prefix for every Network page query. */
   network: ['network'] as const,
   networkList: ['network', 'list'] as const,
   networkSummary: ['network', 'summary'] as const,

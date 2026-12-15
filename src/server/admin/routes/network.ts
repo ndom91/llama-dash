@@ -68,13 +68,14 @@ export const networkRoutes: Route[] = [
       const filters = parseNetworkFilters(params)
       if (filters instanceof Response) return filters
       const cursor = params.get('cursor') || null
-      if (cursor && !/^net_[0-9A-Z]{26}$/.test(cursor)) return error(400, 'Invalid cursor')
+      if (cursor && !/^net_[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(cursor)) return error(400, 'Invalid cursor')
       const limit = Number(params.get('limit') ?? DEFAULT_PAGE_SIZE)
       return json(
         200,
         listNetworkConnections({
           ...filters,
           cursor,
+          includeTotal: params.get('includeTotal') !== 'false',
           limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
         }),
       )

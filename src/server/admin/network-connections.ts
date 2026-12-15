@@ -1,4 +1,5 @@
 import { and, count, desc, eq, gte, inArray, lt, notInArray, or, type SQL, sql } from 'drizzle-orm'
+import { decodeTime } from 'ulidx'
 import { isSetFilterActive, type SetFilter } from '../../lib/request-filters.ts'
 import {
   NETWORK_NO_KEY,
@@ -29,7 +30,11 @@ export type NetworkConnectionFilters = {
   ports: SetFilter
 }
 
-export type NetworkListOptions = NetworkConnectionFilters & { cursor: string | null; limit: number }
+export type NetworkListOptions = NetworkConnectionFilters & {
+  cursor: string | null
+  limit: number
+  includeTotal?: boolean
+}
 
 // Rows without a key match the `none` option. coalesce keeps NULLs inside exclusion filters.
 const keyValue = sql<string>`coalesce(${t.keyId}, ${NETWORK_NO_KEY})`
@@ -81,21 +86,26 @@ function networkWhere(filters: NetworkConnectionFilters) {
   )
 }
 
-/** Newest first. The cursor is the last row's ID; ULIDs sort by creation time. */
+/** The ULID embeds started_at, so the tuple cursor survives pruning without a row lookup. */
 export function listNetworkConnections(options: NetworkListOptions): NetworkConnectionsPage {
   const where = networkWhere(options)
+  const cursor = options.cursor
+  const before = cursor ? sql`(${t.startedAt}, ${t.id}) < (${decodeTime(cursor.slice(4))}, ${cursor})` : undefined
   const rows = db
     .select()
     .from(t)
-    .where(and(where, options.cursor ? lt(t.id, options.cursor) : undefined))
-    .orderBy(desc(t.id))
+    .where(and(where, before))
+    .orderBy(desc(t.startedAt), desc(t.id))
     .limit(options.limit + 1)
     .all()
   const page = rows.slice(0, options.limit)
   return {
     items: page.map(toNetworkConnection),
     nextCursor: rows.length > options.limit ? (page.at(-1)?.id ?? null) : null,
-    total: options.cursor ? undefined : (db.select({ n: count() }).from(t).where(where).get()?.n ?? 0),
+    total:
+      cursor || options.includeTotal === false
+        ? undefined
+        : (db.select({ n: count() }).from(t).where(where).get()?.n ?? 0),
   }
 }
 
@@ -132,9 +142,7 @@ export function getNetworkSummary(filters: NetworkConnectionFilters, now = Date.
     .select({ bucket, ok: okExpr, warn: warnExpr, err: errExpr })
     .from(t)
     // The histogram ignores its own bucket selection, so unselected bars stay visible (as on Requests).
-    .where(
-      and(networkWhere({ ...filters, ranges: [] }), gte(t.startedAt, new Date(from)), lt(t.startedAt, new Date(to))),
-    )
+    .where(networkWhere({ ...filters, from, to, ranges: [] }))
     .groupBy(bucket)
     .all()
   const byBucket = new Map(bucketRows.map((row) => [row.bucket, row]))

@@ -100,11 +100,14 @@ export function invalidateRequestKeyNames(client: QueryClient) {
   invalidateRequestLists(client)
   void client.invalidateQueries({ queryKey: qk.requestFilterOptions })
   void client.invalidateQueries({ queryKey: qk.keys })
+  void client.invalidateQueries({ queryKey: qk.network })
 }
 
 export function resyncLiveQueries(client: QueryClient) {
   invalidateRequestLists(client)
   for (const queryKey of [
+    qk.network,
+    qk.networkProxySettings,
     qk.models,
     qk.keys,
     qk.requestFilterOptions,

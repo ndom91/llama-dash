@@ -1,5 +1,7 @@
+import { ulid } from 'ulidx'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ALL_SET_FILTER } from '../../lib/request-filters'
+import type { NetworkConnectionsPage } from '../../lib/schemas/network'
 
 vi.mock('../db/index.ts', async () => {
   const { createMigratedTestDb } = await import('../db/test-db')
@@ -25,6 +27,13 @@ import {
 const MIN = 60_000
 // Minute-aligned so bucket expectations are exact.
 const NOW = Date.UTC(2026, 11, 15, 12)
+
+const idAt = (at: number) => `net_${ulid(at)}`
+const old = idAt(NOW - 180 * MIN)
+const ok = idAt(NOW - 30 * MIN)
+const idle = idAt(NOW - 20 * MIN)
+const auth = idAt(NOW - 10 * MIN)
+const denied = idAt(NOW - 5 * MIN)
 
 type Row = { id: string; at: number; key?: string | null; host: string; port?: number; outcome?: string; down?: number }
 
@@ -68,47 +77,63 @@ describe('network connections', () => {
   beforeEach(() => {
     sqliteDb.exec('delete from network_connections')
     insert([
-      { id: 'net_01', at: NOW - 3 * 60 * MIN, key: 'key_a', host: 'old.example' },
-      { id: 'net_02', at: NOW - 30 * MIN, key: 'key_a', host: 'github.com', down: 2000 },
-      { id: 'net_03', at: NOW - 20 * MIN, key: 'key_a', host: 'github.com', outcome: 'idle_timeout', down: 500 },
-      { id: 'net_04', at: NOW - 10 * MIN, key: null, host: 'evil_100%.example', outcome: 'auth_failed' },
-      { id: 'net_05', at: NOW - 5 * MIN, key: 'key_b', host: '10.0.4.12', port: 5432, outcome: 'denied' },
+      { id: old, at: NOW - 3 * 60 * MIN, key: 'key_a', host: 'old.example' },
+      { id: ok, at: NOW - 30 * MIN, key: 'key_a', host: 'github.com', down: 2000 },
+      { id: idle, at: NOW - 20 * MIN, key: 'key_a', host: 'github.com', outcome: 'idle_timeout', down: 500 },
+      { id: auth, at: NOW - 10 * MIN, key: null, host: 'evil_100%.example', outcome: 'auth_failed' },
+      { id: denied, at: NOW - 5 * MIN, key: 'key_b', host: '10.0.4.12', port: 5432, outcome: 'denied' },
     ])
   })
 
   it('lists newest first with cursor pagination, key names and a first-page total', () => {
     const first = listNetworkConnections({ ...base, cursor: null, limit: 2 })
-    expect(first.items.map((row) => row.id)).toEqual(['net_05', 'net_04'])
+    expect(first.items.map((row) => row.id)).toEqual([denied, auth])
     expect(first.total).toBe(4)
     const second = listNetworkConnections({ ...base, cursor: first.nextCursor, limit: 2 })
-    expect(second.items.map((row) => row.id)).toEqual(['net_03', 'net_02'])
+    expect(second.items.map((row) => row.id)).toEqual([idle, ok])
     expect(second.items[0]).toMatchObject({ keyName: 'laptop' })
     expect(second.total).toBeUndefined()
     expect(second.nextCursor).toBeNull()
   })
 
+  it('continues past a deleted cursor at a shared millisecond without recounting', () => {
+    const at = NOW - 1
+    const [a, b] = [idAt(at), idAt(at)].sort()
+    insert([
+      { id: b, at, host: 'same.test' },
+      { id: a, at, host: 'same.test' },
+    ])
+    const first = listNetworkConnections({ ...base, limit: 1, cursor: null, includeTotal: false })
+    expect(first.total).toBeUndefined()
+    expect(first.nextCursor).toBe(b)
+    sqliteDb.prepare('delete from network_connections where id=?').run(b)
+    const second = listNetworkConnections({ ...base, limit: 2, cursor: first.nextCursor })
+    expect(second.items.map((row) => row.id)).toEqual([a, denied])
+  })
+
   it('applies include/exclude set filters, with `none` matching rows without a key', () => {
-    expect(ids({ keys: { mode: 'include', values: ['key_b'] } })).toEqual(['net_05'])
-    expect(ids({ keys: { mode: 'include', values: ['none'] } })).toEqual(['net_04'])
-    expect(ids({ keys: { mode: 'exclude', values: ['key_a'] } })).toEqual(['net_05', 'net_04'])
+    expect(ids({ keys: { mode: 'include', values: ['key_b'] } })).toEqual([denied])
+    expect(ids({ keys: { mode: 'include', values: ['none'] } })).toEqual([auth])
+    expect(ids({ keys: { mode: 'exclude', values: ['key_a'] } })).toEqual([denied, auth])
     expect(ids({ keys: { mode: 'include', values: [] } })).toEqual([])
-    expect(ids({ outcomes: { mode: 'exclude', values: ['ok', 'idle_timeout'] } })).toEqual(['net_05', 'net_04'])
-    expect(ids({ ports: { mode: 'include', values: ['5432'] } })).toEqual(['net_05'])
+    expect(ids({ outcomes: { mode: 'exclude', values: ['ok', 'idle_timeout'] } })).toEqual([denied, auth])
+    expect(ids({ ports: { mode: 'include', values: ['5432'] } })).toEqual([denied])
   })
 
   it('filters by host substring (LIKE wildcards literal), client and intervals', () => {
-    expect(ids({ host: 'GitHub' })).toEqual(['net_03', 'net_02'])
-    expect(ids({ host: '_100%' })).toEqual(['net_04'])
-    expect(ids({ client: '10.0.0.9' })).toEqual(['net_04'])
-    expect(ids({ ranges: [{ from: NOW - 25 * MIN, to: NOW - 8 * MIN }] })).toEqual(['net_04', 'net_03'])
+    expect(ids({ host: 'GitHub' })).toEqual([idle, ok])
+    expect(ids({ host: '_100%' })).toEqual([auth])
+    expect(ids({ client: '10.0.0.9' })).toEqual([auth])
+    expect(ids({ ranges: [{ from: NOW - 25 * MIN, to: NOW - 8 * MIN }] })).toEqual([auth, idle])
     expect(ids({ from: undefined, to: undefined })).toHaveLength(5)
   })
 
   it('matches exact hosts in the list and summary without including subdomains', () => {
-    insert([{ id: 'net_06', at: NOW, host: 'api.github.com' }])
+    const sub = idAt(NOW)
+    insert([{ id: sub, at: NOW, host: 'api.github.com' }])
     const match = { host: 'GitHub.com', hostExact: true }
-    expect(ids({ host: match.host })).toEqual(['net_06', 'net_03', 'net_02'])
-    expect(ids(match)).toEqual(['net_03', 'net_02'])
+    expect(ids({ host: match.host })).toEqual([sub, idle, ok])
+    expect(ids(match)).toEqual([idle, ok])
     const summary = getNetworkSummary({ ...base, ...match }, NOW)
     expect(summary.totals.connections).toBe(2)
     expect(summary.facets.ports).toEqual([{ port: 443, count: 2 }])
@@ -152,7 +177,45 @@ describe('network connections', () => {
   })
 
   it('reads a single row by id', () => {
-    expect(getNetworkConnection('net_03')).toMatchObject({ targetHost: 'github.com', outcome: 'idle_timeout' })
+    expect(getNetworkConnection(idle)).toMatchObject({ targetHost: 'github.com', outcome: 'idle_timeout' })
     expect(getNetworkConnection('net_99')).toBeNull()
   })
 })
+
+// NETWORK_BENCHMARK=1 pnpm test src/server/admin/network-connections.test.ts
+it.skipIf(process.env.NETWORK_BENCHMARK !== '1')(
+  'measures a ten-page refresh over 100k retained tunnels',
+  () => {
+    sqliteDb.exec('delete from network_connections')
+    sqliteDb.transaction(() => {
+      for (let i = 0; i < 100; i++) {
+        insert(
+          Array.from({ length: 1000 }, (_, j) => {
+            const at = NOW - (100000 - i * 1000 - j) * 1000
+            return { id: idAt(at), at, key: `key_${j % 25}`, host: 'example.test' }
+          }),
+        )
+      }
+    })()
+    const sample = () => {
+      const start = performance.now()
+      let cursor: string | null = null
+      for (let i = 0; i < 10; i++) {
+        const page: NetworkConnectionsPage = listNetworkConnections({
+          ...base,
+          from: NOW - 7 * 86400000,
+          cursor,
+          limit: 100,
+          includeTotal: false,
+        })
+        expect(page.items).toHaveLength(100)
+        cursor = page.nextCursor
+      }
+      return performance.now() - start
+    }
+    sample()
+    const times = Array.from({ length: 7 }, sample).sort((a, b) => a - b)
+    console.info('Network ten-page median (ms)', times[3])
+  },
+  15000,
+)

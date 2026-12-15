@@ -1,3 +1,4 @@
+import { publishAdminEvent } from './admin/events.ts'
 import { getNetworkProxySettings, getPrivacySettings } from './admin/settings.ts'
 import { sqliteDb } from './db/index.ts'
 import { deleteRecentBodies, recentBodyIds } from './proxy/recent-bodies.ts'
@@ -132,6 +133,7 @@ function runRequestLogPrune(now: number, allowInference: boolean) {
   const networkConnectionsDeleted = sqliteDb
     .prepare('delete from network_connections where started_at < ?')
     .run(networkCutoff).changes
+  if (networkConnectionsDeleted) publishAdminEvent('network.pruned')
 
   return {
     result: {

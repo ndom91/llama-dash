@@ -111,6 +111,8 @@ it('resyncs live data without invalidating completed metadata or captured payloa
   for (const key of [
     qk.requestsList,
     qk.requestStats,
+    qk.networkList,
+    qk.networkSummary,
     qk.request('req_done'),
     qk.requestPayloads('req_done'),
     qk.models,
@@ -121,6 +123,8 @@ it('resyncs live data without invalidating completed metadata or captured payloa
   expect(client.getQueryState(qk.requestsList)?.isInvalidated).toBe(true)
   expect(client.getQueryState(qk.requestStats)?.isInvalidated).toBe(true)
   expect(client.getQueryState(qk.models)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(qk.networkList)?.isInvalidated).toBe(true)
+  expect(client.getQueryState(qk.networkSummary)?.isInvalidated).toBe(true)
   expect(client.getQueryState(qk.request('req_done'))?.isInvalidated).toBe(false)
   expect(client.getQueryState(qk.requestPayloads('req_done'))?.isInvalidated).toBe(false)
   client.clear()

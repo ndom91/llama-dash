@@ -189,10 +189,16 @@ NO_PROXY=llama-dash,localhost,127.0.0.1 \
 claude
 ```
 
-Every HTTPS connection the agent (and the tools it runs) opens is logged as one row: destination host and port, API key, duration, bytes each way, and outcome. The **Network** page lists them with filters, a tunnels-per-minute chart, and a details drawer that explains in plain language why a connection was refused. Select a row to compare connections by host, key or client within the current time range. Use **J** and **K** to step between rows, **Enter** to inspect and **Esc** to close. The CONNECT code describes the proxy response. The total duration includes setup and the TCP connect time. Contents are never decrypted. A valid API key is always required. Only port 443 is allowed by default, and private, loopback and cloud-metadata destinations are refused unless you allow them.
+Each completed CONNECT tunnel logs its destination host and port, API key ID, duration, bytes each way, and outcome. The **Network** page streams new rows into the filtered list. The chart and totals refresh within five seconds of activity.
+
+Host search matches substrings, while links in the drawer match the exact host. Select a row to compare connections by host, key or client within the current time range. Use **J** and **K** to step between rows, **Enter** to inspect and **Esc** to close. The CONNECT code describes the proxy response. The total duration includes setup and the TCP connect time.
+
+Contents are never decrypted. A valid API key is always required. Only port 443 is allowed by default, and private, loopback and cloud-metadata destinations are refused unless you allow them.
 
 Notes:
 
+- The proxy allows 512 pending and open tunnels combined. DNS and TCP setup share a 10-second deadline.
+- In Settings, press Enter or leave a numeric field to save the idle timeout or retention period.
 - `HTTPS_PROXY` is voluntary. Anything that ignores it, or uses SSH (for example a gitconfig `insteadOf` rewriting GitHub URLs to `git@`), goes direct and isn't logged.
 - Plain Node scripts need `NODE_USE_ENV_PROXY=1` to honour `HTTPS_PROXY`.
 - Plain-HTTP `HTTP_PROXY` isn't supported yet.

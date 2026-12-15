@@ -6,6 +6,7 @@ type AdminEventType =
   | 'system.telemetry'
   | 'key.names.changed'
   | 'network.completed'
+  | 'network.pruned'
 
 type AdminEvent = {
   id: number
