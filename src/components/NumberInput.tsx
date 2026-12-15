@@ -8,6 +8,8 @@ type NumberInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'pr
   suffix?: string
   inputClassName?: string
   inputSize?: 's' | 'm'
+  /** Override the step buttons independently of native input validation. */
+  onStep?: (direction: 1 | -1) => void
 }
 
 export function NumberInput({
@@ -17,6 +19,7 @@ export function NumberInput({
   inputClassName,
   disabled,
   onChange,
+  onStep,
   inputSize = 'm',
   ...props
 }: NumberInputProps) {
@@ -24,6 +27,7 @@ export function NumberInput({
 
   const step = (direction: 1 | -1) => {
     if (disabled) return
+    if (onStep) return onStep(direction)
     const input = inputRef.current
     if (!input) return
     if (direction > 0) input.stepUp()

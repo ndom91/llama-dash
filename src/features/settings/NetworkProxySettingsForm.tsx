@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react'
-import { NumberInput } from '../../components/NumberInput'
 import { useNetworkProxySettings, useUpdateNetworkProxySettings } from '../../lib/queries'
 import { isHostPort } from '../../lib/schemas/network'
 import { parsePortList } from '../network/networkFormat'
+import { NetworkNumberInput } from './NetworkNumberInput'
 import { SettingsToggleRow } from './SettingsToggleRow'
 
 const fieldClass = 'flex flex-col gap-1 font-mono text-[11px] text-fg-dim'
@@ -95,18 +95,15 @@ export function NetworkProxySettingsForm() {
           <span className="min-h-8 leading-relaxed text-fg-faint">
             Close tunnels with no traffic in either direction.
           </span>
-          <NumberInput
+          <NetworkNumberInput
             id="network-idle-timeout"
             min={10}
             max={86_400}
-            step={30}
+            buttonStep={30}
             suffix="s"
             disabled={disabled}
-            value={settings?.idleTimeoutSeconds ?? ''}
-            onChange={(event) => {
-              const next = Number(event.target.value)
-              if (Number.isInteger(next) && next >= 10 && next <= 86_400) update.mutate({ idleTimeoutSeconds: next })
-            }}
+            value={settings?.idleTimeoutSeconds}
+            onSave={(value) => update.mutate({ idleTimeoutSeconds: value })}
           />
         </label>
         <label className={fieldClass} htmlFor="network-retention-days">
@@ -114,18 +111,15 @@ export function NetworkProxySettingsForm() {
           <span className="min-h-8 leading-relaxed text-fg-faint">
             Connection rows older than this are pruned hourly.
           </span>
-          <NumberInput
+          <NetworkNumberInput
             id="network-retention-days"
             min={1}
             max={3650}
-            step={1}
+            buttonStep={1}
             suffix="days"
             disabled={disabled}
-            value={settings?.retentionDays ?? ''}
-            onChange={(event) => {
-              const next = Number(event.target.value)
-              if (Number.isInteger(next) && next >= 1 && next <= 3650) update.mutate({ retentionDays: next })
-            }}
+            value={settings?.retentionDays}
+            onSave={(value) => update.mutate({ retentionDays: value })}
           />
         </label>
       </div>
