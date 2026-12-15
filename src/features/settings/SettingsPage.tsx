@@ -1,5 +1,5 @@
 import { Checkbox } from '../../components/Checkbox'
-import { ChartColumnStacked, Database, KeyRound, Monitor, ShieldCheck, Trash2 } from 'lucide-react'
+import { ChartColumnStacked, Database, KeyRound, Monitor, Network, ShieldCheck, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { NumberInput } from '../../components/NumberInput'
 import { PageHeader } from '../../components/PageHeader'
@@ -13,6 +13,8 @@ import {
   useUpdatePrivacySettings,
 } from '../../lib/queries'
 import { useColorTheme } from '../../lib/use-color-theme'
+import { NetworkProxySettingsForm } from './NetworkProxySettingsForm'
+import { SettingsToggleRow } from './SettingsToggleRow'
 import { UsagePanelSettingsForm } from './UsagePanelSettingsForm'
 
 function SettingsPanel({
@@ -36,47 +38,6 @@ function SettingsPanel({
       </div>
       <div className={cn('px-6 py-5 max-md:px-4', bodyClassName)}>{children}</div>
     </section>
-  )
-}
-
-function PrivacyToggle({
-  title,
-  description,
-  enabled,
-  disabled,
-  onToggle,
-}: {
-  title: string
-  description: string
-  enabled: boolean
-  disabled?: boolean
-  onToggle: () => void
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 rounded border border-border bg-surface-2 p-3">
-      <div>
-        <div className="font-mono text-xs font-semibold text-fg">{title}</div>
-        <div className="mt-1 font-mono text-[11px] leading-relaxed text-fg-dim">{description}</div>
-      </div>
-      <button
-        type="button"
-        onClick={onToggle}
-        disabled={disabled}
-        aria-label={`${enabled ? 'Disable' : 'Enable'} ${title.toLowerCase()}`}
-        className={cn(
-          'motion-toggle relative inline-flex h-5 w-8 shrink-0 items-center rounded-full border disabled:cursor-not-allowed disabled:opacity-50',
-          enabled ? 'border-accent bg-accent/30' : 'border-border bg-surface-3',
-        )}
-        aria-pressed={enabled}
-      >
-        <span
-          className={cn(
-            'motion-toggle-thumb inline-block h-3.5 w-3.5 rounded-full bg-fg',
-            enabled ? 'translate-x-[14px]' : 'translate-x-[2px]',
-          )}
-        />
-      </button>
-    </div>
   )
 }
 
@@ -260,7 +221,7 @@ export function SettingsPage() {
               </div>
 
               <div className="grid gap-3 xl:grid-cols-3">
-                <PrivacyToggle
+                <SettingsToggleRow
                   title="Request bodies"
                   description="Store forwarded request payloads for request detail inspection. Disable to avoid retaining prompts."
                   enabled={privacy?.captureRequestBodies ?? false}
@@ -269,7 +230,7 @@ export function SettingsPage() {
                     privacy && updatePrivacySettings.mutate({ captureRequestBodies: !privacy.captureRequestBodies })
                   }
                 />
-                <PrivacyToggle
+                <SettingsToggleRow
                   title="Response bodies"
                   description="Store upstream response payloads for debugging. Token usage scanning continues even when disabled."
                   enabled={privacy?.captureResponseBodies ?? false}
@@ -278,7 +239,7 @@ export function SettingsPage() {
                     privacy && updatePrivacySettings.mutate({ captureResponseBodies: !privacy.captureResponseBodies })
                   }
                 />
-                <PrivacyToggle
+                <SettingsToggleRow
                   title="MCP success bodies"
                   description="Persist request and response bodies for successful MCP relay calls. Disabled by default to reduce DB growth."
                   enabled={privacy?.mcpRelayPersistSuccessBodies ?? false}
@@ -388,6 +349,22 @@ export function SettingsPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          </SettingsPanel>
+
+          <SettingsPanel id="network-proxy" title="Network proxy" subtitle="agent HTTPS_PROXY egress logging">
+            <div className="grid gap-5 lg:grid-cols-[240px_minmax(0,1fr)]">
+              <div>
+                <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-faint">
+                  <Network className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  Forward proxy
+                </div>
+                <div className="font-mono text-lg font-semibold text-fg">CONNECT tunnels</div>
+                <div className="mt-1 font-mono text-xs leading-relaxed text-fg-dim">
+                  Metadata only: host, port, key, bytes and timing. Tunnel contents stay encrypted and are never read.
+                </div>
+              </div>
+              <NetworkProxySettingsForm />
             </div>
           </SettingsPanel>
 

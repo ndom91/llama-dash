@@ -179,7 +179,7 @@ See the [Claude Code & Anthropic passthrough guide](https://llama-dash.dev/docs/
 
 ### Agent network logging
 
-Enable the forward proxy (`PATCH /api/settings/network-proxy` with `{"enabled": true}`), then start the agent with:
+Turn the forward proxy on from the **Network** page (or Settings › Network proxy), then start the agent with:
 
 ```sh
 HTTPS_PROXY=http://agent:sk-your-key@llama-dash:5173 \
@@ -187,7 +187,7 @@ NO_PROXY=llama-dash,localhost,127.0.0.1 \
 claude
 ```
 
-Every HTTPS connection the agent (and the tools it runs) opens is logged as one row: destination host and port, API key, duration, bytes each way, and outcome. Contents are never decrypted. A valid API key is always required. Only port 443 is allowed by default, and private, loopback and cloud-metadata destinations are refused unless you allow them.
+Every HTTPS connection the agent (and the tools it runs) opens is logged as one row: destination host and port, API key, duration, bytes each way, and outcome. The **Network** page lists them with filters, a tunnels-per-minute chart, and a details drawer that explains in plain language why a connection was refused. Contents are never decrypted. A valid API key is always required. Only port 443 is allowed by default, and private, loopback and cloud-metadata destinations are refused unless you allow them.
 
 Notes:
 

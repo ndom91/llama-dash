@@ -52,6 +52,14 @@ import type { CreateRoutingRuleBody, UpdateRoutingRuleBody } from './schemas/rou
 import type { UpdateAttributionSettingsBody, UpdatePrivacySettingsBody } from './schemas/settings'
 import { type ApiSystemTelemetry, isLiveAppendRange, type SystemTelemetryRange } from './schemas/system'
 import type { SystemThresholds, UpdateSystemThresholdsBody } from './schemas/system-thresholds'
+import type { NetworkQuery } from './network-query'
+import type {
+  NetworkConnection,
+  NetworkConnectionsPage,
+  NetworkProxySettings,
+  NetworkSummary,
+  UpdateNetworkProxySettingsBody,
+} from './schemas/network'
 import type { CreateUpstreamCredentialBody, UpstreamCredentialListResponse } from './schemas/upstream-credential'
 
 export const POLL_MS = 5_000
@@ -834,6 +842,80 @@ export function useCompactDatabase(): UseMutationResult<unknown, Error, void> {
     },
     onError: (e) => {
       toastMutationError('Failed to compact database', e)
+    },
+  })
+}
+
+export const NETWORK_PAGE_SIZE = 100
+
+/** Rolling timeframes keep moving, so their queries poll; fixed ranges only refresh on SSE. */
+function networkPollInterval(filters: NetworkQuery) {
+  return filters.timeframe && filters.timeframe !== 'all' && filters.timeframe !== 'custom' ? FALLBACK_POLL_MS : false
+}
+
+export function useNetworkConnections(filters: NetworkQuery, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: [...qk.networkList, filters],
+    queryFn: ({ pageParam, signal }) =>
+      api.networkConnections(filters, { cursor: pageParam, limit: NETWORK_PAGE_SIZE }, { signal }),
+    enabled,
+    refetchInterval: networkPollInterval(filters),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: NetworkConnectionsPage) => last.nextCursor ?? undefined,
+  })
+}
+
+export function useNetworkSummary(filters: NetworkQuery, enabled = true): UseQueryResult<NetworkSummary> {
+  return useQuery({
+    queryKey: [...qk.networkSummary, filters],
+    queryFn: ({ signal }) => api.networkSummary(filters, { signal }),
+    enabled,
+    refetchInterval: networkPollInterval(filters),
+    placeholderData: (previous) => previous,
+  })
+}
+
+/** Up to `limit` rows for the drawer's related list; the first page also carries the full match count. */
+export function useNetworkRelated(filters: NetworkQuery | null, limit = 6): UseQueryResult<NetworkConnectionsPage> {
+  return useQuery({
+    queryKey: [...qk.networkRelated, filters, limit],
+    queryFn: ({ signal }) => api.networkConnections(filters as NetworkQuery, { limit }, { signal, priority: 'low' }),
+    enabled: filters !== null,
+    placeholderData: (previous) => previous,
+  })
+}
+
+export function useNetworkConnection(id: string | undefined): UseQueryResult<NetworkConnection> {
+  return useQuery({
+    queryKey: qk.networkConnection(id ?? ''),
+    queryFn: ({ signal }) => api.networkConnection(id as string, { signal }),
+    enabled: !!id,
+    staleTime: Number.POSITIVE_INFINITY,
+  })
+}
+
+export function useNetworkProxySettings(): UseQueryResult<NetworkProxySettings> {
+  return useQuery({
+    queryKey: qk.networkProxySettings,
+    queryFn: () => api.getNetworkProxySettings(),
+  })
+}
+
+export function useUpdateNetworkProxySettings(): UseMutationResult<
+  NetworkProxySettings,
+  Error,
+  UpdateNetworkProxySettingsBody
+> {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body) => api.updateNetworkProxySettings(body),
+    onSuccess: (settings) => {
+      qc.setQueryData(qk.networkProxySettings, settings)
+      void qc.invalidateQueries({ queryKey: qk.network })
+      toast.success('Network proxy settings updated')
+    },
+    onError: (e) => {
+      toastMutationError('Failed to update network proxy settings', e)
     },
   })
 }

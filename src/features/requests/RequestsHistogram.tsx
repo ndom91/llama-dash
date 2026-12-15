@@ -1,16 +1,24 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Tooltip } from '../../components/Tooltip'
 import type { ApiHistogramBucket } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { isTypingTarget } from '../../lib/is-typing-target'
+
+/** `warnings` is an optional middle segment (counted inside `total`, like `errors`). */
+type HistogramBucket = ApiHistogramBucket & { warnings?: number }
 
 type Props = {
   bucketMs?: number
-  buckets: Array<ApiHistogramBucket>
+  buckets: Array<HistogramBucket>
   selected: number[]
   onSelect: (minutes: number[]) => void
+  /** Plural noun for tooltips. */
+  noun?: string
+  /** Colour of the successful segment: `ok` (Requests) or the accent identity colour (Network). */
+  okTone?: 'ok' | 'accent'
 }
 
-function range(buckets: ApiHistogramBucket[], start: number, end: number): number[] {
+function range(buckets: HistogramBucket[], start: number, end: number): number[] {
   const low = Math.min(start, end)
   const high = Math.max(start, end)
   return buckets.filter((b) => b.timestamp >= low && b.timestamp <= high).map((b) => b.timestamp)
@@ -25,7 +33,14 @@ function barAtPosition(chart: HTMLElement, x: number, clamp = true): HTMLElement
   return bars.find((bar) => x <= bar.getBoundingClientRect().right) ?? bars.at(-1)
 }
 
-export function RequestsHistogram({ buckets, selected, onSelect, bucketMs = 60_000 }: Props) {
+export function RequestsHistogram({
+  buckets,
+  selected,
+  onSelect,
+  bucketMs = 60_000,
+  noun = 'requests',
+  okTone = 'ok',
+}: Props) {
   const instructionsId = useId()
   const chartRef = useRef<HTMLDivElement>(null)
   const anchor = useRef<number | null>(null)
@@ -131,8 +146,10 @@ export function RequestsHistogram({ buckets, selected, onSelect, bucketMs = 60_0
         Select a time bucket. Shift selects a range; Control or Command toggles individual buckets.
       </span>
       {buckets.map((b) => {
-        const ok = b.total - b.errors
+        const warnings = b.warnings ?? 0
+        const ok = b.total - b.errors - warnings
         const okH = ok > 0 ? Math.max(Math.sqrt(ok / maxTotal) * 72, 3) : 2
+        const warnH = warnings > 0 ? Math.max(Math.sqrt(warnings / maxTotal) * 72, 3) : 0
         const errH = b.errors > 0 ? Math.max(Math.sqrt(b.errors / maxTotal) * 72, 3) : 0
         const empty = b.total === 0
         const isSelected = active.includes(b.timestamp)
@@ -142,7 +159,8 @@ export function RequestsHistogram({ buckets, selected, onSelect, bucketMs = 60_0
           hour: '2-digit',
           minute: '2-digit',
         })
-        const label = `${time} · ${Math.round(bucketMs / 60_000)}m · ${b.total} requests${b.errors ? ` (${b.errors} err)` : ''}`
+        const extra = [warnings ? `${warnings} warn` : '', b.errors ? `${b.errors} err` : ''].filter(Boolean).join(', ')
+        const label = `${time} · ${Math.round(bucketMs / 60_000)}m · ${b.total} ${noun}${extra ? ` (${extra})` : ''}`
         return (
           <div key={b.timestamp} className="histogram-bar">
             <Tooltip label={label} side="top">
@@ -159,12 +177,14 @@ export function RequestsHistogram({ buckets, selected, onSelect, bucketMs = 60_0
               >
                 <div className="histogram-bar-inner" aria-hidden="true">
                   {errH > 0 ? <div className="histogram-bar-err" style={{ height: errH }} /> : null}
+                  {warnH > 0 ? <div className="histogram-bar-warn" style={{ height: warnH }} /> : null}
                   <div
-                    className="histogram-bar-ok"
+                    className={cn('histogram-bar-ok', okTone === 'accent' && 'histogram-bar-ok-accent')}
                     style={{
                       height: okH,
                       background: isSelected ? 'var(--accent)' : undefined,
-                      opacity: empty ? (isSelected ? 1 : 0.15) : undefined,
+                      // Accent bars are already accent-coloured, so full opacity marks the selection.
+                      opacity: empty ? (isSelected ? 1 : 0.15) : isSelected && okTone === 'accent' ? 1 : undefined,
                     }}
                   />
                 </div>

@@ -50,6 +50,7 @@ src/
     models.$id.tsx          · /models/:id detail (stats, history, config snippet, selector targets)
     requests.index.tsx      · /requests log with filtering, sorting, histogram
     requests.$id.tsx        · /requests/:id detail view
+    network.tsx             · /network agent egress tunnels (list, stats, histogram, `?net=` drawer)
     usage.tsx               · /usage rolling 24-hour or 7/30/90 UTC-day usage and three configurable breakdowns
     keys.index.tsx          · /keys list + create/revoke/delete
     keys.$id.tsx            · /keys/:id detail (stats, model breakdown, requests)
@@ -71,6 +72,7 @@ src/
     playground/            · also the Realtime voice tab (`PlaygroundRealtime*.tsx`, hook in `src/lib/use-playground-realtime.ts`, pure audio helpers in `src/lib/realtime-audio.ts`)
     usage/                 · usage page: period switch, input/output chart, breakdown panels, and route/data loading skeletons
     policies/              · routing, credentials, and MCP relays (shared `PolicyPanel` shell)
+    network/               · Network page: filter bar, stats strip, tunnel histogram, virtualized table, push drawer (`?net=`), ProxyOff/ProxyWaiting empty states; `networkWhy.ts` builds the drawer's plain-language reasons, `networkSearch.ts` validates the URL, `networkRelated.ts` picks the drawer's related rows
     system/                · System page: resource tiles, SVG time-series charts, unified-memory bar, components rail + thresholds, compact detail grid (shared `SystemPanel` + `MetaRow`, helpers in `systemMetrics.ts`)
     config/, logs/         · config editor + log viewer feature-local pieces
   components/             — shared UI components reused across features
@@ -83,6 +85,7 @@ src/
     Select.tsx              · base-ui single-value select
     MultiSelectFilter.tsx   · all-selected-by-default multi-select filter popover (search, all · none, only, per-option counts)
     ThemeToggle.tsx         · segmented light/dark/system theme control
+    Switch.tsx              · on/off toggle (settings rows, Network ProxyOff)
     Checkbox.tsx            · native checkbox with animated tick (`CheckMark` for decorative boxes)
     TextSwap.tsx            · in-place cross-fade for pending button labels
     ShimmerText.tsx         · `.t-shimmer` sweep for loading labels (keeps `data-text` in sync)
@@ -158,7 +161,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 - `src/server/metrics.ts` — Prometheus text metrics for proxy requests, tokens, latency window gauges, queue depth/drops, upstream reachability, running models, and GPU gauges at `/metrics`.
 - `Dockerfile`, `prod-server.mjs`, `docker-compose.amd.yaml`, `docker-compose.nvidia.yaml` — production container packaging for llama-dash by itself or bundled with llama-swap. Compose pulls the GHCR image by default; `docker-compose.build.yaml` is the local-build override. On SIGTERM/SIGINT, `prod-server.mjs` closes the HTTP server (open streams are cut after `SERVER_SHUTDOWN_TIMEOUT` seconds, default 5), awaits the `globalThis.__llamaDashShutdown` hook from `src/server.ts` (waits up to 1s for cut proxy streams to queue their rows, then flushes the request-log queue), and exits. srvx's built-in shutdown is off because background pollers would keep Node alive. WebSocket sessions are not logged on shutdown.
 - `.github/workflows/publish-docker.yml` — publishes multi-platform (`linux/amd64`, `linux/arm64`) GHCR images from `main` and version tags. The Dockerfile's `build` stage runs on the runner's native platform (`--platform=$BUILDPLATFORM`) because `dist/` is platform-independent; only the production `deps` install runs per target, under QEMU for arm64.
-- `src/routes/*` — thin TanStack Start route entrypoints for `/`, `/login`, `/models`, `/models/:id`, `/requests`, `/logs`, `/system`, `/playground`, `/config`, `/settings`, `/keys`, `/keys/:id`, `/attribution`, `/policies`, `/connect`.
+- `src/routes/*` — thin TanStack Start route entrypoints for `/`, `/login`, `/models`, `/models/:id`, `/requests`, `/network`, `/logs`, `/system`, `/playground`, `/config`, `/settings`, `/keys`, `/keys/:id`, `/attribution`, `/policies`, `/connect`.
 - `src/features/*` — feature-local page components and helpers grouped by route area (`dashboard`, `requests`, `keys`, `models`, `playground`, etc.).
 - `src/lib/queries.ts` — TanStack Query hooks with SSE-driven cache invalidation for request, model, GPU, and system changes plus slow ETag polling fallback.
 
@@ -418,9 +421,20 @@ paths (proxy will grow middleware; admin will grow CRUD).
     string budget and one minute (active viewers are never evicted). SSE resync
     targets live queries, not completed request metadata/payloads; live list
     insertion rebalances bounded pages and preserves cursors.
-14. Agent network proxy (backend only so far; UI pending). Metadata-only
-    `HTTPS_PROXY` forward proxy for agents, logged to `network_connections` and
-    pruned by the hourly maintenance job after `retentionDays` (default 14).
+14. Agent network proxy. Metadata-only `HTTPS_PROXY` forward proxy for agents,
+    logged to `network_connections` and pruned by the hourly maintenance job after
+    `retentionDays` (default 14). Row IDs are seeded from the tunnel's start time so
+    the ID cursor matches the TIME column even though rows are written on close.
+    The Network page (`/network`, `g w`) shows a filter bar (host search plus outcome,
+    key and port multi-selects with facet counts), a five-cell stats strip (open
+    tunnels from the in-process count), an ok/warn/err tunnel histogram reusing
+    `RequestsHistogram` (bucket selection writes `?ranges=` and leaves the bars
+    unfiltered), a virtualized table, and a 380px push drawer (`?net=`, full-screen
+    below `lg`) with timing, bytes, a plain-language WHY box, details, filter actions
+    and up to six related rows. The page shows ProxyOff when disabled and
+    ProxyWaiting until the first row exists. Settings › Network proxy
+    (`/settings#network-proxy`) edits all proxy settings. `network.completed` SSE
+    events invalidate the `['network']` queries at most once a second.
 15. System update checks use the GitHub `main` branch head commit with a short in-memory cache and
     surface current/available/error state in the System runtime panel.
 16. Feature-local UI structure under `src/features/*`. Route files are thin

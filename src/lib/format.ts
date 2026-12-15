@@ -23,6 +23,14 @@ export function formatDuration(ms: number): string {
   return `${m}m ${rem}s`
 }
 
+/** Binary byte sizes with one decimal above 1 KB: `0 B`, `812 B`, `148.0 KB`, `2.4 MB`, `2.81 GB`. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${(bytes / 1024 ** 3).toFixed(2)} GB`
+}
+
 export function formatRate(v: number): string {
   if (v === 0) return '0.0'
   if (v < 0.1) return v.toFixed(2)

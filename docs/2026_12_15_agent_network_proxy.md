@@ -54,9 +54,26 @@ themselves; check their userinfo auth before relying on it.
 - Agents behind a reverse proxy aren't supported; reverse proxies don't forward
   CONNECT. `client_host` is the socket peer, not `X-Forwarded-For`.
 
+## Network page
+
+- `/network` follows the design handoff: filter bar, stats strip, an ok/warn/err
+  histogram, a virtualized table, and a 380px push drawer opened by `?net=`.
+  Below `lg` the drawer becomes a full-screen sheet, and the table keeps a 1000px
+  minimum width and scrolls sideways.
+- The drawer's WHY text comes from `networkWhy.ts`, keyed on outcome, status code
+  and the server's error strings. Private-destination denials store the offending
+  address in `resolved_ip`, so the drawer can name the range.
+- Credential-less 407s are never logged, so the auth drawer only covers rejected
+  keys, not "missing Proxy-Authorization".
+- Row IDs are ULIDs seeded from `started_at`, so newest-first by ID matches the
+  TIME column even though long tunnels are written when they close.
+- The histogram ignores its own `ranges` selection; stats and the table respect it.
+- Not done: `tunnels/s` in the global TopBar (it still shows `req/s`), live rows
+  for tunnels that are still open, and a grouped hosts view.
+
 ## Follow-ups
 
-- UI (list, summary, settings, Connect snippets).
+- Connect page snippets for agent HTTPS_PROXY setup.
 - Per-key egress allow/deny lists, modelled on `allowedMcpRelays`.
 - Plain-HTTP `HTTP_PROXY` support.
 - Opt-in per-host TLS interception for full request visibility.

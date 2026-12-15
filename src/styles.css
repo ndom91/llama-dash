@@ -1675,6 +1675,18 @@ a {
   min-height: 3px;
   transition: height var(--duration-slow) var(--ease-out);
 }
+.histogram-bar-warn {
+  background: color-mix(in srgb, var(--warn) 88%, white 12%);
+  opacity: 0.85;
+  border-radius: 1px 1px 0 0;
+  min-height: 3px;
+  transition: height var(--duration-slow) var(--ease-out);
+}
+/* Network page: successful tunnels are identity-coloured, not "ok" state. */
+.histogram-bar-ok.histogram-bar-ok-accent {
+  background: var(--accent);
+  opacity: 0.55;
+}
 .histogram-bar:hover .histogram-bar-ok {
   opacity: 1;
 }

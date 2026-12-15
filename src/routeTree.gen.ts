@@ -15,6 +15,7 @@ import { Route as ConfigRouteImport } from './routes/config'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogsRouteImport } from './routes/logs'
+import { Route as NetworkRouteImport } from './routes/network'
 import { Route as PlaygroundRouteImport } from './routes/playground'
 import { Route as PoliciesRouteImport } from './routes/policies'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -56,6 +57,11 @@ const LoginRoute = LoginRouteImport.update({
 const LogsRoute = LogsRouteImport.update({
   id: '/logs',
   path: '/logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NetworkRoute = NetworkRouteImport.update({
+  id: '/network',
+  path: '/network',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlaygroundRoute = PlaygroundRouteImport.update({
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/connect': typeof ConnectRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
+  '/network': typeof NetworkRoute
   '/playground': typeof PlaygroundRoute
   '/policies': typeof PoliciesRoute
   '/settings': typeof SettingsRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/connect': typeof ConnectRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
+  '/network': typeof NetworkRoute
   '/playground': typeof PlaygroundRoute
   '/policies': typeof PoliciesRoute
   '/settings': typeof SettingsRoute
@@ -167,6 +175,7 @@ export interface FileRoutesById {
   '/connect': typeof ConnectRoute
   '/login': typeof LoginRoute
   '/logs': typeof LogsRoute
+  '/network': typeof NetworkRoute
   '/playground': typeof PlaygroundRoute
   '/policies': typeof PoliciesRoute
   '/settings': typeof SettingsRoute
@@ -189,6 +198,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/login'
     | '/logs'
+    | '/network'
     | '/playground'
     | '/policies'
     | '/settings'
@@ -209,6 +219,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/login'
     | '/logs'
+    | '/network'
     | '/playground'
     | '/policies'
     | '/settings'
@@ -229,6 +240,7 @@ export interface FileRouteTypes {
     | '/connect'
     | '/login'
     | '/logs'
+    | '/network'
     | '/playground'
     | '/policies'
     | '/settings'
@@ -250,6 +262,7 @@ export interface RootRouteChildren {
   ConnectRoute: typeof ConnectRoute
   LoginRoute: typeof LoginRoute
   LogsRoute: typeof LogsRoute
+  NetworkRoute: typeof NetworkRoute
   PlaygroundRoute: typeof PlaygroundRoute
   PoliciesRoute: typeof PoliciesRoute
   SettingsRoute: typeof SettingsRoute
@@ -306,6 +319,13 @@ declare module '@tanstack/react-router' {
       path: '/logs'
       fullPath: '/logs'
       preLoaderRoute: typeof LogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/network': {
+      id: '/network'
+      path: '/network'
+      fullPath: '/network'
+      preLoaderRoute: typeof NetworkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/playground': {
@@ -402,6 +422,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConnectRoute: ConnectRoute,
   LoginRoute: LoginRoute,
   LogsRoute: LogsRoute,
+  NetworkRoute: NetworkRoute,
   PlaygroundRoute: PlaygroundRoute,
   PoliciesRoute: PoliciesRoute,
   SettingsRoute: SettingsRoute,

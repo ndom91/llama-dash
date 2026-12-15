@@ -8,7 +8,8 @@ import {
   type RequestInterval,
   type RequestTimeFilter,
 } from '../../lib/schemas/request-search'
-import { ALL_SET_FILTER, ROUTING_VALUES, type RoutingValue, type SetFilter } from '../../lib/request-filters'
+import { ROUTING_VALUES, type RoutingValue, type SetFilter } from '../../lib/request-filters'
+import { asIncludeList, asStringList, setFilterFromLists, setFilterPatch } from '../../lib/search-set-filter'
 import type { SortDir, SortKey, StatusFilter } from './requestsListUtils'
 
 export type RequestsSearch = RequestTimeFilter & {
@@ -41,18 +42,6 @@ function asString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined
 }
 
-/** Accepts arrays plus legacy single-value links like `?model=foo`. */
-function asStringList(v: unknown): string[] | undefined {
-  const list = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && x.length > 0)
-  return list.length > 0 ? list : undefined
-}
-
-/** Like `asStringList`, but keeps an explicit empty array: that is the "nothing selected" state. */
-function asIncludeList(v: unknown): string[] | undefined {
-  if (Array.isArray(v) && v.length === 0) return []
-  return asStringList(v)
-}
-
 function asRoutingList(v: unknown, include: boolean): RoutingValue[] | undefined {
   // Legacy links carried a single `routing=all|routed|unrouted`; `all` means no filter.
   const list = include ? asIncludeList(v) : asStringList(v)
@@ -65,20 +54,12 @@ type SetFilterDimension = 'model' | 'key' | 'routing' | 'host'
 
 /** Reads one multi-select filter from the URL. An inclusion list wins over an exclusion list. */
 export function setFilterFromSearch(search: RequestsSearch, dim: SetFilterDimension): SetFilter {
-  const include = search[dim]
-  if (include) return { mode: 'include', values: include }
-  const exclude = search[`${dim}_not`]
-  return exclude?.length ? { mode: 'exclude', values: exclude } : ALL_SET_FILTER
+  return setFilterFromLists(search[dim], search[`${dim}_not`])
 }
 
 /** The URL patch for one multi-select filter; "all" clears both params. */
 export function setFilterSearchPatch(dim: SetFilterDimension, filter: SetFilter): Partial<RequestsSearch> {
-  const values = [...filter.values]
-  const patch =
-    filter.mode === 'include'
-      ? { [dim]: values, [`${dim}_not`]: undefined }
-      : { [dim]: undefined, [`${dim}_not`]: values.length ? values : undefined }
-  return patch as Partial<RequestsSearch>
+  return setFilterPatch(dim, filter) as Partial<RequestsSearch>
 }
 
 function asEnum<T extends string>(v: unknown, allowed: ReadonlyArray<T>): T | undefined {

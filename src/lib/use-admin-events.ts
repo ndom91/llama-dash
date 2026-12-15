@@ -17,6 +17,7 @@ import { appendSystemTelemetryPoint } from './system-telemetry-cache'
 
 const RequestCompletedEventSchema = v.object({ request: ApiRequestSchema })
 const REQUEST_STATS_INVALIDATE_MS = 1_000
+const NETWORK_INVALIDATE_MS = 1_000
 const REQUEST_AGGREGATES_INVALIDATE_MS = 5_000
 // Ignore quick alt-tabs; only resync after the tab was hidden long enough for
 // the browser to throttle or drop the event stream.
@@ -60,6 +61,16 @@ export function useAdminEvents() {
     let hiddenAt: number | null = null
     let requestAggregatesTimer: ReturnType<typeof setTimeout> | null = null
     let requestStatsTimer: ReturnType<typeof setTimeout> | null = null
+    let networkTimer: ReturnType<typeof setTimeout> | null = null
+
+    // Tunnel rows land in bursts (an npm install opens dozens); refetch the page at most once a second.
+    const scheduleNetworkInvalidation = () => {
+      if (networkTimer) return
+      networkTimer = setTimeout(() => {
+        networkTimer = null
+        queryClient.invalidateQueries({ queryKey: qk.network })
+      }, NETWORK_INVALIDATE_MS)
+    }
 
     const scheduleRequestStatsInvalidation = () => {
       if (requestStatsTimer) return
@@ -129,6 +140,7 @@ export function useAdminEvents() {
       events.addEventListener('gpu.updated', updateGpu)
       events.addEventListener('system.changed', invalidateSystem)
       events.addEventListener('system.telemetry', updateTelemetry)
+      events.addEventListener('network.completed', scheduleNetworkInvalidation)
     }
 
     const onVisibilityChange = () => {
@@ -155,6 +167,7 @@ export function useAdminEvents() {
       events.close()
       if (requestStatsTimer) clearTimeout(requestStatsTimer)
       if (requestAggregatesTimer) clearTimeout(requestAggregatesTimer)
+      if (networkTimer) clearTimeout(networkTimer)
     }
   }, [queryClient])
 }

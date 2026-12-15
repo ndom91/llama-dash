@@ -126,7 +126,10 @@ export function getNetworkSummary(filters: NetworkConnectionFilters, now = Date.
   const bucketRows = db
     .select({ bucket, ok: okExpr, warn: warnExpr, err: errExpr })
     .from(t)
-    .where(and(where, gte(t.startedAt, new Date(from)), lt(t.startedAt, new Date(to))))
+    // The histogram ignores its own bucket selection, so unselected bars stay visible (as on Requests).
+    .where(
+      and(networkWhere({ ...filters, ranges: [] }), gte(t.startedAt, new Date(from)), lt(t.startedAt, new Date(to))),
+    )
     .groupBy(bucket)
     .all()
   const byBucket = new Map(bucketRows.map((row) => [row.bucket, row]))

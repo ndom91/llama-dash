@@ -14,6 +14,7 @@ function resolveTitle(pathname: string): string {
   if (normalized.startsWith('/models/')) return 'Model Detail'
   if (normalized === '/models') return 'Models'
   if (normalized.startsWith('/requests')) return 'Requests'
+  if (normalized === '/network') return 'Network'
   if (normalized === '/logs') return 'Logs'
   if (normalized === '/playground') return 'Playground'
   if (normalized === '/keys') return 'API Keys'

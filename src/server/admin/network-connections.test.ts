@@ -129,6 +129,12 @@ describe('network connections', () => {
     expect(summary.facets.keys.reduce((sum, key) => sum + key.count, 0)).toBe(4)
   })
 
+  it('keeps every histogram bucket when a bucket range is selected', () => {
+    const summary = getNetworkSummary({ ...base, ranges: [{ from: NOW - 5 * MIN, to: NOW - 4 * MIN }] }, NOW)
+    expect(summary.totals.connections).toBe(1)
+    expect(summary.buckets.find((b) => b.timestamp === NOW - 30 * MIN)?.ok).toBe(1)
+  })
+
   it('reports an empty table as never logged', () => {
     sqliteDb.exec('delete from network_connections')
     expect(getNetworkSummary(base, NOW).everLogged).toBe(false)

@@ -1,7 +1,7 @@
 import { BellRing, ScrollText, Wrench, X } from 'lucide-react'
 import { type Ref, useId, useMemo, useRef } from 'react'
 import { CopyButton } from '../../components/CopyButton'
-import { formatCompactNumber } from '../../lib/format'
+import { formatBytes, formatCompactNumber } from '../../lib/format'
 import { RequestTextView } from './RequestTextView'
 import type { TranscriptContext } from './sessionTranscript'
 
@@ -115,10 +115,4 @@ function textStats(text: string): { bytes: number; lines: number } {
   let lines = 1
   for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) lines++
   return { bytes: new TextEncoder().encode(text).length, lines }
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }

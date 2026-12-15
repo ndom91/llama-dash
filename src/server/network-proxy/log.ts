@@ -68,7 +68,9 @@ export function flushNetworkLogQueue() {
 }
 
 function writeNetworkLogNow(row: NetworkLogInput) {
-  const id = `net_${ulid()}`
+  // Seeded with the start time so ID order (the list cursor) matches the TIME column,
+  // even though rows are written when the tunnel closes.
+  const id = `net_${ulid(row.startedAt)}`
   db.insert(schema.networkConnections)
     .values({ ...row, id, startedAt: new Date(row.startedAt) })
     .run()

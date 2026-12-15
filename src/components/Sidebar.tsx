@@ -11,6 +11,7 @@ import {
   Link2,
   LogOut,
   MessageSquare,
+  Network,
   PanelLeftClose,
   PanelLeftOpen,
   ScrollText,
@@ -38,6 +39,7 @@ type NavTarget =
   | '/'
   | '/models'
   | '/requests'
+  | '/network'
   | '/usage'
   | '/logs'
   | '/system'
@@ -68,6 +70,7 @@ const SECTIONS: ReadonlyArray<NavSection> = [
     items: [
       { to: '/', label: 'Dashboard', leader: 'd', Icon: LayoutDashboard },
       { to: '/requests', label: 'Requests', leader: 'r', Icon: ScrollText },
+      { to: '/network', label: 'Network', leader: 'w', Icon: Network },
       { to: '/usage', label: 'Usage', leader: 'u', Icon: ChartColumnStacked },
       { to: '/logs', label: 'Logs', leader: 'l', Icon: Terminal },
       { to: '/system', label: 'System', leader: 's', Icon: ServerCog },
