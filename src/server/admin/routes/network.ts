@@ -1,6 +1,10 @@
 import * as v from 'valibot'
 import { requestTimeBounds } from '../../../lib/request-timeframe.ts'
-import { NETWORK_OUTCOMES, UpdateNetworkProxySettingsBodySchema } from '../../../lib/schemas/network.ts'
+import {
+  NETWORK_OUTCOMES,
+  type NetworkProxySettingsResponse,
+  UpdateNetworkProxySettingsBodySchema,
+} from '../../../lib/schemas/network.ts'
 import { RequestIntervalsSchema, RequestTimeFilterSchema } from '../../../lib/schemas/request-search.ts'
 import {
   getNetworkConnection,
@@ -87,7 +91,7 @@ export const networkRoutes: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/settings\/network-proxy$/,
-    handler: async () => json(200, getNetworkProxySettings()),
+    handler: async () => json(200, networkProxySettingsResponse()),
   },
   {
     method: 'PATCH',
@@ -100,7 +104,11 @@ export const networkRoutes: Route[] = [
       )
       if (!result.ok) return result.response
       setNetworkProxySettings(result.value)
-      return json(200, getNetworkProxySettings())
+      return json(200, networkProxySettingsResponse())
     },
   },
 ]
+
+function networkProxySettingsResponse(): NetworkProxySettingsResponse {
+  return { ...getNetworkProxySettings(), listenPort: globalThis.__llamaDashListenPort ?? null }
+}

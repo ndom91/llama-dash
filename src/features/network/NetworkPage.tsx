@@ -43,9 +43,9 @@ const FILTER_PARAMS = [
 export function NetworkPage() {
   const search = routeApi.useSearch()
   const navigate = useNavigate()
-  const origin = useProxyOrigin()
   const settingsQuery = useNetworkProxySettings()
   const settings = settingsQuery.data
+  const origin = useProxyOrigin(settings)
   const enabled = settings?.enabled === true
 
   // The open row is UI state, not a filter: keep it out of the query key.

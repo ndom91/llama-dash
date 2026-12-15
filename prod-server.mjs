@@ -10,8 +10,12 @@ const serverEntry = await import('./dist/server/server.js')
 
 const staticHandler = staticMiddleware({ dir: clientDir })
 
+const port = parseInt(process.env.PORT || '3000', 10)
+// Read by the Network page, which can't infer this port from behind a reverse proxy.
+globalThis.__llamaDashListenPort = port
+
 const server = serve({
-  port: parseInt(process.env.PORT || '3000', 10),
+  port,
   hostname: process.env.HOST || '0.0.0.0',
   // srvx's own shutdown never exits: background pollers keep Node alive.
   gracefulShutdown: false,

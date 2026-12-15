@@ -68,6 +68,13 @@ themselves; check their userinfo auth before relying on it.
 - Row IDs are ULIDs seeded from `started_at`, so newest-first by ID matches the
   TIME column even though long tunnels are written when they close.
 - The histogram ignores its own `ranges` selection; stats and the table respect it.
+- The advertised proxy address is the page's hostname plus the server's real
+  listen port (`listenPort` on the settings response), because the browser's own
+  port is the reverse proxy's when the dashboard is served behind one. The env
+  snippet then warns that agents must reach llama-dash directly. The
+  `publicAddress` setting (`host:port`) overrides this for Docker port mappings
+  and split DNS. The scheme stays `http://`: forward proxies are plain HTTP and
+  the agent's TLS runs inside the tunnel.
 - Not done: `tunnels/s` in the global TopBar (it still shows `req/s`), live rows
   for tunnels that are still open, and a grouped hosts view.
 

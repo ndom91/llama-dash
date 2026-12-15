@@ -9,7 +9,31 @@ export const NetworkProxySettingsSchema = v.object({
   allowPrivateDestinations: v.boolean(),
   idleTimeoutSeconds: v.pipe(v.number(), v.integer(), v.minValue(10), v.maxValue(86_400)),
   retentionDays: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650)),
+  /** `host:port` agents should use, when it differs from what the dashboard can infer. Empty = infer. */
+  publicAddress: v.pipe(
+    v.string(),
+    v.trim(),
+    v.maxLength(255),
+    v.check((value) => value === '' || isHostPort(value), 'Expected host:port'),
+  ),
 })
+
+const HOST_PORT = /^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/
+
+export function isHostPort(value: string): boolean {
+  const match = HOST_PORT.exec(value)
+  if (!match) return false
+  const port = Number(match[2])
+  return port >= 1 && port <= 65535
+}
+
+/** GET/PATCH response: the stored settings plus the port this process actually listens on. */
+export const NetworkProxySettingsResponseSchema = v.object({
+  ...NetworkProxySettingsSchema.entries,
+  listenPort: v.nullable(Port),
+})
+
+export type NetworkProxySettingsResponse = v.InferOutput<typeof NetworkProxySettingsResponseSchema>
 
 export type NetworkProxySettings = v.InferOutput<typeof NetworkProxySettingsSchema>
 
@@ -23,6 +47,7 @@ export const DEFAULT_NETWORK_PROXY_SETTINGS: NetworkProxySettings = {
   allowPrivateDestinations: false,
   idleTimeoutSeconds: 600,
   retentionDays: 14,
+  publicAddress: '',
 }
 
 /** Parses the stored `network_proxy` setting; invalid or missing fields fall back to defaults. */

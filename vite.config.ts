@@ -28,6 +28,10 @@ function proxyUpgradeDevPlugin(): Plugin {
     name: 'llama-dash-proxy-upgrade',
     apply: 'serve',
     configureServer(server) {
+      server.httpServer?.once('listening', () => {
+        const address = server.httpServer?.address()
+        if (address && typeof address === 'object') globalThis.__llamaDashListenPort = address.port
+      })
       server.httpServer?.on('upgrade', (req, socket, head) => {
         // Same paths as isProxyUpgradePath in src/server/proxy/upgrade.ts.
         const pathname = new URL(req.url ?? '/', 'http://localhost').pathname

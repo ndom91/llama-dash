@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { NumberInput } from '../../components/NumberInput'
 import { useNetworkProxySettings, useUpdateNetworkProxySettings } from '../../lib/queries'
+import { isHostPort } from '../../lib/schemas/network'
 import { parsePortList } from '../network/networkFormat'
 import { SettingsToggleRow } from './SettingsToggleRow'
 
@@ -18,6 +19,19 @@ export function NetworkProxySettingsForm() {
   const parsedPorts = parsePortList(portsDraft)
 
   useEffect(() => setPortsDraft(portsSaved), [portsSaved])
+
+  const addressId = useId()
+  const [addressDraft, setAddressDraft] = useState('')
+  const addressSaved = settings?.publicAddress ?? ''
+  const addressValid = addressDraft.trim() === '' || isHostPort(addressDraft.trim())
+
+  useEffect(() => setAddressDraft(addressSaved), [addressSaved])
+
+  const commitAddress = () => {
+    const next = addressDraft.trim()
+    if (!addressValid || next === addressSaved) return
+    update.mutate({ publicAddress: next })
+  }
 
   const commitPorts = () => {
     if (!parsedPorts || portsDraft === portsSaved) return
@@ -40,7 +54,7 @@ export function NetworkProxySettingsForm() {
         disabled={disabled}
         onToggle={() => settings && update.mutate({ allowPrivateDestinations: !settings.allowPrivateDestinations })}
       />
-      <div className="grid gap-3 rounded border border-border bg-surface-2 p-3 sm:grid-cols-3 xl:col-span-2">
+      <div className="grid gap-3 rounded border border-border bg-surface-2 p-3 sm:grid-cols-2 xl:col-span-2 xl:grid-cols-4">
         <label className={fieldClass} htmlFor={portsId}>
           <span className="font-semibold">Allowed ports</span>
           <span className="min-h-8 leading-relaxed text-fg-faint">Comma-separated. Saved on blur or Enter.</span>
@@ -54,6 +68,25 @@ export function NetworkProxySettingsForm() {
             onBlur={commitPorts}
             onKeyDown={(event) => {
               if (event.key === 'Enter') commitPorts()
+            }}
+          />
+        </label>
+        <label className={fieldClass} htmlFor={addressId}>
+          <span className="font-semibold">Proxy address</span>
+          <span className="min-h-8 leading-relaxed text-fg-faint">
+            host:port agents use, if not this page's host on :{settings?.listenPort ?? 'PORT'}.
+          </span>
+          <input
+            id={addressId}
+            className={inputClass}
+            value={addressDraft}
+            placeholder="auto"
+            disabled={disabled}
+            aria-invalid={!addressValid}
+            onChange={(event) => setAddressDraft(event.target.value)}
+            onBlur={commitAddress}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') commitAddress()
             }}
           />
         </label>

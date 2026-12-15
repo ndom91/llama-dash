@@ -14,4 +14,7 @@ declare var __llamaDashConnect:
 declare var __llamaDashCloseTunnels: (() => void) | undefined
 
 // Set by src/server.ts. Writes queued request logs before the process exits.
+/** Port the HTTP server (and so the CONNECT proxy) listens on, set by prod-server.mjs or the dev plugin. */
+declare var __llamaDashListenPort: number | undefined
+
 declare var __llamaDashShutdown: (() => Promise<void>) | undefined

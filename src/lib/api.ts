@@ -39,7 +39,7 @@ import {
 import {
   NetworkConnectionSchema,
   NetworkConnectionsPageSchema,
-  NetworkProxySettingsSchema,
+  NetworkProxySettingsResponseSchema,
   NetworkSummarySchema,
   type UpdateNetworkProxySettingsBody,
 } from './schemas/network'
@@ -353,9 +353,9 @@ export const api = {
     getJson(`/api/network-connections/${encodeURIComponent(id)}`, NetworkConnectionSchema, options),
   networkSummary: (f: NetworkQuery, options: ApiFetchOptions = {}) =>
     getJson(`/api/network-connections/summary?${networkFilterParams(f)}`, NetworkSummarySchema, options),
-  getNetworkProxySettings: () => getJson('/api/settings/network-proxy', NetworkProxySettingsSchema),
+  getNetworkProxySettings: () => getJson('/api/settings/network-proxy', NetworkProxySettingsResponseSchema),
   updateNetworkProxySettings: (body: UpdateNetworkProxySettingsBody) =>
-    sendJson('/api/settings/network-proxy', NetworkProxySettingsSchema, { method: 'PATCH', body }),
+    sendJson('/api/settings/network-proxy', NetworkProxySettingsResponseSchema, { method: 'PATCH', body }),
   getSystemThresholds: () => getJson('/api/settings/system-thresholds', SystemThresholdsSchema),
   updateSystemThresholds: (body: UpdateSystemThresholdsBody) =>
     sendJson('/api/settings/system-thresholds', SystemThresholdsSchema, { method: 'PATCH', body }),

@@ -56,7 +56,7 @@ import type { NetworkQuery } from './network-query'
 import type {
   NetworkConnection,
   NetworkConnectionsPage,
-  NetworkProxySettings,
+  NetworkProxySettingsResponse,
   NetworkSummary,
   UpdateNetworkProxySettingsBody,
 } from './schemas/network'
@@ -894,7 +894,7 @@ export function useNetworkConnection(id: string | undefined): UseQueryResult<Net
   })
 }
 
-export function useNetworkProxySettings(): UseQueryResult<NetworkProxySettings> {
+export function useNetworkProxySettings(): UseQueryResult<NetworkProxySettingsResponse> {
   return useQuery({
     queryKey: qk.networkProxySettings,
     queryFn: () => api.getNetworkProxySettings(),
@@ -902,7 +902,7 @@ export function useNetworkProxySettings(): UseQueryResult<NetworkProxySettings> 
 }
 
 export function useUpdateNetworkProxySettings(): UseMutationResult<
-  NetworkProxySettings,
+  NetworkProxySettingsResponse,
   Error,
   UpdateNetworkProxySettingsBody
 > {

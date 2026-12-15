@@ -254,7 +254,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/network-connections` — cursor-paginated (ULID, newest first) egress tunnel log; the first page also returns the matching `total`. Filters use the Requests time params (`timeframe`, `from`/`to`, `ranges`), set filters `key`/`key_not` (`none` = no key), `outcome`/`outcome_not`, `port`/`port_not`, plus `host` (substring) and `client` (exact), `limit` ≤ 500
    - `/api/network-connections/:id` — one tunnel row (for `?net=` drawer deep links)
    - `/api/network-connections/summary` — same filters; totals, ok/warn/err histogram buckets (≤240, epoch-aligned, shared `histogramBucketMs`), multi-select facet counts over time + text filters only, `openTunnels`, and `everLogged`
-   - `/api/settings/network-proxy` — GET/PATCH forward proxy settings (`enabled`, `allowedPorts`, `allowPrivateDestinations`, `idleTimeoutSeconds`, `retentionDays`)
+   - `/api/settings/network-proxy` — GET/PATCH forward proxy settings (`enabled`, `allowedPorts`, `allowPrivateDestinations`, `idleTimeoutSeconds`, `retentionDays`, `publicAddress`); responses add the read-only `listenPort` (`globalThis.__llamaDashListenPort`, set by `prod-server.mjs` / the dev plugin) so the Network page can advertise llama-dash's real port from behind a reverse proxy. `publicAddress` (`host:port`) overrides it for port mappings
 6. `/metrics` — Prometheus text exporter with low-cardinality request, token,
    credential injection success/failure, latency-window, queue, upstream,
    running-model, GPU, and process-lifetime network proxy metrics (tunnels by

@@ -1,10 +1,11 @@
+import { Link } from '@tanstack/react-router'
 import { CopyButton } from '../../components/CopyButton'
 import { type ProxyOrigin, proxyUrl } from './useProxyOrigin'
 import { SECTION_LABEL } from './networkStyles'
 
 /** The two env vars an agent needs, with the API key as a placeholder. */
 export function NetworkAgentEnv({ origin }: { origin: ProxyOrigin }) {
-  const noProxy = [...new Set([origin.host, 'localhost'])].join(',')
+  const noProxy = [...new Set([origin.host, 'localhost', '127.0.0.1'])].join(',')
   const text = `HTTPS_PROXY=${proxyUrl(origin)}\nNO_PROXY=${noProxy}`
   return (
     <section className="rounded-[2px] border border-border bg-surface-1" aria-label="Agent environment">
@@ -23,6 +24,16 @@ export function NetworkAgentEnv({ origin }: { origin: ProxyOrigin }) {
         <span className="text-fg-dim">=</span>
         {noProxy}
       </pre>
+      {origin.viaReverseProxy && (
+        <p className="m-0 border-t border-border px-4 py-2 text-[12px] leading-relaxed text-fg-dim">
+          You're viewing llama-dash through a reverse proxy, which can't pass proxy tunnels. Agents must reach
+          llama-dash directly on :{origin.port}. If that's a different address, set it in{' '}
+          <Link to="/settings" hash="network-proxy" className="text-fg underline underline-offset-2">
+            Settings › Network proxy
+          </Link>
+          .
+        </p>
+      )}
     </section>
   )
 }
