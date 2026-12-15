@@ -7,22 +7,7 @@ import { db, schema } from '../db/index.ts'
 const MAX_LOG_QUEUE_SIZE = 1_000
 const LOG_FLUSH_INTERVAL_MS = 25
 
-export type NetworkLogInput = {
-  startedAt: number
-  durationMs: number
-  keyId: string | null
-  clientHost: string | null
-  userAgent: string | null
-  targetHost: string
-  targetPort: number
-  resolvedIp: string | null
-  outcome: NetworkOutcome
-  statusCode: number
-  bytesUp: number
-  bytesDown: number
-  connectMs: number | null
-  error: string | null
-}
+export type NetworkLogInput = Omit<Required<schema.NewNetworkConnectionRow>, 'id' | 'startedAt'> & { startedAt: number }
 
 let queue: NetworkLogInput[] = []
 let flushScheduled = false
@@ -57,24 +42,24 @@ export function flushNetworkLogQueue() {
   flushScheduled = false
   const rows = queue
   queue = []
-  for (const row of rows) {
+  if (!rows.length) return
+  const batch = rows.map((row) => ({ ...row, id: `net_${ulid(row.startedAt)}`, startedAt: new Date(row.startedAt) }))
+  try {
+    db.transaction((tx) => {
+      tx.insert(schema.networkConnections).values(batch).run()
+    })
+  } catch (err) {
+    droppedLogs += batch.length
+    console.warn('Failed to write network connection logs', err)
+    return
+  }
+  for (const row of batch) {
     try {
-      writeNetworkLogNow(row)
+      publishAdminEvent('network.completed', toNetworkConnection(row))
     } catch (err) {
-      droppedLogs++
-      console.warn('Failed to write network connection log', err)
+      console.warn('Failed to publish network connection event', err)
     }
   }
-}
-
-function writeNetworkLogNow(row: NetworkLogInput) {
-  // Seeded with the start time so ID order (the list cursor) matches the TIME column,
-  // even though rows are written when the tunnel closes.
-  const id = `net_${ulid(row.startedAt)}`
-  db.insert(schema.networkConnections)
-    .values({ ...row, id, startedAt: new Date(row.startedAt) })
-    .run()
-  publishAdminEvent('network.completed', toNetworkConnection({ ...row, id, startedAt: new Date(row.startedAt) }))
 }
 
 export function toNetworkConnection(row: schema.NetworkConnectionRow): NetworkConnection {

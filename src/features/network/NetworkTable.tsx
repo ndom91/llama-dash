@@ -60,8 +60,13 @@ export function NetworkTable({ rows, selectedIdx, compact, scrollRef, pagination
     }
   }, [pagination.isFetching, pagination.isFetchNextPageError, virtualizer, loadNextIfNearEnd])
 
+  // Live inserts can move the selected row without a navigation action.
+  const selectedId = rows[selectedIdx]?.id
+  const previousSelection = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (selectedIdx < 0) return
+    const changed = selectedId !== previousSelection.current
+    previousSelection.current = selectedId
+    if (!selectedId || !changed) return
     const focused = scrollRef.current?.contains(document.activeElement)
     virtualizer.scrollToIndex(selectedIdx, { align: 'auto' })
     if (!focused) return
@@ -69,7 +74,7 @@ export function NetworkTable({ rows, selectedIdx, compact, scrollRef, pagination
       scrollRef.current?.querySelector<HTMLButtonElement>('[aria-current]')?.focus({ preventScroll: true }),
     )
     return () => cancelAnimationFrame(frame)
-  }, [selectedIdx, virtualizer, scrollRef])
+  }, [selectedId, selectedIdx, virtualizer, scrollRef])
 
   // Container width accounts for both the collapsible nav and the inspector.
   const columns = cn(
@@ -139,7 +144,9 @@ export function NetworkTable({ rows, selectedIdx, compact, scrollRef, pagination
                     className="max-md:col-start-1 max-md:row-start-2 max-md:text-[10px]"
                   />
                   {full && <span className="text-right text-fg-muted">{row.statusCode}</span>}
-                  <span className="text-right">{opened ? formatTunnelDuration(row.durationMs) : '—'}</span>
+                  <span className="text-right">
+                    {opened || row.connectMs != null ? formatTunnelDuration(row.durationMs) : '—'}
+                  </span>
                   <span className="text-right">
                     <span className="sr-only">Down </span>
                     <NetworkBytes bytes={row.bytesDown} />
@@ -151,7 +158,7 @@ export function NetworkTable({ rows, selectedIdx, compact, scrollRef, pagination
                   {full && (
                     <span className="text-right text-fg-muted">
                       <span className="sr-only">TCP connect </span>
-                      {opened && row.connectMs != null ? formatTunnelDuration(row.connectMs) : '—'}
+                      {row.connectMs != null ? formatTunnelDuration(row.connectMs) : '—'}
                     </span>
                   )}
                 </button>

@@ -44,6 +44,8 @@ const KEY: ApiKey = {
   system: false,
 }
 
+let lookup: LookupAll
+let connectTimeoutMs: number | undefined
 let echo: Server
 let echoPort: number
 let proxy: HttpServer
@@ -56,8 +58,9 @@ beforeAll(async () => {
 
   proxy = createHttpServer()
   // `echo.test` only resolves through this lookup, proving the dialer never re-resolves on its own.
-  const lookup: LookupAll = async (host) => (host === 'echo.test' ? [{ address: '127.0.0.1', family: 4 }] : [])
-  proxy.on('connect', (req, socket, head) => handleNetworkConnect(req, socket, head, { lookup }))
+  proxy.on('connect', (req, socket, head) =>
+    handleNetworkConnect(req, socket, head, { lookup, connectTimeoutMs, maxTunnels: 1 }),
+  )
   await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve))
   proxyPort = (proxy.address() as AddressInfo).port
 })
@@ -69,6 +72,8 @@ afterAll(async () => {
 })
 
 beforeEach(() => {
+  lookup = async (host) => (host === 'echo.test' ? [{ address: '127.0.0.1', family: 4 }] : [])
+  connectTimeoutMs = undefined
   logMock.writeNetworkLog.mockReset()
   logMock.countNetworkOutcome.mockReset()
   apiKeysMock.findKeyByHash.mockImplementation((hash) => (hash === KEY.keyHash ? KEY : undefined))
@@ -113,6 +118,19 @@ function sendConnect(target: string, auth?: string): Promise<{ status: number; s
 async function waitForLog(): Promise<NetworkLogInput> {
   await vi.waitFor(() => expect(logMock.writeNetworkLog).toHaveBeenCalledTimes(1))
   return logMock.writeNetworkLog.mock.calls[0][0]
+}
+
+function blockLookup() {
+  let release!: () => void
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  const pending = vi.fn(async () => {
+    await blocked
+    return [{ address: '127.0.0.1', family: 4 }]
+  })
+  lookup = pending
+  return { pending, release }
 }
 
 describe('handleNetworkConnect', () => {
@@ -181,7 +199,7 @@ describe('handleNetworkConnect', () => {
     settingsMock.value = { ...settingsMock.value, allowedPorts: [443] }
     const { status } = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
     expect(status).toBe(403)
-    expect(await waitForLog()).toMatchObject({ outcome: 'denied', keyId: 'key_net' })
+    expect(await waitForLog()).toMatchObject({ outcome: 'denied', denialReason: 'port', keyId: 'key_net' })
   })
 
   it('refuses private destinations unless allowed', async () => {
@@ -190,6 +208,7 @@ describe('handleNetworkConnect', () => {
     expect(status).toBe(403)
     expect(await waitForLog()).toMatchObject({
       outcome: 'denied',
+      denialReason: 'private_address',
       resolvedIp: '127.0.0.1',
       error: 'Destination resolves to a private address',
     })
@@ -204,7 +223,7 @@ describe('handleNetworkConnect', () => {
 
     const { status } = await sendConnect(`127.0.0.1:${port}`, basicAuth(RAW_KEY))
     expect(status).toBe(502)
-    expect((await waitForLog()).outcome).toBe('connect_failed')
+    expect(await waitForLog()).toMatchObject({ outcome: 'connect_failed', connectMs: expect.any(Number) })
   })
 
   it('answers 400 for a malformed target', async () => {
@@ -218,6 +237,69 @@ describe('handleNetworkConnect', () => {
     const { status } = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
     expect(status).toBe(200)
     expect((await waitForLog()).outcome).toBe('idle_timeout')
+  })
+
+  it('reserves the slot during DNS and cannot reopen after shutdown', async () => {
+    const { pending, release } = blockLookup()
+    const first = sendConnect(`echo.test:${echoPort}`, basicAuth(RAW_KEY))
+    await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce())
+    expect(openTunnelCount()).toBe(0)
+    const second = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
+    closeAllTunnels()
+    release()
+    expect(second.status).toBe(503)
+    expect((await first).status).toBe(503)
+    expect(openTunnelCount()).toBe(0)
+    expect(logMock.writeNetworkLog.mock.calls.map(([r]) => r.outcome)).toEqual(['denied', 'error'])
+  })
+
+  it('releases pending capacity when the client goes away before DNS returns', async () => {
+    const { pending, release } = blockLookup()
+    const socket = connect(proxyPort, '127.0.0.1')
+    socket.write(
+      `CONNECT echo.test:${echoPort} HTTP/1.1\r\nHost: echo.test\r\nProxy-Authorization: ${basicAuth(RAW_KEY)}\r\n\r\n`,
+    )
+    await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce())
+    socket.destroy()
+    try {
+      expect(await waitForLog()).toMatchObject({ statusCode: 499 })
+      const retry = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
+      expect(retry.status).toBe(200)
+      retry.socket.destroy()
+    } finally {
+      closeAllTunnels()
+      release()
+    }
+  })
+
+  it('includes DNS in the setup deadline and releases capacity on timeout', async () => {
+    lookup = () => new Promise(() => {})
+    connectTimeoutMs = 50
+    expect((await sendConnect(`echo.test:${echoPort}`, basicAuth(RAW_KEY))).status).toBe(504)
+    expect(await waitForLog()).toMatchObject({ outcome: 'dns_failed', connectMs: null })
+    const retry = await sendConnect(`127.0.0.1:${echoPort}`, basicAuth(RAW_KEY))
+    expect(retry.status).toBe(200)
+    closeAllTunnels()
+    retry.socket.destroy()
+  })
+
+  it('classifies an upstream reset after CONNECT as an error with the original 200 status', async () => {
+    let upstream!: Socket
+    const server = createServer((socket) => {
+      upstream = socket
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const port = (server.address() as AddressInfo).port
+    settingsMock.value.allowedPorts = [port]
+    try {
+      const { socket } = await sendConnect(`127.0.0.1:${port}`, basicAuth(RAW_KEY))
+      upstream.resetAndDestroy()
+      expect(await waitForLog()).toMatchObject({ statusCode: 200, outcome: 'error', error: expect.any(String) })
+      socket.destroy()
+    } finally {
+      closeAllTunnels()
+      server.close()
+    }
   })
 
   it('closeAllTunnels cuts open tunnels and logs them', async () => {

@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
-import type { NetworkConnection, NetworkProxySettings } from '../../lib/schemas/network'
+import type { NetworkConnection } from '../../lib/schemas/network'
 import { NetworkDrawerDetails } from './NetworkDrawerDetails'
 import { NetworkDrawerMetrics } from './NetworkDrawerMetrics'
 import { NetworkDrawerRelated } from './NetworkDrawerRelated'
@@ -18,7 +18,6 @@ type Props = {
   onRetry: () => void
   outsideList: boolean
   search: NetworkSearch
-  settings: NetworkProxySettings
   proxyUrl: string
   hasPrev: boolean
   hasNext: boolean
@@ -156,20 +155,12 @@ export function NetworkDrawer(props: Props) {
   )
 }
 
-function DrawerBody({
-  row,
-  settings,
-  proxyUrl,
-  search,
-  onOpen,
-  onFilter,
-  onReplaceFilters,
-}: Props & { row: NetworkConnection }) {
-  const why = explainConnection(row, { settings, proxyUrl })
+function DrawerBody({ row, proxyUrl, search, onOpen, onFilter, onReplaceFilters }: Props & { row: NetworkConnection }) {
+  const why = explainConnection(row, proxyUrl)
   return (
     <>
       {why && <NetworkDrawerWhy row={row} why={why} />}
-      {tunnelOpened(row) && <NetworkDrawerMetrics row={row} />}
+      {(tunnelOpened(row) || row.connectMs != null) && <NetworkDrawerMetrics row={row} />}
       <NetworkDrawerDetails row={row} onFilter={onFilter} />
       <NetworkDrawerRelated row={row} search={search} onOpen={onOpen} onShowAll={onReplaceFilters} />
     </>

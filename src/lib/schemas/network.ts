@@ -77,6 +77,9 @@ export const NetworkOutcomeSchema = v.picklist(NETWORK_OUTCOMES)
 
 export type NetworkOutcome = v.InferOutput<typeof NetworkOutcomeSchema>
 
+export const NETWORK_DENIAL_REASONS = ['invalid_target', 'disabled', 'port', 'capacity', 'private_address'] as const
+export type NetworkDenialReason = (typeof NETWORK_DENIAL_REASONS)[number]
+
 export const NetworkConnectionSchema = v.object({
   id: v.string(),
   startedAt: v.string(),
@@ -89,6 +92,7 @@ export const NetworkConnectionSchema = v.object({
   targetPort: v.number(),
   resolvedIp: v.nullable(v.string()),
   outcome: NetworkOutcomeSchema,
+  denialReason: v.nullable(v.picklist(NETWORK_DENIAL_REASONS)),
   statusCode: v.number(),
   bytesUp: v.number(),
   bytesDown: v.number(),

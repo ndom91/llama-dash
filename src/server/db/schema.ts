@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import type { NetworkDenialReason, NetworkOutcome } from '../../lib/schemas/network.ts'
 
 export const requests = sqliteTable(
   'requests',
@@ -353,9 +354,8 @@ export const networkConnections = sqliteTable(
     targetHost: text('target_host').notNull(),
     targetPort: integer('target_port').notNull(),
     resolvedIp: text('resolved_ip'),
-    outcome: text('outcome', {
-      enum: ['ok', 'auth_failed', 'denied', 'dns_failed', 'connect_failed', 'idle_timeout', 'error'],
-    }).notNull(),
+    outcome: text('outcome').$type<NetworkOutcome>().notNull(),
+    denialReason: text('denial_reason').$type<NetworkDenialReason>(),
     statusCode: integer('status_code').notNull(),
     bytesUp: integer('bytes_up').notNull().default(0),
     bytesDown: integer('bytes_down').notNull().default(0),

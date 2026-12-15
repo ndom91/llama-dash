@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { DEFAULT_NETWORK_PROXY_SETTINGS, type NetworkConnection } from '../../lib/schemas/network'
+import type { NetworkConnection } from '../../lib/schemas/network'
 import { NetworkDrawer } from './NetworkDrawer'
 
 const mock = vi.hoisted(() => ({ related: vi.fn() }))
@@ -20,6 +20,7 @@ const row: NetworkConnection = {
   resolvedIp: '2001:db8::1',
   statusCode: 200,
   outcome: 'ok',
+  denialReason: null,
   durationMs: 17,
   connectMs: 2,
   bytesDown: 3891,
@@ -40,7 +41,6 @@ const props = {
     host: 'unrelated',
     key: ['key_other'],
   },
-  settings: DEFAULT_NETWORK_PROXY_SETTINGS,
   proxyUrl: 'http://localhost:3000',
   hasPrev: false,
   hasNext: true,
@@ -95,7 +95,7 @@ it('prioritizes the denial reason and limits related results to denials for that
   render(
     <NetworkDrawer
       {...props}
-      row={{ ...row, statusCode: 403, outcome: 'denied', targetPort: 8443, connectMs: null }}
+      row={{ ...row, statusCode: 403, outcome: 'denied', denialReason: 'port', targetPort: 8443, connectMs: null }}
     />,
   )
   expect(screen.getByRole('region', { name: 'Reason' }).textContent).toContain('8443')
@@ -106,6 +106,14 @@ it('prioritizes the denial reason and limits related results to denials for that
       keyFilter: { mode: 'include', values: [row.keyId] },
     }),
   )
+})
+
+it('shows TCP timing when the upstream connection failed', () => {
+  mock.related.mockReturnValue({ data: { items: [], total: 0 } })
+  render(
+    <NetworkDrawer {...props} row={{ ...row, statusCode: 502, outcome: 'connect_failed', bytesUp: 0, bytesDown: 0 }} />,
+  )
+  expect(screen.getByText('TCP connect').nextElementSibling?.textContent).toBe('2ms')
 })
 
 it('distinguishes a missing connection from a temporary failure', () => {

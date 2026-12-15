@@ -8,7 +8,7 @@ export function outcomeTone(outcome: NetworkOutcome): OutcomeTone {
   return NETWORK_WARN_OUTCOMES.has(outcome) ? 'warn' : 'err'
 }
 
-/** Whether a tunnel was opened at all; rejected CONNECTs have no timing or bytes. */
+/** A failed TCP attempt can have timing even when no tunnel opened. */
 export function tunnelOpened(row: Pick<NetworkConnection, 'statusCode'>): boolean {
   return row.statusCode === 200
 }

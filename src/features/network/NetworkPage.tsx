@@ -1,7 +1,6 @@
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PageHeader } from '../../components/PageHeader'
-import { RouteError } from '../../components/RouteError'
 import { RouteNetworkSkeleton } from '../../components/skeleton/RouteNetworkSkeleton'
 import { isLeaderPending } from '../../lib/nav-leader'
 import { isTypingTarget } from '../../lib/is-typing-target'
@@ -20,6 +19,7 @@ import { NetworkFilterBar } from './NetworkFilterBar'
 import { NetworkProxyOff } from './NetworkProxyOff'
 import { NetworkProxyPill } from './NetworkProxyPill'
 import { NetworkProxyWaiting } from './NetworkProxyWaiting'
+import { NetworkQueryError } from './NetworkQueryError'
 import { NetworkStatsStrip } from './NetworkStatsStrip'
 import { NetworkTable } from './NetworkTable'
 import { NetworkTrafficChart } from './NetworkTrafficChart'
@@ -89,8 +89,8 @@ export function NetworkPage() {
   const selectedIdx = selectedId ? rows.findIndex((row) => row.id === selectedId) : -1
   const openIndex = openId ? selectedIdx : -1
   // Linked rows outside the loaded pages are fetched on their own.
-  const openRowQuery = useNetworkConnection(openId, rows[openIndex])
-  const openRow = openIndex >= 0 ? rows[openIndex] : openRowQuery.data
+  const openRowQuery = useNetworkConnection(enabled ? openId : undefined, rows[openIndex])
+  const openRow = openIndex >= 0 ? rows[openIndex] : openRowQuery.error ? undefined : openRowQuery.data
 
   const openConnection = useCallback(
     (id: string) => {
@@ -188,20 +188,22 @@ export function NetworkPage() {
 
   if (settingsQuery.error && !settings) {
     return (
-      <RouteError
-        kicker="net · connections"
-        title="Failed to load network proxy"
-        message={settingsQuery.error.message}
+      <NetworkQueryError
+        message="Could not load network proxy settings."
+        onRetry={() => void settingsQuery.refetch()}
       />
     )
   }
-  if (enabled && !summary && summaryQuery.error) {
+  if (enabled && summaryQuery.error && !summary) {
     return (
-      <RouteError
-        kicker="net · connections"
-        title="Failed to load network summary"
-        message={summaryQuery.error.message}
-      />
+      <div className="content">
+        <NetworkQueryError message="Could not load the network summary." onRetry={() => void summaryQuery.refetch()} />
+        {hasFilters ? (
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => updateSearch({}, true)}>
+            Clear filters
+          </button>
+        ) : null}
+      </div>
     )
   }
   if (!settings || (enabled && !summary)) return <RouteNetworkSkeleton />
@@ -230,15 +232,15 @@ export function NetworkPage() {
             ranges={query.ranges}
             onRangesChange={(ranges) => updateSearch({ ranges: ranges.length ? ranges : undefined })}
           />
-          {list.isLoading ? (
+          {list.error ? (
+            <NetworkQueryError
+              message={list.isFetchNextPageError ? 'Could not load more connections.' : 'Could not load connections.'}
+              // Recover live rows missed during the error. The table then loads the next page if still near the end.
+              onRetry={() => void list.refetch()}
+            />
+          ) : null}
+          {list.error && !rows.length ? null : list.isLoading ? (
             <div className="empty-state">Loading connections…</div>
-          ) : list.isError && !rows.length ? (
-            <div className="p-4 text-sm text-fg-muted">
-              Could not load connections.{' '}
-              <button type="button" className="cursor-pointer text-accent" onClick={() => void list.refetch()}>
-                Retry
-              </button>
-            </div>
           ) : rows.length === 0 ? (
             <div className="border-b border-border px-4 py-3 font-mono text-[12px] text-fg-muted">
               No connections in this range
@@ -267,7 +269,6 @@ export function NetworkPage() {
             error={openRowQuery.error}
             onRetry={() => void openRowQuery.refetch()}
             outsideList={openIndex < 0 && !list.isLoading}
-            settings={settings}
             proxyUrl={proxyUrl(origin)}
             hasPrev={openIndex > 0}
             hasNext={openIndex >= 0 && openIndex < rows.length - 1}
@@ -312,6 +313,12 @@ export function NetworkPage() {
             </div>
           }
         />
+        {enabled && summaryQuery.error ? (
+          <NetworkQueryError
+            message="Could not refresh the network summary."
+            onRetry={() => void summaryQuery.refetch()}
+          />
+        ) : null}
         {body}
       </div>
     </div>

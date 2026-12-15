@@ -14,6 +14,7 @@ const row = (patch: Partial<NetworkConnection>): NetworkConnection => ({
   targetPort: 443,
   resolvedIp: null,
   outcome: 'ok',
+  denialReason: null,
   statusCode: 200,
   bytesUp: 0,
   bytesDown: 0,
@@ -21,7 +22,7 @@ const row = (patch: Partial<NetworkConnection>): NetworkConnection => ({
   error: null,
   ...patch,
 })
-const ctx = { settings: { allowedPorts: [443], idleTimeoutSeconds: 600 }, proxyUrl: 'http://agent:SK_KEY@h:5173' }
+const ctx = 'http://agent:SK_KEY@h:5173'
 const text = (parts: WhyPart[]) => parts.map((p) => (typeof p === 'string' ? p : p.code)).join('')
 
 describe('addressRangeLabel', () => {
@@ -49,7 +50,7 @@ describe('explainConnection', () => {
     expect(explainConnection(row({}), ctx)).toBeNull()
   })
 
-  it('names the private range and the blocked port together', () => {
+  it('uses the recorded denial code even when the diagnostic changes', () => {
     const why = explainConnection(
       row({
         outcome: 'denied',
@@ -57,38 +58,27 @@ describe('explainConnection', () => {
         targetHost: '169.254.169.254',
         targetPort: 80,
         resolvedIp: '169.254.169.254',
-        error: 'Destination resolves to a private address',
+        denialReason: 'private_address',
+        error: 'Private destination',
       }),
       ctx,
     )
     expect(why?.headline).toBe('Blocked by the private-destination guard.')
-    expect(text(why?.detail ?? [])).toBe(
-      '169.254.169.254 is link-local (cloud metadata range). Port 80 is also outside the allow-list [443].',
-    )
+    expect(text(why?.detail ?? [])).toBe('169.254.169.254 is link-local (cloud metadata range).')
     expect(why?.link?.hash).toBe('network-proxy')
   })
 
-  it('explains port denials with the allow-list', () => {
+  it('explains historical denials without guessing the settings in effect', () => {
     const why = explainConnection(
-      row({ outcome: 'denied', statusCode: 403, targetPort: 22, error: 'Port 22 is not allowed' }),
+      row({ outcome: 'denied', denialReason: 'port', statusCode: 403, targetPort: 22 }),
       ctx,
     )
-    expect(text(why?.detail ?? [])).toBe('Port 22 is not in the allowed ports [443].')
-  })
-
-  it('notes when a port-denied IP literal is also private', () => {
-    const why = explainConnection(
-      row({
-        outcome: 'denied',
-        statusCode: 403,
-        targetHost: '169.254.169.254',
-        targetPort: 80,
-        error: 'Port 80 is not allowed',
-      }),
-      ctx,
-    )
-    expect(text(why?.detail ?? [])).toBe(
-      'Port 80 is not in the allowed ports [443]. 169.254.169.254 is also link-local (cloud metadata range), so the private-destination guard would block it too.',
+    expect(text(why?.detail ?? [])).toContain('did not allow port 22')
+    expect(
+      explainConnection(row({ outcome: 'denied', statusCode: 403, denialReason: 'disabled' }), ctx)?.headline,
+    ).toContain('was off')
+    expect(explainConnection(row({ outcome: 'denied', statusCode: 403 }), ctx)?.headline).toBe(
+      'The proxy denied this request.',
     )
   })
 
@@ -103,9 +93,9 @@ describe('explainConnection', () => {
     expect(why?.link?.to).toBe('/keys')
   })
 
-  it('distinguishes refused, timed-out, limit and idle cases', () => {
+  it('distinguishes failed, timed-out, limit and idle cases', () => {
     expect(explainConnection(row({ outcome: 'connect_failed', statusCode: 502, connectMs: 3 }), ctx)?.headline).toBe(
-      'The upstream refused the connection.',
+      'The upstream connection failed.',
     )
     expect(explainConnection(row({ outcome: 'connect_failed', statusCode: 504 }), ctx)?.headline).toBe(
       'The upstream timed out.',
@@ -113,8 +103,6 @@ describe('explainConnection', () => {
     expect(explainConnection(row({ outcome: 'denied', statusCode: 503 }), ctx)?.headline).toBe(
       'The proxy was at its tunnel limit.',
     )
-    expect(explainConnection(row({ outcome: 'idle_timeout' }), ctx)?.headline).toBe(
-      'Closed after 600s with no traffic.',
-    )
+    expect(explainConnection(row({ outcome: 'idle_timeout' }), ctx)?.headline).toBe('The idle timeout elapsed.')
   })
 })

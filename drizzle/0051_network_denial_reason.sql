@@ -1,0 +1,1 @@
+ALTER TABLE `network_connections` ADD `denial_reason` text;

@@ -1,4 +1,4 @@
-import type { NetworkConnection, NetworkProxySettings } from '../../lib/schemas/network'
+import type { NetworkConnection } from '../../lib/schemas/network'
 import { formatTunnelDuration } from './networkFormat'
 
 /** Plain text or an inline code span. */
@@ -14,10 +14,6 @@ export type NetworkWhy = {
 
 const SETTINGS_LINK: WhyLink = { label: 'Settings › Network proxy', to: '/settings', hash: 'network-proxy' }
 const KEYS_LINK: WhyLink = { label: 'API Keys', to: '/keys' }
-
-// Must match the messages written by src/server/network-proxy/connect.ts and ssrf.ts.
-const DISABLED_ERROR = 'Network proxy is disabled'
-const PRIVATE_ERROR = 'Destination resolves to a private address'
 
 function ipv4Octets(ip: string): number[] | null {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip)
@@ -57,20 +53,9 @@ export function addressRangeLabel(ip: string): string | null {
   return null
 }
 
-type Context = {
-  settings: Pick<NetworkProxySettings, 'allowedPorts' | 'idleTimeoutSeconds'> | undefined
-  /** Example proxy URL for the auth explanation, e.g. `http://agent:SK_KEY@llama-dash.lan:5173`. */
-  proxyUrl: string
-}
-
-function portList(settings: Context['settings']): string {
-  return `[${settings?.allowedPorts.join(', ') ?? ''}]`
-}
-
 /** The drawer's WHY box for a row that isn't ok; null for ok rows. */
-export function explainConnection(row: NetworkConnection, { settings, proxyUrl }: Context): NetworkWhy | null {
+export function explainConnection(row: NetworkConnection, proxyUrl: string): NetworkWhy | null {
   const target = `${row.targetHost}:${row.targetPort}`
-  const portBlocked = settings ? !settings.allowedPorts.includes(row.targetPort) : false
 
   switch (row.outcome) {
     case 'ok':
@@ -94,19 +79,19 @@ export function explainConnection(row: NetworkConnection, { settings, proxyUrl }
       const timedOut = row.statusCode === 504
       const at = row.resolvedIp && row.resolvedIp !== row.targetHost ? [' at ', { code: row.resolvedIp }] : []
       return {
-        headline: timedOut ? 'The upstream timed out.' : 'The upstream refused the connection.',
+        headline: timedOut ? 'The upstream timed out.' : 'The upstream connection failed.',
         detail: [
           { code: target },
           ...at,
-          timedOut
-            ? ` didn't accept the connection within ${formatTunnelDuration(row.connectMs ?? 10_000)}.`
-            : ` refused the connection${row.connectMs != null ? ` after ${formatTunnelDuration(row.connectMs)}` : ''}.`,
+          row.connectMs == null
+            ? ' could not be reached.'
+            : ` could not be reached after ${formatTunnelDuration(row.connectMs)}.`,
         ],
       }
     }
     case 'idle_timeout':
       return {
-        headline: `Closed after ${settings?.idleTimeoutSeconds ?? '?'}s with no traffic.`,
+        headline: 'The idle timeout elapsed.',
         detail: [
           'Nothing went wrong. The tunnel was idle in both directions for the idle timeout, which is normal for keep-alive connections that clients leave open.',
         ],
@@ -114,68 +99,51 @@ export function explainConnection(row: NetworkConnection, { settings, proxyUrl }
       }
     case 'error':
       return {
-        headline: 'The tunnel ended with a proxy error.',
-        detail: [row.error ?? 'No error message was recorded.'],
+        headline: row.statusCode === 200 ? 'The tunnel was interrupted.' : 'The tunnel could not be opened.',
+        detail: [],
       }
     case 'denied':
-      return explainDenied(row, settings, portBlocked)
+      return explainDenied(row)
   }
 }
 
-function explainDenied(row: NetworkConnection, settings: Context['settings'], portBlocked: boolean): NetworkWhy {
-  if (row.statusCode === 503) {
+function explainDenied(row: NetworkConnection): NetworkWhy {
+  if (row.denialReason === 'capacity' || row.statusCode === 503) {
     return {
       headline: 'The proxy was at its tunnel limit.',
-      detail: ['512 tunnels were already open. New ones are refused until some close.'],
+      detail: ['All slots were in use by pending or open tunnels.'],
     }
   }
-  if (row.statusCode === 400) {
+  if (row.denialReason === 'invalid_target' || row.statusCode === 400) {
     return {
       headline: 'Not a valid CONNECT target.',
       detail: ['Expected ', { code: 'host:port' }, ', got ', { code: row.targetHost || '(empty)' }, '.'],
     }
   }
-  if (row.error === DISABLED_ERROR) {
+  if (row.denialReason === 'disabled') {
     return {
       headline: 'The network proxy was off.',
       detail: ['CONNECT requests get 403 while the proxy is disabled.'],
       link: SETTINGS_LINK,
     }
   }
-  if (row.error === PRIVATE_ERROR) {
+  if (row.denialReason === 'private_address') {
     const ip = row.resolvedIp ?? row.targetHost
     const range = addressRangeLabel(ip) ?? 'a private address'
     const via = row.resolvedIp && row.resolvedIp !== row.targetHost ? [{ code: row.targetHost }, ' resolved to '] : []
-    const portNote: WhyPart[] = portBlocked
-      ? [
-          ' Port ',
-          { code: String(row.targetPort) },
-          ' is also outside the allow-list ',
-          { code: portList(settings) },
-          '.',
-        ]
-      : []
     return {
       headline: 'Blocked by the private-destination guard.',
-      detail: [...via, { code: ip }, ` is ${range}.`, ...portNote],
+      detail: [...via, { code: ip }, ` is ${range}.`],
       link: SETTINGS_LINK,
     }
   }
-  // The port is checked before DNS, so only an IP-literal target tells us the guard would also apply.
-  const literalRange = isIpLiteral(row.targetHost) ? addressRangeLabel(row.targetHost) : null
-  const guardNote: WhyPart[] = literalRange
-    ? [' ', { code: row.targetHost }, ` is also ${literalRange}, so the private-destination guard would block it too.`]
-    : []
-  return {
-    headline: 'The port is outside the allow-list.',
-    detail: [
-      'Port ',
-      { code: String(row.targetPort) },
-      ' is not in the allowed ports ',
-      { code: portList(settings) },
-      '.',
-      ...guardNote,
-    ],
-    link: SETTINGS_LINK,
+  if (row.denialReason === 'port') {
+    return {
+      headline: 'The port was outside the allow-list.',
+      detail: ['The proxy did not allow port ', { code: String(row.targetPort) }, ' when this request arrived.'],
+      link: SETTINGS_LINK,
+    }
   }
+  // Older rows have only the raw diagnostic, shown below the explanation.
+  return { headline: 'The proxy denied this request.', detail: [] }
 }
