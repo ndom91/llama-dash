@@ -84,14 +84,15 @@ export function Sparkline({
     )
   }
 
-  const glowH = 24
   const coords = data.map((v, i) => ({
     x: i * step,
     y: height - (v / max) * height * 0.75 - 2,
   }))
   const linePath = smoothPath(coords)
-  const glowCoords = coords.map((p) => ({ x: p.x, y: Math.max(0, p.y - glowH) }))
-  const glowPath = `${smoothPath(coords)} L${coords[coords.length - 1].x},${glowCoords[glowCoords.length - 1].y} ${smoothPath(glowCoords.slice().reverse()).replace('M', 'L')} Z`
+  const glowBlur = 5
+  // Extend the fill beyond the viewport so the blur only picks up the curve.
+  const glowBottom = height + glowBlur * 3
+  const glowPath = `${linePath} L${vw},${glowBottom} H0 Z`
 
   return (
     <svg
@@ -103,14 +104,13 @@ export function Sparkline({
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={`${id}-glow`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity={0} />
-          <stop offset="40%" stopColor={color} stopOpacity={0} />
-          <stop offset="75%" stopColor={color} stopOpacity={0.06} />
-          <stop offset="100%" stopColor={color} stopOpacity={0.18} />
-        </linearGradient>
+        <filter id={`${id}-glow`} filterUnits="userSpaceOnUse" x={0} y={0} width={vw} height={glowBottom}>
+          {/* Blur vertically to follow the curve at any width, then keep the spill above it. */}
+          <feGaussianBlur stdDeviation={`0 ${glowBlur}`} />
+          <feComposite in2="SourceAlpha" operator="out" />
+        </filter>
       </defs>
-      <path d={glowPath} fill={`url(#${id}-glow)`} />
+      <path d={glowPath} fill={color} filter={`url(#${id}-glow)`} opacity={0.36} />
       <path
         d={linePath}
         fill="none"
