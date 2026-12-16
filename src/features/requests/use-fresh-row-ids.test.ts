@@ -65,3 +65,16 @@ it('highlights a long-running tunnel that finishes last when all pages were load
   rerender(['net_03', 'net_02', 'net_01'])
   expect([...result.current]).toEqual(['net_01'])
 })
+
+it('treats rows from a refetch of stale cached rows as a baseline, then highlights live inserts', () => {
+  const { result, rerender } = renderHook(
+    ({ ids, refetching }: { ids: string[]; refetching: boolean }) =>
+      useFreshRowIds(ids.map(row), FILTERS_A, 'partial', refetching),
+    { initialProps: { ids: ['net_02', 'net_01'], refetching: true } },
+  )
+  // The refetch lands in the same render that reports it finished.
+  rerender({ ids: ['net_05', 'net_04', 'net_03', 'net_02'], refetching: false })
+  expect(result.current.size).toBe(0)
+  rerender({ ids: ['net_06', 'net_05', 'net_04', 'net_03'], refetching: false })
+  expect([...result.current]).toEqual(['net_06'])
+})

@@ -21,6 +21,8 @@ type Props = {
   pagination: {
     hasNextPage: boolean
     isFetching: boolean
+    /** A full refetch, not a next-page load. Its rows are a new baseline, not live arrivals. */
+    isRefetching: boolean
     isFetchingNextPage: boolean
     isFetchNextPageError: boolean
     fetchNextPage: () => void
@@ -31,7 +33,12 @@ type Props = {
 export function NetworkTable({ rows, selectedIdx, filterKey, scrollRef, pagination, onOpen }: Props) {
   const phone = useMediaQuery('(width < 48rem)')
   const rowHeight = phone ? 52 : REQUESTS_ROW_HEIGHT
-  const freshRowIds = useFreshRowIds(rows, filterKey, pagination.hasNextPage ? 'partial' : 'complete')
+  const freshRowIds = useFreshRowIds(
+    rows,
+    filterKey,
+    pagination.hasNextPage ? 'partial' : 'complete',
+    pagination.isRefetching,
+  )
   const maxDuration = useMemo(
     () =>
       rows.reduce((max, row) => (tunnelOpened(row) || row.connectMs != null ? Math.max(max, row.durationMs) : max), 0),

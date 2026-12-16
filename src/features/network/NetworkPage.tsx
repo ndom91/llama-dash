@@ -315,6 +315,7 @@ export function NetworkPage() {
                 pagination={{
                   hasNextPage: !!list.hasNextPage,
                   isFetching: list.isFetching,
+                  isRefetching: list.isRefetching,
                   isFetchingNextPage: list.isFetchingNextPage,
                   isFetchNextPageError: list.isFetchNextPageError,
                   fetchNextPage: () => void list.fetchNextPage({ cancelRefetch: false }),
