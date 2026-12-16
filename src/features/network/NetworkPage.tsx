@@ -27,10 +27,21 @@ import { NetworkQueryError } from './NetworkQueryError'
 import { NetworkStatsStrip } from './NetworkStatsStrip'
 import { NetworkTable } from './NetworkTable'
 import { NetworkTrafficChart } from './NetworkTrafficChart'
-import { type NetworkSearch, type NetworkSetFilterDimension, networkQueryFromSearch } from './networkSearch'
+import {
+  type NetworkSearch,
+  type NetworkSetFilterDimension,
+  networkQueryFromSearch,
+  usesDefaultHostFilter,
+} from './networkSearch'
 import { proxyUrl, useProxyOrigin } from './useProxyOrigin'
 
 const routeApi = getRouteApi('/network')
+
+/** Like `setFilterPatch`, but "all hosts" is stored as `targetHost_not=[]` so the default exclusions stay off. */
+function networkSetFilterPatch(dim: NetworkSetFilterDimension, filter: SetFilter): Partial<NetworkSearch> {
+  if (dim === 'targetHost' && !isSetFilterActive(filter)) return { targetHost: undefined, targetHost_not: [] }
+  return setFilterPatch(dim, filter)
+}
 
 /** Filter params cleared by "clear"; the time range and open row stay. */
 const FILTER_PARAMS = [
@@ -184,7 +195,7 @@ export function NetworkPage() {
   }, [showList, step, selectedIdx, rows, openId, openConnection, closeConnection])
 
   const onSetFilterChange = useCallback(
-    (dim: NetworkSetFilterDimension, filter: SetFilter) => updateSearch(setFilterPatch(dim, filter)),
+    (dim: NetworkSetFilterDimension, filter: SetFilter) => updateSearch(networkSetFilterPatch(dim, filter)),
     [updateSearch],
   )
   const onHostChange = useCallback(
@@ -195,7 +206,8 @@ export function NetworkPage() {
     !!query.host ||
     !!query.client ||
     !!query.ranges?.length ||
-    [query.keyFilter, query.outcomeFilter, query.portFilter, query.hostFilter].some(isSetFilterActive)
+    [query.keyFilter, query.outcomeFilter, query.portFilter].some(isSetFilterActive) ||
+    (!usesDefaultHostFilter(search) && isSetFilterActive(query.hostFilter))
 
   const emptyFilters = (
     [
@@ -283,7 +295,7 @@ export function NetworkPage() {
                   className="cursor-pointer bg-transparent p-0 text-accent hover:underline"
                   onClick={() =>
                     updateSearch(
-                      Object.assign({}, ...emptyFilters.map(({ dim }) => setFilterPatch(dim, ALL_SET_FILTER))),
+                      Object.assign({}, ...emptyFilters.map(({ dim }) => networkSetFilterPatch(dim, ALL_SET_FILTER))),
                     )
                   }
                 >

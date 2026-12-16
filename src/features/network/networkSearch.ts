@@ -11,6 +11,14 @@ import { asIncludeList, asStringList, setFilterFromLists } from '../../lib/searc
 
 export type NetworkSetFilterDimension = 'key' | 'outcome' | 'port' | 'targetHost'
 
+/** Chatty agent backends hidden until the user picks hosts. An explicit `targetHost_not=[]` shows them. */
+const DEFAULT_EXCLUDED_HOSTS: readonly string[] = ['api.anthropic.com', 'chatgpt.com']
+
+/** True when the URL has no host selection, so the default exclusions apply. */
+export function usesDefaultHostFilter(search: NetworkSearch): boolean {
+  return !search.targetHost && !search.targetHost_not && !search.hostExact
+}
+
 export type NetworkSearch = RequestTimeFilter & {
   ranges?: RequestInterval[]
   host?: string
@@ -57,7 +65,7 @@ export function validateNetworkSearch(search: Record<string, unknown>): NetworkS
     host: asString(search.host),
     hostExact: asString(search.host) && (search.hostExact === true || search.hostExact === 'true') ? true : undefined,
     targetHost: asIncludeList(search.targetHost),
-    targetHost_not: asStringList(search.targetHost_not),
+    targetHost_not: asIncludeList(search.targetHost_not),
     client: asString(search.client),
     key: asIncludeList(search.key),
     key_not: asStringList(search.key_not),
@@ -79,7 +87,9 @@ export function networkQueryFromSearch(search: NetworkSearch): NetworkQuery {
     host: search.host,
     hostExact: search.hostExact,
     client: search.client,
-    hostFilter: setFilterFromLists(search.targetHost, search.targetHost_not),
+    hostFilter: usesDefaultHostFilter(search)
+      ? { mode: 'exclude', values: DEFAULT_EXCLUDED_HOSTS }
+      : setFilterFromLists(search.targetHost, search.targetHost_not),
     keyFilter: setFilterFromLists(search.key, search.key_not),
     outcomeFilter: setFilterFromLists(search.outcome, search.outcome_not),
     portFilter: setFilterFromLists(search.port, search.port_not),

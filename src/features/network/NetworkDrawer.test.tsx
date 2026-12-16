@@ -87,7 +87,7 @@ it('uses the same interval for related results and View all, dropping unrelated 
   )
   fireEvent.click(screen.getByRole('button', { name: 'Client' }))
   fireEvent.click(screen.getByRole('button', { name: 'View all 2' }))
-  expect(props.onReplaceFilters).toHaveBeenCalledWith({ ...time, client: row.clientHost })
+  expect(props.onReplaceFilters).toHaveBeenCalledWith({ ...time, targetHost_not: [], client: row.clientHost })
 })
 
 it('prioritizes the denial reason and limits related results to denials for that key', () => {

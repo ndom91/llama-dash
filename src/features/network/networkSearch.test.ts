@@ -36,4 +36,19 @@ describe('validateNetworkSearch', () => {
     expect(query.hostFilter).toEqual({ mode: 'exclude', values: ['api.example.com'] })
     expect(query.portFilter).toEqual({ mode: 'exclude', values: [] })
   })
+
+  it('hides the default hosts until the user picks hosts', () => {
+    expect(networkQueryFromSearch(validateNetworkSearch({})).hostFilter).toEqual({
+      mode: 'exclude',
+      values: ['api.anthropic.com', 'chatgpt.com'],
+    })
+    expect(networkQueryFromSearch(validateNetworkSearch({ targetHost_not: [] })).hostFilter).toEqual({
+      mode: 'exclude',
+      values: [],
+    })
+    expect(networkQueryFromSearch(validateNetworkSearch({ host: 'chatgpt.com', hostExact: true })).hostFilter).toEqual({
+      mode: 'exclude',
+      values: [],
+    })
+  })
 })

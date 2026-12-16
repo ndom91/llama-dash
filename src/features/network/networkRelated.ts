@@ -20,7 +20,7 @@ export function defaultRelation(row: NetworkConnection): RelatedBy {
 
 /** Related rows and "View all" share a time window and histogram selection, independent of other filters. */
 export function relatedSpec(row: NetworkConnection, by: RelatedBy, { timeframe, from, to, ranges }: NetworkSearch) {
-  const search: NetworkSearch = { timeframe, from, to, ranges }
+  const search: NetworkSearch = { timeframe, from, to, ranges, targetHost_not: [] }
   if (by === 'host') {
     search.host = row.targetHost
     search.hostExact = true

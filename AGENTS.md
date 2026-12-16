@@ -428,7 +428,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     `retentionDays` (default 14). Row IDs are seeded from the tunnel's start time so
     the ID cursor matches the TIME column even though rows are written on close.
     The Network page (`/network`, `g w`) shares the Requests filter sidebar layout (host search plus outcome,
-    key, port and host multi-selects with facet counts), a five-cell stats strip (open
+    key, port and host multi-selects with facet counts; the host filter hides `api.anthropic.com` and `chatgpt.com` until a host selection is made, with `targetHost_not=[]` meaning all hosts), a five-cell stats strip (open
     tunnels from the in-process count), an ok/warn/err tunnel histogram reusing
     `LogTrafficChart` and `RequestsHistogram` (bucket selection writes `?ranges=` and leaves the bars
     unfiltered), a virtualized table with duration bars and live row highlights, and a 380px push drawer (`?net=`, full-screen
