@@ -64,7 +64,7 @@ it('labels proxy status and elapsed time, and keeps missing values out of the su
   expect(screen.getByText('CONNECT 200')).toBeTruthy()
   expect(screen.getByText(/\.012$/)).toBeTruthy()
   expect(screen.getByText('Total').nextElementSibling?.textContent).toBe('17ms')
-  expect(screen.getByText('TCP connect').nextElementSibling?.textContent).toBe('2ms')
+  expect(screen.getByText('Connect').nextElementSibling?.textContent).toBe('2ms')
   expect(screen.queryByText('User agent')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Filter by host' }))
   expect(props.onFilter).toHaveBeenCalledWith({ host: row.targetHost, hostExact: true })
@@ -99,7 +99,7 @@ it('prioritizes the denial reason and limits related results to denials for that
     />,
   )
   expect(screen.getByRole('region', { name: 'Reason' }).textContent).toContain('8443')
-  expect(screen.queryByText('TCP connect')).toBeNull()
+  expect(screen.queryByText('Connect')).toBeNull()
   expect(mock.related).toHaveBeenCalledWith(
     expect.objectContaining({
       outcomeFilter: { mode: 'include', values: ['denied'] },
@@ -113,7 +113,7 @@ it('shows TCP timing when the upstream connection failed', () => {
   render(
     <NetworkDrawer {...props} row={{ ...row, statusCode: 502, outcome: 'connect_failed', bytesUp: 0, bytesDown: 0 }} />,
   )
-  expect(screen.getByText('TCP connect').nextElementSibling?.textContent).toBe('2ms')
+  expect(screen.getByText('Connect').nextElementSibling?.textContent).toBe('2ms')
 })
 
 it('distinguishes a missing connection from a temporary failure', () => {

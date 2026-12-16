@@ -5,7 +5,7 @@ import { formatTunnelDuration } from './networkFormat'
 export function NetworkDrawerMetrics({ row }: { row: NetworkConnection }) {
   const metrics = [
     ['Total', formatTunnelDuration(row.durationMs)],
-    ['TCP connect', row.connectMs == null ? '—' : formatTunnelDuration(row.connectMs)],
+    ['Connect', row.connectMs == null ? '—' : formatTunnelDuration(row.connectMs)],
     ['↓ Down', formatBytes(row.bytesDown)],
     ['↑ Up', formatBytes(row.bytesUp)],
   ]
@@ -14,10 +14,10 @@ export function NetworkDrawerMetrics({ row }: { row: NetworkConnection }) {
       {metrics.map(([label, value]) => (
         <div
           key={label}
-          className="px-3 py-4 first:pl-5 max-[360px]:border-border max-[360px]:odd:border-r max-[360px]:odd:pl-5 max-[360px]:[&:nth-child(-n+2)]:border-b"
+          className="flex flex-col justify-between gap-1 px-3 py-4 first:pl-5 max-[360px]:border-border max-[360px]:odd:border-r max-[360px]:odd:pl-5 max-[360px]:[&:nth-child(-n+2)]:border-b"
         >
-          <dt className="text-[11px] text-fg-muted">{label}</dt>
-          <dd className="m-0 mt-1 text-[15px] text-fg tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+          <dt className="truncate text-[11px] text-fg-muted">{label}</dt>
+          <dd className="m-0 text-[15px] text-fg tabular-nums [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
     </dl>
