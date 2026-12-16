@@ -1,6 +1,7 @@
 import { Checkbox } from '../../components/Checkbox'
 import { ChartColumnStacked, Database, KeyRound, Monitor, Network, ShieldCheck, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useLocation } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { NumberInput } from '../../components/NumberInput'
 import { PageHeader } from '../../components/PageHeader'
 import { ThemeToggle } from '../../components/ThemeToggle'
@@ -55,6 +56,15 @@ export function SettingsPage() {
   const privacy = privacySettings.data
   const isPrivacyMutating = updatePrivacySettings.isPending
   const isMaintenanceMutating = pruneRequestLogs.isPending || compactDatabase.isPending
+  const hash = useLocation({ select: (location) => location.hash })
+  const sectionsAboveLoaded = !privacySettings.isPending && !passkeys.isPending
+
+  // The router's hash scroll can run before this page mounts behind the auth shell,
+  // so scroll here once the panels above have loaded and their height is final.
+  useEffect(() => {
+    if (!hash || !sectionsAboveLoaded) return
+    document.getElementById(hash)?.scrollIntoView({ block: 'start' })
+  }, [hash, sectionsAboveLoaded])
 
   async function addPasskey() {
     setPasskeyError(null)
