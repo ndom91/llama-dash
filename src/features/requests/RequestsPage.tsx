@@ -143,8 +143,17 @@ export function RequestsPage() {
     }),
     [filters, debouncedAttribution, search, showMcpRelays, sortKey, sortDir, timeframe, from, to, selectedRanges],
   )
-  const { data, error, isLoading, hasNextPage, fetchNextPage, isFetching, isFetchingNextPage, isFetchNextPageError } =
-    useRequestsList([], statusFilter, queryFilters)
+  const {
+    data,
+    error,
+    isLoading,
+    hasNextPage,
+    fetchNextPage,
+    isFetching,
+    isRefetching,
+    isFetchingNextPage,
+    isFetchNextPageError,
+  } = useRequestsList([], statusFilter, queryFilters)
 
   const histogramFilters = useMemo(
     () => ({ ...queryFilters, ranges: undefined, sortKey: undefined, sortDir: undefined }),
@@ -240,7 +249,7 @@ export function RequestsPage() {
       updateSearch(setFilterSearchPatch('model', { mode: modelFilter.mode, values: resolved }))
   }, [models, modelFilter, updateSearch])
 
-  const freshRowIds = useFreshRowIds(allRows, queryFilters)
+  const freshRowIds = useFreshRowIds(allRows, queryFilters, undefined, isRefetching)
   // Every filter change is a new query key, so isLoading flips back to true. Only the first load
   // gets the page skeleton; later loads keep the sidebar mounted and skip the reveal fade.
   const [hasLoaded, setHasLoaded] = useState(false)
