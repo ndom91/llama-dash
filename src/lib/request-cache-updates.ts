@@ -6,7 +6,7 @@ import type { RequestListQuery } from './request-query-data'
 import { REQUESTS_PAGE_SIZE, type RequestsList } from './request-query-data'
 import { requestMatchesIntervals, requestMatchesTimeframe } from './request-timeframe'
 import { compareRequests, requestCursor } from './request-sort'
-import type { ApiRequest, RequestPayloadsSchema } from './schemas/request'
+import type { ApiRequest, RequestFilterOptionsSchema, RequestPayloadsSchema } from './schemas/request'
 
 export function trimInactiveRequestPayloads(client: QueryClient) {
   const queries = client
@@ -29,67 +29,97 @@ export function trimInactiveRequestPayloads(client: QueryClient) {
   }
 }
 
-export function updateRequestsListCache(client: QueryClient, request: ApiRequest) {
-  client.setQueryData<{ models: string[]; keys: string[]; hosts: string[]; systemKeys: string[] }>(
-    qk.requestFilterOptions,
-    (old) => {
-      if (!old) return old
-      const add = (values: string[], value: string | null) =>
-        value && !values.includes(value) ? [...values, value].sort() : values
-      const models = add(old.models, request.model)
-      const keys = add(old.keys, request.keyName)
-      const hosts = add(old.hosts, request.clientHost)
-      return models === old.models && keys === old.keys && hosts === old.hosts ? old : { ...old, models, keys, hosts }
-    },
-  )
-  const minute = Math.floor(Date.parse(request.startedAt) / 60_000) * 60_000
-  const keys = [
-    qk.requestsList,
-    ...client
-      .getQueryCache()
-      .findAll({ queryKey: qk.requestsFilteredList })
-      .filter((query) => {
-        const minutes = query.queryKey[2]
-        const status = query.queryKey[3]
-        const filters = query.queryKey[4] as RequestListQuery | undefined
-        if (typeof minutes !== 'string' || (minutes && !minutes.split(',').includes(String(minute)))) return false
-        if (status === 'err' && request.statusCode < 400) return false
-        if (status === 'ok' && (request.statusCode < 200 || request.statusCode >= 400)) return false
-        if (!filters) return true
-        if (!requestMatchesTimeframe(request.startedAt, filters)) return false
-        if (!requestMatchesIntervals(Date.parse(request.startedAt), filters.ranges)) return false
-        if (!filters.includeMcp && isMcpRelayRequest(request)) return false
-        return applyRequestFilters([request], { ...filters, statusFilter: 'all' }).length > 0
-      })
-      .map((query) => query.queryKey),
-  ]
-  for (const key of keys) {
-    const query = client.getQueryCache().find({ queryKey: key, exact: true })
-    if (!query) continue
-    const apply = () =>
-      client.setQueryData<RequestsList>(key, (old) => {
-        if (!old?.pages.length || old.pages.some((page) => page.requests.some((row) => row.id === request.id)))
-          return old
-        const sort = key[4] as RequestListQuery | undefined
-        const retained = old.pages
-          .flatMap((page) => page.requests)
-          .filter((row) => !sort || requestMatchesTimeframe(row.startedAt, sort))
-        const rows = [request, ...retained].sort((a, b) => compareRequests(a, b, sort))
-        const capacity = old.pages.length * REQUESTS_PAGE_SIZE
-        const pages = old.pages.map((page, index) => {
-          const requests = rows.slice(index * REQUESTS_PAGE_SIZE, (index + 1) * REQUESTS_PAGE_SIZE)
-          const hasMore = index < old.pages.length - 1 || rows.length > capacity || page.nextCursor !== null
-          return {
-            ...page,
-            requests,
-            nextCursor: hasMore && requests.length ? requestCursor(requests[requests.length - 1], sort) : null,
-          }
+function matchingRequests(batch: ApiRequest[], key: readonly unknown[], now: number) {
+  const [, , minutes, status, filters] = key as [string, string, string?, string?, RequestListQuery?]
+  const selected = minutes ? new Set(minutes.split(',').map(Number)) : null
+  const matching = batch.filter((row) => {
+    if (status === 'err' && row.statusCode < 400) return false
+    if (status === 'ok' && (row.statusCode < 200 || row.statusCode >= 400)) return false
+    if (selected && !selected.has(Math.floor(Date.parse(row.startedAt) / 60_000) * 60_000)) return false
+    return (
+      !filters ||
+      ((filters.includeMcp || !isMcpRelayRequest(row)) &&
+        requestMatchesTimeframe(row.startedAt, filters, now) &&
+        requestMatchesIntervals(Date.parse(row.startedAt), filters.ranges))
+    )
+  })
+  return filters ? applyRequestFilters(matching, { ...filters, statusFilter: 'all' }) : matching
+}
+
+function mergePages(old: RequestsList, incoming: ApiRequest[], sort: RequestListQuery | undefined, now: number) {
+  const retained = old.pages
+    .flatMap((page) => page.requests)
+    .filter((row) => !sort || requestMatchesTimeframe(row.startedAt, sort, now))
+  const rows = new Map(retained.map((row) => [row.id, row]))
+  for (const row of incoming) if (!rows.has(row.id)) rows.set(row.id, row)
+  const ordered = [...rows.values()].sort((a, b) => compareRequests(a, b, sort))
+  const pages = old.pages.slice(0, Math.ceil(ordered.length / REQUESTS_PAGE_SIZE)).map((page, index) => {
+    const offset = index * REQUESTS_PAGE_SIZE
+    const requests = ordered.slice(offset, offset + REQUESTS_PAGE_SIZE)
+    const hasMore = ordered.length > offset + REQUESTS_PAGE_SIZE || old.pages.at(-1)?.nextCursor
+    return { ...page, requests, nextCursor: hasMore ? requestCursor(requests[requests.length - 1], sort) : null }
+  })
+  return {
+    pages,
+    pageParams: pages.map((_, index) => (index ? (pages[index - 1].nextCursor ?? undefined) : undefined)),
+  }
+}
+
+type FilterOptions = InferOutput<typeof RequestFilterOptionsSchema>
+
+function mergeOptions(old: FilterOptions, batch: ApiRequest[]) {
+  const add = (values: string[], field: 'model' | 'keyName' | 'clientHost') => {
+    const next = new Set(values)
+    for (const row of batch) if (row[field]) next.add(row[field])
+    return next.size === values.length ? values : [...next].sort()
+  }
+  const models = add(old.models, 'model')
+  const keys = add(old.keys, 'keyName')
+  const hosts = add(old.hosts, 'clientHost')
+  if (models !== old.models || keys !== old.keys || hosts !== old.hosts) return { ...old, models, keys, hosts }
+}
+
+function mergeRecent(old: ApiRequest[], batch: ApiRequest[], limit: number, includeMcp: boolean) {
+  const seen = new Set(old.map((row) => row.id))
+  const added = []
+  for (const row of batch) {
+    if ((!includeMcp && isMcpRelayRequest(row)) || seen.has(row.id)) continue
+    seen.add(row.id)
+    added.push(row)
+  }
+  if (added.length) return [...added.reverse(), ...old].slice(0, limit)
+}
+
+const liveKinds = new Set<unknown>([
+  qk.requestsList[1],
+  qk.requestsFilteredList[1],
+  qk.requestsRecentRoot[1],
+  qk.requestFilterOptions[1],
+])
+
+export function updateRequestsListCache(client: QueryClient, batch: ApiRequest[]) {
+  for (const query of client.getQueryCache().findAll({ queryKey: qk.requests })) {
+    const key = query.queryKey
+    const kind = key[1]
+    if (!liveKinds.has(kind)) continue
+    const apply = () => {
+      if (!query.isActive() || query.state.status === 'error') return query.invalidate()
+      if (kind === qk.requestFilterOptions[1]) {
+        client.setQueryData<FilterOptions>(key, (old) => old && mergeOptions(old, batch))
+      } else if (kind === qk.requestsRecentRoot[1]) {
+        client.setQueryData<ApiRequest[]>(
+          key,
+          (old) => old && mergeRecent(old, batch, key[2] as number, key[3] === true),
+        )
+      } else {
+        const now = Date.now()
+        const incoming = matchingRequests(batch, key, now)
+        if (!incoming.length) return
+        client.setQueryData<RequestsList>(key, (old) => {
+          if (old?.pages.length) return mergePages(old, incoming, key[4] as RequestListQuery | undefined, now)
         })
-        return {
-          pages,
-          pageParams: pages.map((_, index) => (index === 0 ? undefined : (pages[index - 1].nextCursor ?? undefined))),
-        }
-      })
+      }
+    }
     // An in-flight page fetch would overwrite a synchronous cache edit.
     if (query.state.fetchStatus === 'fetching' && query.promise) void query.promise.then(apply, apply)
     else apply()

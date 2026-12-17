@@ -1,4 +1,3 @@
-import type { QueryClient } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { BaseIssue, BaseSchema } from 'valibot'
@@ -19,7 +18,7 @@ import { appendSystemTelemetryPoint } from './system-telemetry-cache'
 
 const RequestCompletedEventSchema = v.object({ request: ApiRequestSchema })
 const REQUEST_STATS_INVALIDATE_MS = 1_000
-const NETWORK_BATCH_MS = 250
+const LIVE_BATCH_MS = 250
 const AGGREGATES_INVALIDATE_MS = 5_000
 // Ignore quick alt-tabs; only resync after the tab was hidden long enough for
 // the browser to throttle or drop the event stream.
@@ -36,24 +35,6 @@ function parseEventData<T extends AnySchema>(schema: T, event: MessageEvent): v.
   }
 }
 
-function updateRecentRequestCaches(queryClient: QueryClient, request: ApiRequest) {
-  for (const query of queryClient.getQueryCache().findAll({ queryKey: qk.requestsRecentRoot })) {
-    const queryKey = query.queryKey
-    if (typeof queryKey[2] !== 'number') continue
-    const limit = queryKey[2]
-    const includeMcp = queryKey[3] === true
-    queryClient.setQueryData<Array<ApiRequest>>(queryKey, (old) => {
-      if (!includeMcp && isMcpRelayRequest(request)) return old
-      if (!old || old.some((row) => row.id === request.id)) return old
-      return [request, ...old].slice(0, limit)
-    })
-  }
-}
-
-function isMcpRelayRequest(request: ApiRequest): boolean {
-  return request.requestClass === 'mcp_relay'
-}
-
 export function useAdminEvents() {
   const queryClient = useQueryClient()
 
@@ -63,6 +44,8 @@ export function useAdminEvents() {
     let hiddenAt: number | null = null
     let requestAggregatesTimer: ReturnType<typeof setTimeout> | null = null
     let requestStatsTimer: ReturnType<typeof setTimeout> | null = null
+    let requestTimer: ReturnType<typeof setTimeout> | null = null
+    let requestBatch: ApiRequest[] = []
     let networkTimer: ReturnType<typeof setTimeout> | null = null
     let networkAggregatesTimer: ReturnType<typeof setTimeout> | null = null
     let networkBatch: NetworkConnection[] = []
@@ -80,7 +63,7 @@ export function useAdminEvents() {
           networkTimer = null
           if (networkBatch.length) updateNetworkLists(queryClient, networkBatch)
           networkBatch = []
-        }, NETWORK_BATCH_MS)
+        }, LIVE_BATCH_MS)
       if (!networkAggregatesTimer)
         networkAggregatesTimer = setTimeout(() => {
           networkAggregatesTimer = null
@@ -108,12 +91,18 @@ export function useAdminEvents() {
           queryClient.invalidateQueries({ queryKey: qk.requestCount })
         }, AGGREGATES_INVALIDATE_MS)
       if (!data) {
+        requestBatch = []
         invalidateRequestLists(queryClient)
         return
       }
 
-      updateRecentRequestCaches(queryClient, data.request)
-      updateRequestsListCache(queryClient, data.request)
+      requestBatch.push(data.request)
+      if (!requestTimer)
+        requestTimer = setTimeout(() => {
+          requestTimer = null
+          if (requestBatch.length) updateRequestsListCache(queryClient, requestBatch)
+          requestBatch = []
+        }, LIVE_BATCH_MS)
     }
 
     const invalidateModels = () => {
@@ -123,6 +112,7 @@ export function useAdminEvents() {
     }
 
     const invalidateKeyNames = () => {
+      requestBatch = []
       networkBatch = []
       invalidateRequestKeyNames(queryClient)
     }
@@ -145,6 +135,7 @@ export function useAdminEvents() {
     // Events are not replayed, so anything published while the stream was down
     // is missing from the SSE-fed caches. Refetch whatever is currently mounted.
     const resync = () => {
+      requestBatch = []
       networkBatch = []
       resyncLiveQueries(queryClient)
     }
@@ -189,6 +180,7 @@ export function useAdminEvents() {
       events.close()
       if (requestStatsTimer) clearTimeout(requestStatsTimer)
       if (requestAggregatesTimer) clearTimeout(requestAggregatesTimer)
+      if (requestTimer) clearTimeout(requestTimer)
       if (networkTimer) clearTimeout(networkTimer)
       if (networkAggregatesTimer) clearTimeout(networkAggregatesTimer)
     }
