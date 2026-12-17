@@ -50,7 +50,7 @@ export const requestRoutes: Route[] = [
       const limit = params.get('limit')
       if (limit !== null && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 20))
         return error(400, 'Invalid session limit')
-      const session = listRequestSession(match[1], cursor, order, limit === null ? 20 : Number(limit))
+      const session = await listRequestSession(match[1], cursor, order, limit === null ? 20 : Number(limit))
       if (!session) return error(404, `Request ${match[1]} not found`)
       return json(200, session, { noStore: true })
     },
@@ -68,7 +68,7 @@ export const requestRoutes: Route[] = [
     method: 'GET',
     pattern: /^\/api\/requests\/([a-zA-Z0-9_]+)\/payloads$/,
     handler: async (_request, match) => {
-      const payloads = getRequestPayloadsById(match[1])
+      const payloads = await getRequestPayloadsById(match[1])
       if (!payloads) return error(404, `Request ${match[1]} not found`)
       return json(200, payloads, { noStore: true })
     },

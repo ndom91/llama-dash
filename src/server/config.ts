@@ -10,7 +10,7 @@ const parseBool = (v: string | undefined, fallback: boolean): boolean => {
   return /^(1|true|yes)$/i.test(v)
 }
 
-const parseMs = (v: string | undefined, fallback: number): number => {
+const parseNonNegative = (v: string | undefined, fallback: number): number => {
   if (v == null) return fallback
   const n = Number(v)
   return Number.isFinite(n) && n >= 0 ? n : fallback
@@ -22,6 +22,7 @@ export const config = {
   inferenceInsecure: parseBool(process.env.INFERENCE_INSECURE, false),
   inferenceConfigFile: process.env.INFERENCE_CONFIG_FILE ?? '',
   databasePath: process.env.DATABASE_PATH ?? 'data/dash.db',
+  payloadCompressionMinBytes: parseNonNegative(process.env.PAYLOAD_COMPRESSION_MIN_BYTES, 4096),
   authSecret: process.env.BETTER_AUTH_SECRET ?? '',
   authUrl: process.env.BETTER_AUTH_URL ? stripTrailingSlash(process.env.BETTER_AUTH_URL) : '',
   internalOrigin: process.env.INTERNAL_ORIGIN ? stripTrailingSlash(process.env.INTERNAL_ORIGIN) : '',
@@ -29,8 +30,8 @@ export const config = {
   // Upstream fetch timeouts (ms). 0 disables. Headers timeout must be generous
   // for long non-streaming jobs (e.g. image gen) that send no response headers
   // until the full result is rendered. Defaults to 10 min headers / no body cap.
-  upstreamHeadersTimeoutMs: parseMs(process.env.UPSTREAM_HEADERS_TIMEOUT_MS, 600_000),
-  upstreamBodyTimeoutMs: parseMs(process.env.UPSTREAM_BODY_TIMEOUT_MS, 0),
+  upstreamHeadersTimeoutMs: parseNonNegative(process.env.UPSTREAM_HEADERS_TIMEOUT_MS, 600_000),
+  upstreamBodyTimeoutMs: parseNonNegative(process.env.UPSTREAM_BODY_TIMEOUT_MS, 0),
   metricsToken: process.env.METRICS_TOKEN ?? null,
 }
 

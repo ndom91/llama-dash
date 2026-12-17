@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { blob, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import type { NetworkDenialReason, NetworkOutcome } from '../../lib/schemas/network.ts'
 
 export const requests = sqliteTable(
@@ -78,6 +78,8 @@ export const requestPayloads = sqliteTable(
     requestBody: text('request_body'),
     responseHeaders: text('response_headers'),
     responseBody: text('response_body'),
+    requestBodyZstd: blob('request_body_zstd', { mode: 'buffer' }),
+    responseBodyZstd: blob('response_body_zstd', { mode: 'buffer' }),
   },
   (table) => [index('idx_request_payloads_started_at').on(table.startedAt)],
 )

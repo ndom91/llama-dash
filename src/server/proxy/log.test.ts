@@ -41,6 +41,7 @@ vi.mock('../pricing.ts', () => ({
 
 vi.mock('./recent-bodies.ts', () => ({
   storeRecentBodies: vi.fn(),
+  getRecentBodies: () => null,
 }))
 
 import {
@@ -50,6 +51,8 @@ import {
   resetRequestLogQueueForTest,
   writeRequestLog,
 } from './log'
+import { getRequestPayloadsById } from '../admin/requests'
+import * as codec from '../payload-codec'
 import { storeRecentBodies } from './recent-bodies'
 
 function row(overrides: Partial<RequestLogInput> = {}): RequestLogInput {
@@ -133,6 +136,54 @@ describe('request log queue', () => {
       expect(vi.getTimerCount()).toBe(0)
     } finally {
       resetRequestLogQueueForTest()
+      vi.useRealTimers()
+    }
+  })
+
+  it('compresses after truncation and serves mixed plain and compressed captures', async () => {
+    settingsMock.maxBytes = 5000
+    const requestBody = '界'.repeat(5000)
+    writeRequestLog(row({ requestBody, responseBody: 'small', requestHeaders: '{}' }))
+    await vi.waitFor(() => expect(getRequestLogQueueStats().queued).toBe(0))
+    const [saved] = persisted()
+    expect(saved).toMatchObject({ requestBody: null, responseBody: 'small', responseBodyZstd: null })
+    expect(saved.requestBodyZstd!.length).toBeLessThan(5000)
+    const body = await getRequestPayloadsById(saved.id)
+    expect(body).toMatchObject({ requestHeaders: '{}', responseBody: 'small' })
+    expect(body!.requestBody).toMatch(/^界+\n\.\.\.\[truncated \d+ bytes\]$/)
+    expect(Buffer.byteLength(body!.requestBody!)).toBeLessThanOrEqual(5000)
+    expect(storeRecentBodies).toHaveBeenCalledWith(saved.id, { requestBody, responseBody: 'small' })
+  })
+
+  it('skips disabled compression and keeps text if compression costs more', async () => {
+    const body = { requestBody: 'a'.repeat(5000), responseBody: 'x', requestBodyZstd: null, responseBodyZstd: null }
+    await codec.compressBodies(body, 0)
+    expect(body.requestBodyZstd).toBeNull()
+    await codec.compressBodies(body, 1)
+    expect(body.responseBody).toBe('x')
+    expect(body.responseBodyZstd).toBeNull()
+    expect(body.requestBodyZstd).not.toBeNull()
+  })
+
+  it.each(['shutdown', 'disable capture'])('handles %s during compression', async (action) => {
+    vi.useFakeTimers()
+    const pending = Promise.resolve()
+    const compress = vi.spyOn(codec, 'compressBodies').mockReturnValueOnce(pending)
+    try {
+      const requestBody = 'a'.repeat(5000)
+      writeRequestLog(row({ requestBody }))
+      vi.advanceTimersByTime(25)
+      expect(compress).toHaveBeenCalledOnce()
+      expect(getRequestLogQueueStats().queuedBytes).toBeGreaterThan(5000)
+      if (action === 'shutdown') flushRequestLogQueue()
+      else settingsMock.maxBytes = 0
+      await pending
+      expect(persisted()).toEqual([
+        expect.objectContaining({ requestBody: action === 'shutdown' ? requestBody : null, requestBodyZstd: null }),
+      ])
+      expect(getRequestLogQueueStats()).toMatchObject({ queued: 0, queuedBytes: 0, dropped: 0 })
+    } finally {
+      compress.mockRestore()
       vi.useRealTimers()
     }
   })

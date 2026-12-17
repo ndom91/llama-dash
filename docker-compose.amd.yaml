@@ -31,6 +31,7 @@ services:
       INFERENCE_BASE_URL: http://llama-swap:8080
       INFERENCE_CONFIG_FILE: /config/config.yaml
       DATABASE_PATH: /data/dash.db
+      PAYLOAD_COMPRESSION_MIN_BYTES: ${PAYLOAD_COMPRESSION_MIN_BYTES:-4096}
     volumes:
       # Keep the config directory mounted: llama-dash writes config.yaml via atomic rename.
       - ./config:/config

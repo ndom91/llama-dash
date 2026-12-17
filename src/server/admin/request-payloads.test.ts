@@ -29,31 +29,38 @@ it('does not select payload or header columns for metadata', () => {
   const metadata = getRequestMetadataById('req_test')
   const columns = mocks.select.mock.calls[0][0]
   expect(columns.id).toBe(getTableColumns(requests).id)
-  for (const field of ['requestBody', 'responseBody', 'requestHeaders', 'responseHeaders']) {
+  for (const field of [
+    'requestBody',
+    'responseBody',
+    'requestHeaders',
+    'responseHeaders',
+    'requestBodyZstd',
+    'responseBodyZstd',
+  ]) {
     expect(columns).not.toHaveProperty(field)
     expect(metadata).not.toHaveProperty(field)
   }
 })
 
-it('loads payloads independently and retains recent full bodies', () => {
+it('loads payloads independently and retains recent full bodies', async () => {
   row({ requestHeaders: null, requestBody: 'truncated', responseHeaders: null, responseBody: null })
   storeRecentBodies('req_test', { requestBody: 'full request', responseBody: 'full response' })
-  expect(getRequestPayloadsById('req_test')).toEqual({
+  expect(await getRequestPayloadsById('req_test')).toEqual({
     requestHeaders: null,
     requestBody: 'full request',
     responseHeaders: null,
     responseBody: 'full response',
   })
-  expect(Object.keys(mocks.select.mock.calls[0][0])).toHaveLength(4)
+  expect(Object.keys(mocks.select.mock.calls[0][0])).toHaveLength(6)
 })
 
-it('returns missing independently for deleted requests', () => {
+it('returns missing independently for deleted requests', async () => {
   row(undefined)
   expect(getRequestMetadataById('req_deleted')).toBeNull()
-  expect(getRequestPayloadsById('req_deleted')).toBeNull()
+  expect(await getRequestPayloadsById('req_deleted')).toBeNull()
 })
 
-it('maps metadata routing and timing fields alongside payloads that prefer recent bodies', () => {
+it('maps metadata routing and timing fields alongside payloads that prefer recent bodies', async () => {
   row({
     id: 'req_test',
     startedAt: new Date(),
@@ -69,7 +76,7 @@ it('maps metadata routing and timing fields alongside payloads that prefer recen
   })
   storeRecentBodies('req_test', { requestBody: 'full request', responseBody: 'full response' })
   const metadata = getRequestMetadataById('req_test')
-  const payloads = getRequestPayloadsById('req_test')
+  const payloads = await getRequestPayloadsById('req_test')
   expect(mocks.select).toHaveBeenCalledTimes(2)
   expect(metadata).toMatchObject({ id: 'req_test', routingRequestedModel: 'original', streamCloseMs: 5 })
   expect(payloads).toEqual({

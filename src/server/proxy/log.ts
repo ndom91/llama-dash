@@ -5,6 +5,8 @@ import { publishAdminEvent } from '../admin/events.ts'
 import { toRequestRow } from '../admin/requests.ts'
 import { getPrivacySettings } from '../admin/settings.ts'
 import { db, schema, sqliteDb } from '../db/index.ts'
+import { config } from '../config.ts'
+import { compressBodies } from '../payload-codec.ts'
 import { recordModelActivity } from '../model-activity.ts'
 import { recordRequestStats } from '../request-stats.ts'
 import { computeCostUsd } from '../pricing.ts'
@@ -128,8 +130,24 @@ export function resetRequestLogQueueForTest() {
   droppedPayloads = 0
 }
 
-function flushNextBatch() {
-  flushBatch()
+async function flushNextBatch() {
+  // Leave the original entries charged to the queue until compression finishes.
+  // Shutdown can drain them as plain text while native work is still in flight.
+  const first = queue[0]
+  const entries = queue.slice(0, BATCH_SIZE)
+  let prepared: ReturnType<typeof prepareBatch> | undefined
+  try {
+    prepared = prepareBatch(entries.map((entry) => entry.row))
+    for (const { payload } of prepared.batch) {
+      if (payload) await compressBodies(payload, config.payloadCompressionMinBytes)
+      if (queue[0] !== first) return
+    }
+  } catch {
+    // The usual write path retries individual rows if preparation fails.
+    prepared = undefined
+  }
+  if (queue[0] !== first) return
+  flushBatch(entries.length, prepared)
   flushTimer = undefined
   // Keep the immediate referenced so idle servers don't wait for unrelated I/O.
   continuation = queue.length ? setImmediate(flushNextBatch) : undefined
@@ -141,13 +159,13 @@ export function flushRequestLogQueue() {
   cancelScheduledFlush()
 }
 
-function flushBatch() {
-  const batch = queue.splice(0, BATCH_SIZE).map(({ row, bytes }) => {
+function flushBatch(count = BATCH_SIZE, prepared?: ReturnType<typeof prepareBatch>) {
+  const batch = queue.splice(0, count).map(({ row, bytes }) => {
     queuedBytes -= bytes
     return row
   })
   try {
-    writeBatch(batch)
+    writeBatch(batch, prepared)
   } catch (err) {
     // A failed transaction rolled back the whole batch. Isolate bad rows.
     if (batch.length === 1) {
@@ -179,7 +197,9 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
   const successfulRelay = row.requestClass === 'mcp_relay' && row.statusCode < 400 && row.error == null
   const capture = !successfulRelay || persistMcp
   const { requestBody, responseBody, requestHeaders, responseHeaders, ...metadata } = row
-  const payload = {
+  const payload: Omit<typeof schema.requestPayloads.$inferSelect, 'requestId' | 'startedAt'> = {
+    requestBodyZstd: null,
+    responseBodyZstd: null,
     requestBody: capture ? truncateBody(requestBody, maxBytes) : null,
     responseBody: capture ? truncateBody(responseBody, maxBytes) : null,
     requestHeaders: capture ? requestHeaders : null,
@@ -205,9 +225,20 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
 
 let insertPayload: ReturnType<typeof sqliteDb.prepare> | undefined
 
-function writeBatch(rows: RequestLogInput[]) {
-  const privacy = getPrivacySettings()
+function prepareBatch(rows: RequestLogInput[], privacy = getPrivacySettings()) {
   const batch = rows.map((row) => prepareLog(row, privacy.maxStoredBodyBytes, privacy.mcpRelayPersistSuccessBodies))
+  return { batch, privacy }
+}
+
+function writeBatch(rows: RequestLogInput[], prepared?: ReturnType<typeof prepareBatch>) {
+  const privacy = getPrivacySettings()
+  // Capture limits may have changed while native compression was in progress.
+  const batch =
+    prepared &&
+    prepared.privacy.maxStoredBodyBytes === privacy.maxStoredBodyBytes &&
+    prepared.privacy.mcpRelayPersistSuccessBodies === privacy.mcpRelayPersistSuccessBodies
+      ? prepared.batch
+      : prepareBatch(rows, privacy).batch
   insert ??= prepareInsert()
   const statement = insert
   sqliteDb.transaction(() => {
@@ -216,8 +247,8 @@ function writeBatch(rows: RequestLogInput[]) {
       statement.run(record)
       if (payload) {
         insertPayload ??= sqliteDb.prepare(`insert into request_payloads
-          (request_id,started_at,request_headers,request_body,response_headers,response_body)
-          values (@id,@startedAt,@requestHeaders,@requestBody,@responseHeaders,@responseBody)`)
+          (request_id,started_at,request_headers,request_body,response_headers,response_body,request_body_zstd,response_body_zstd)
+          values (@id,@startedAt,@requestHeaders,@requestBody,@responseHeaders,@responseBody,@requestBodyZstd,@responseBodyZstd)`)
         insertPayload.run({ id: record.id, startedAt: record.startedAt.getTime(), ...payload })
       }
       if (record.requestClass === 'inference') {

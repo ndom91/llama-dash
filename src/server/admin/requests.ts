@@ -32,6 +32,7 @@ import type { ApiKeyStats } from '../../lib/schemas/api-key.ts'
 import type { ApiHistogramBucket, ApiRequest } from '../../lib/schemas/request'
 import { db, schema, sqliteDb } from '../db/index.ts'
 import { getRequestStats as snapshotRequestStats } from '../request-stats.ts'
+import { readBodies } from '../payload-codec.ts'
 import { getRecentBodies } from '../proxy/recent-bodies.ts'
 import { getApiKeyName, getApiKeyNameMap } from './api-keys.ts'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
@@ -471,19 +472,11 @@ function toRequestMetadata(row: typeof schema.requests.$inferSelect, keyName: st
   }
 }
 
-function toRequestPayloads(
-  row: Pick<
-    typeof schema.requestPayloads.$inferSelect,
-    'requestBody' | 'responseBody' | 'requestHeaders' | 'responseHeaders'
-  >,
-  recent: ReturnType<typeof getRecentBodies>,
-) {
-  return {
-    requestHeaders: row.requestHeaders,
-    responseHeaders: row.responseHeaders,
-    requestBody: recent?.requestBody ?? row.requestBody,
-    responseBody: recent?.responseBody ?? row.responseBody,
-  }
+const bodyColumns = {
+  requestBody: schema.requestPayloads.requestBody,
+  responseBody: schema.requestPayloads.responseBody,
+  requestBodyZstd: schema.requestPayloads.requestBodyZstd,
+  responseBodyZstd: schema.requestPayloads.responseBodyZstd,
 }
 
 export function getRequestMetadataById(id: string) {
@@ -493,24 +486,27 @@ export function getRequestMetadataById(id: string) {
   return toRequestMetadata(row, row.keyId ? getApiKeyName(row.keyId) : null)
 }
 
-export function getRequestPayloadsById(id: string) {
+export async function getRequestPayloadsById(id: string) {
   const row = db
     .select({
       requestHeaders: schema.requestPayloads.requestHeaders,
-      requestBody: schema.requestPayloads.requestBody,
       responseHeaders: schema.requestPayloads.responseHeaders,
-      responseBody: schema.requestPayloads.responseBody,
+      ...bodyColumns,
     })
     .from(schema.requests)
     .leftJoin(schema.requestPayloads, eq(schema.requestPayloads.requestId, schema.requests.id))
     .where(eq(schema.requests.id, id))
     .get()
   if (!row) return null
-  return toRequestPayloads(row, getRecentBodies(id))
+  return {
+    requestHeaders: row.requestHeaders,
+    responseHeaders: row.responseHeaders,
+    ...(await readBodies(row, getRecentBodies(id))),
+  }
 }
 
 // Older rows can still be associated when their captured headers survived retention.
-export function listRequestSession(id: string, cursor?: string, order: 'asc' | 'desc' = 'asc', limit = 20) {
+export async function listRequestSession(id: string, cursor?: string, order: 'asc' | 'desc' = 'asc', limit = 20) {
   const anchor = db
     .select({ sessionId: schema.requests.sessionId, headers: schema.requestPayloads.requestHeaders })
     .from(schema.requests)
@@ -580,8 +576,7 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
           .select({
             ...requestSummaryColumns,
             keyId: schema.requests.keyId,
-            requestBody: schema.requestPayloads.requestBody,
-            responseBody: schema.requestPayloads.responseBody,
+            ...bodyColumns,
             requestHeaders: schema.requestPayloads.requestHeaders,
           })
           .from(schema.requests)
@@ -589,12 +584,13 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
           .where(inArray(schema.requests.id, fetchedIds))
           .all()
   const rowMap = new Map(rows.map((row) => [row.id, row]))
+  const bodies = new Map<string, Awaited<ReturnType<typeof readBodies>>>()
+  for (const row of rows) bodies.set(row.id, await readBodies(row, getRecentBodies(row.id)))
   const keyMap = getApiKeyNameMap()
   return {
     sessionId,
     requests: page.map((id) => {
       const row = rowMap.get(id)!
-      const recent = getRecentBodies(id)
       let clientUserAgent: string | null = null
       if (row.requestHeaders) {
         try {
@@ -605,17 +601,13 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
       return {
         ...toRequestRow(row, row.keyId ? (keyMap.get(row.keyId) ?? null) : null),
         clientUserAgent,
-        payloads: {
-          requestBody: recent?.requestBody ?? row.requestBody,
-          responseBody: recent?.responseBody ?? row.responseBody,
-        },
+        payloads: bodies.get(row.id)!,
       }
     }),
     nextCursor: ids.length > limit ? `${entries[limit - 1].startedAt}:${entries[limit - 1].id}` : null,
     olderContext: contextId
       ? (() => {
           const row = rowMap.get(contextId)!
-          const recent = getRecentBodies(contextId)
           return {
             id: row.id,
             statusCode: row.statusCode,
@@ -625,10 +617,7 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
             endpoint: row.endpoint,
             cacheReadTokens: row.cacheReadTokens,
             cacheCreationTokens: row.cacheCreationTokens,
-            payloads: {
-              requestBody: recent?.requestBody ?? row.requestBody,
-              responseBody: recent?.responseBody ?? row.responseBody,
-            },
+            payloads: bodies.get(row.id)!,
           }
         })()
       : null,

@@ -379,6 +379,13 @@
       "when": 1797523358332,
       "tag": "0053_request_payloads",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1797523556429,
+      "tag": "0054_compressed_bodies",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { zstdCompressSync } from 'node:zlib'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { expect, it, vi } from 'vitest'
 import * as schema from '../db/schema'
@@ -26,27 +27,31 @@ it('finds retained legacy headers and paginates exact session matches before ret
       'insert into request_payloads(request_id,started_at,request_headers) select id,started_at,? from requests where id in (?, ?)',
     )
     .run('{"session-id":"session-a"}', 'req_010', 'req_021')
+  sqlite
+    .prepare('insert into request_payloads (request_id, started_at, response_body_zstd) values (?,?,?)')
+    .run('req_001', 1, zstdCompressSync('compressed 🌍'))
   const { listRequestSession } = await import('./requests')
   const { requestRoutes } = await import('./routes/requests')
   const { storeRecentBodies, clearRecentBodiesForTest } = await import('../proxy/recent-bodies')
   storeRecentBodies('req_000', { requestBody: 'recent', responseBody: null })
   try {
-    const first = listRequestSession('req_000')!
+    const first = (await listRequestSession('req_000'))!
     expect(first.sessionId).toBe('session-a')
     expect(first.requests).toHaveLength(20)
     expect(first.requests[0].payloads.requestBody).toBe('recent')
+    expect(first.requests[1].payloads.responseBody).toBe('compressed 🌍')
     expect(first.requests[0].clientUserAgent).toBe('claude-cli/2.1')
     expect(first.requests.map((row) => row.id)).toContain('req_010')
-    const small = listRequestSession('req_000', undefined, 'asc', 4)!
+    const small = (await listRequestSession('req_000', undefined, 'asc', 4))!
     expect(small.requests.map((row) => row.id)).toEqual(['req_000', 'req_001', 'req_002', 'req_003'])
-    expect(listRequestSession('req_000', small.nextCursor!, 'asc', 4)!.requests[0].id).toBe('req_004')
-    const smallNewest = listRequestSession('req_000', undefined, 'desc', 4)!
+    expect((await listRequestSession('req_000', small.nextCursor!, 'asc', 4))!.requests[0].id).toBe('req_004')
+    const smallNewest = (await listRequestSession('req_000', undefined, 'desc', 4))!
     expect(smallNewest.requests.map((row) => row.id)).toEqual(['req_021', 'req_020', 'req_019', 'req_018'])
     expect(smallNewest.olderContext?.id).toBe('req_017')
-    const second = listRequestSession('req_000', first.nextCursor!)!
+    const second = (await listRequestSession('req_000', first.nextCursor!))!
     expect(second.requests.map((row) => row.id)).toEqual(['req_020', 'req_021'])
     expect(second.nextCursor).toBeNull()
-    const newest = listRequestSession('req_000', undefined, 'desc')!
+    const newest = (await listRequestSession('req_000', undefined, 'desc'))!
     expect(newest.requests.map((row) => row.id)).toEqual(
       Array.from({ length: 20 }, (_, i) => `req_${String(21 - i).padStart(3, '0')}`),
     )
@@ -60,9 +65,9 @@ it('finds retained legacy headers and paginates exact session matches before ret
       endpoint: '/v1/chat/completions',
       cacheReadTokens: null,
       cacheCreationTokens: null,
-      payloads: { requestBody: null, responseBody: null },
+      payloads: { requestBody: null, responseBody: 'compressed 🌍' },
     })
-    const older = listRequestSession('req_000', newest.nextCursor!, 'desc')!
+    const older = (await listRequestSession('req_000', newest.nextCursor!, 'desc'))!
     expect(older.requests.map((row) => row.id)).toEqual(['req_001', 'req_000'])
     expect(older.nextCursor).toBeNull()
     const route = requestRoutes.find((entry) => entry.pattern.test('/api/requests/req_000/session'))!
@@ -76,7 +81,7 @@ it('finds retained legacy headers and paginates exact session matches before ret
       400,
     )
 
-    expect(listRequestSession('missing')).toBeNull()
+    expect(await listRequestSession('missing')).toBeNull()
     insertTestRequests(
       sqlite,
       Array.from({ length: 25 }, (_, i) => ({
@@ -85,7 +90,7 @@ it('finds retained legacy headers and paginates exact session matches before ret
         sessionId: 'session-b',
       })),
     )
-    const page = listRequestSession('reordered_24', undefined, 'asc')!
+    const page = (await listRequestSession('reordered_24', undefined, 'asc'))!
     const expected = Array.from({ length: 25 }, (_, i) => ({
       id: `reordered_${String(24 - i).padStart(2, '0')}`,
       startedAt: Math.floor(i / 2) * 1000,
@@ -94,12 +99,14 @@ it('finds retained legacy headers and paginates exact session matches before ret
       .map((row) => row.id)
     expect(page.requests.map((row) => row.id)).toEqual(expected.slice(0, 20))
     const legacyCursor = page.requests[19].id
-    expect(listRequestSession('reordered_24', legacyCursor)!.requests.map((row) => row.id)).toEqual(expected.slice(20))
-    sqlite.prepare('delete from requests where id = ?').run(legacyCursor)
-    expect(listRequestSession('reordered_24', page.nextCursor!)!.requests.map((row) => row.id)).toEqual(
+    expect((await listRequestSession('reordered_24', legacyCursor))!.requests.map((row) => row.id)).toEqual(
       expected.slice(20),
     )
-    const descending = listRequestSession('reordered_24', undefined, 'desc')!
+    sqlite.prepare('delete from requests where id = ?').run(legacyCursor)
+    expect((await listRequestSession('reordered_24', page.nextCursor!))!.requests.map((row) => row.id)).toEqual(
+      expected.slice(20),
+    )
+    const descending = (await listRequestSession('reordered_24', undefined, 'desc'))!
     expect(descending.requests.map((row) => row.id)).toEqual(
       expected
         .filter((id) => id !== legacyCursor)
