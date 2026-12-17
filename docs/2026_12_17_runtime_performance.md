@@ -81,3 +81,9 @@ The payload budget defaults to 30 GiB. It covers the actual stored bytes of requ
 Maintenance checks the budget every minute and during manual and hourly retention. Usage can temporarily exceed the limit. When over budget it removes whole captures, oldest successes first and then oldest failures, stopping as soon as the remaining captures fit. Metadata and usage totals survive. Lowering the budget can permanently remove captures before their age limit.
 
 Fresh databases enable incremental vacuum automatically. Existing databases retain their vacuum mode until an administrator selects **Compact**. Back up first and allow up to twice the database size in additional free space. During this one-time conversion the full rewrite pauses dashboard and proxy traffic. System shows the resulting mode. Maintenance reclaims up to 1 MiB of pages every ten seconds while the inference proxy and log queue are idle, keeping 64 MiB for reuse. Checkpoints make the smaller file size visible on disk.
+
+## Capture age limits
+
+All ages run from the request start. The default policy keeps the originally captured bodies for three days. Until day seven it keeps a UTF-8 prefix of up to 32 KiB per body including a truncation marker. Headers expire with previews. Inference metadata lasts 30 days by default, then daily usage aggregates remain. Session breakdowns need the original metadata. MCP success and failure rows keep their separate age limits. Earlier deletion of the parent or budget eviction always takes precedence.
+
+Existing explicit retention settings survive the upgrade. In **Settings → Logging & Privacy**, set **Delete bodies and headers** higher than **Full captures** to enable the preview window. The optional capture-time limit still applies first. Shortening replaces only oversized bodies, preserving the original storage format where possible. No historical compression pass runs. Increasing any limit cannot restore discarded content.

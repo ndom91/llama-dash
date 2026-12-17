@@ -51,3 +51,16 @@ export class TextCapture {
     return this.truncatedBytes === 0 && this.bytes <= MAX_USAGE_SCAN_BYTES ? this.chunks.join('') || null : null
   }
 }
+
+export function truncateBody(body: string | null, maxBytes: number | null): string | null {
+  if (body == null) return null
+  if (maxBytes == null) return body
+  if (maxBytes <= 0) return null
+  const fullBytes = Buffer.byteLength(body, 'utf8')
+  if (fullBytes <= maxBytes) return body
+  const marker = (bytes: number) => `\n...[truncated ${bytes} bytes]`
+  const reserve = marker(fullBytes).length
+  if (maxBytes < reserve) return utf8Prefix(body, maxBytes).text
+  const prefix = utf8Prefix(body, maxBytes - reserve)
+  return prefix.text + marker(fullBytes - prefix.bytes)
+}

@@ -17,7 +17,7 @@ it('evicts only the excess in success-first age order and preserves metadata', a
         row.startedAt,
         'abcd',
       )
-      db.prepare('insert into request_payload_sizes values(?,?,?,?,?)').run(
+      db.prepare('insert into request_payload_sizes values(?,?,?,?,?,null)').run(
         row.id,
         row.startedAt,
         Number(!!row.statusCode),
@@ -52,7 +52,7 @@ it('rolls back accounting and cache eviction if a budget batch fails', async () 
       { id: 'b', startedAt: 2 },
     ])
     db.exec(`insert into request_payloads(request_id,started_at,request_body) select id,started_at,'test' from requests;
-    insert into request_payload_sizes select id,started_at,0,4,null from requests;
+    insert into request_payload_sizes select id,started_at,0,4,null,null from requests;
     create trigger reject_delete before delete on request_payloads when old.request_id='b' begin select raise(abort,'failed'); end`)
     let evictions = 0
     await expect(

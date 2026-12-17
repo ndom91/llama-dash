@@ -404,7 +404,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     rows are metadata-only by default, while relay failures follow the capture settings.
     Hourly retention pruning removes old inference rows,
     short-lived successful relay rows, longer-lived relay failures, and stale body/header
-    text. The Settings page also exposes immediate prune and SQLite compaction actions.
+    text. By default `payload-previews.ts` shortens bodies after three days to 32 KiB each, clears captures at seven days and keeps inference metadata for 30 days. Saved retention cutoffs and the payload budget take precedence. The Settings page also exposes immediate prune and SQLite compaction actions.
 13. Admin JSON GET responses support conditional ETag polling. The admin dispatcher
     hashes successful JSON bodies, returns `304` for matching `If-None-Match`,
     and the client fetch helper reuses the cached parsed payload for unchanged

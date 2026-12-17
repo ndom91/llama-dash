@@ -1,3 +1,4 @@
+import type { PrivacySettings } from '../../lib/schemas/settings.ts'
 import { eq } from 'drizzle-orm'
 import {
   parseSystemThresholdsSetting,
@@ -17,18 +18,6 @@ type RequestLimits = {
   maxEstimatedTokens: number | null
 }
 
-type PrivacySettings = {
-  captureRequestBodies: boolean
-  captureResponseBodies: boolean
-  maxStoredBodyBytes: number | null
-  mcpRelayPersistSuccessBodies: boolean
-  requestLogRetentionDays: number
-  mcpRelaySuccessRetentionDays: number
-  mcpRelayErrorRetentionDays: number
-  payloadBudgetGiB: number
-  bodyRetentionDays: number
-}
-
 type AttributionSettings = {
   clientNameHeader: string | null
   endUserIdHeader: string | null
@@ -38,7 +27,7 @@ type AttributionSettings = {
 const DEFAULT_REQUEST_LOG_RETENTION_DAYS = 30
 const DEFAULT_MCP_RELAY_SUCCESS_RETENTION_DAYS = 7
 const DEFAULT_MCP_RELAY_ERROR_RETENTION_DAYS = 30
-const DEFAULT_BODY_RETENTION_DAYS = 3
+const DEFAULT_BODY_RETENTION_DAYS = 7
 
 let _limitsCache: RequestLimits | null = null
 let _privacyCache: PrivacySettings | null = null
@@ -117,6 +106,8 @@ export function getPrivacySettings(): PrivacySettings {
       DEFAULT_MCP_RELAY_ERROR_RETENTION_DAYS,
     ),
     payloadBudgetGiB: parsePositiveIntegerSetting(getSetting('payload_budget_gib'), 30),
+    fullBodyRetentionDays: parsePositiveIntegerSetting(getSetting('full_body_retention_days'), 3),
+    previewKiB: parsePositiveIntegerSetting(getSetting('body_preview_kib'), 32),
     bodyRetentionDays: parsePositiveIntegerSetting(getSetting('body_retention_days'), DEFAULT_BODY_RETENTION_DAYS),
   }
   return _privacyCache
@@ -166,6 +157,8 @@ const PRIVACY_SETTING_KEYS = {
   mcpRelaySuccessRetentionDays: 'mcp_relay_success_retention_days',
   mcpRelayErrorRetentionDays: 'mcp_relay_error_retention_days',
   bodyRetentionDays: 'body_retention_days',
+  fullBodyRetentionDays: 'full_body_retention_days',
+  previewKiB: 'body_preview_kib',
   payloadBudgetGiB: 'payload_budget_gib',
 } as const satisfies Record<keyof PrivacySettings, string>
 

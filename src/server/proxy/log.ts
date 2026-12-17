@@ -12,7 +12,7 @@ import { recordRequestStats } from '../request-stats.ts'
 import { computeCostUsd } from '../pricing.ts'
 import { appendLoggedRequest } from '../usage-rollup.ts'
 import { storeRecentBodies } from './recent-bodies.ts'
-import { utf8Prefix } from './text-capture.ts'
+import { truncateBody } from './text-capture.ts'
 
 const MAX_LOG_QUEUE_SIZE = 1_000
 const MAX_LOG_QUEUE_BYTES = 32 * 1024 * 1024
@@ -25,19 +25,6 @@ let flushTimer: ReturnType<typeof setTimeout> | undefined
 let droppedLogs = 0
 let queuedBytes = 0
 let droppedPayloads = 0
-
-function truncateBody(body: string | null, maxBytes: number | null): string | null {
-  if (body == null) return null
-  if (maxBytes == null) return body
-  if (maxBytes <= 0) return null
-  const fullBytes = Buffer.byteLength(body, 'utf8')
-  if (fullBytes <= maxBytes) return body
-  const marker = (bytes: number) => `\n...[truncated ${bytes} bytes]`
-  const reserve = marker(fullBytes).length
-  if (maxBytes < reserve) return utf8Prefix(body, maxBytes).text
-  const prefix = utf8Prefix(body, maxBytes - reserve)
-  return prefix.text + marker(fullBytes - prefix.bytes)
-}
 
 export type RequestLogInput = {
   startedAt: number

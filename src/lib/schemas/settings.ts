@@ -18,6 +18,8 @@ export const PrivacySettingsSchema = v.object({
   requestLogRetentionDays: v.number(),
   mcpRelaySuccessRetentionDays: v.number(),
   mcpRelayErrorRetentionDays: v.number(),
+  fullBodyRetentionDays: v.number(),
+  previewKiB: v.number(),
   bodyRetentionDays: v.number(),
   payloadBudgetGiB: v.number(),
 })
@@ -40,6 +42,8 @@ export const UpdatePrivacySettingsBodySchema = v.object({
   mcpRelaySuccessRetentionDays: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650))),
   mcpRelayErrorRetentionDays: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650))),
   payloadBudgetGiB: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650))),
+  fullBodyRetentionDays: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650))),
+  previewKiB: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(1024))),
   bodyRetentionDays: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(3650))),
 })
 

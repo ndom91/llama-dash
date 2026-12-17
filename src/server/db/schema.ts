@@ -96,8 +96,12 @@ export const requestPayloadSizes = sqliteTable(
     failed: integer('failed', { mode: 'boolean' }).notNull(),
     storedBytes: integer('stored_bytes').notNull(),
     savedBytes: integer('saved_bytes'),
+    previewLimit: integer('preview_limit'),
   },
-  (table) => [index('idx_payload_eviction').on(table.failed, table.startedAt)],
+  (table) => [
+    index('idx_payload_eviction').on(table.failed, table.startedAt),
+    index('idx_payload_preview').on(table.startedAt, table.requestId),
+  ],
 )
 
 /**

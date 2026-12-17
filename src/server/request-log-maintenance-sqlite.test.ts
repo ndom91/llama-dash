@@ -37,6 +37,9 @@ beforeAll(async () => {
       mcpRelaySuccessRetentionDays: 7,
       mcpRelayErrorRetentionDays: 10,
       bodyRetentionDays: 3,
+      fullBodyRetentionDays: 3,
+      previewKiB: 32,
+      payloadBudgetGiB: 30,
     }),
   }))
   vi.doMock('./proxy/recent-bodies.ts', () => ({

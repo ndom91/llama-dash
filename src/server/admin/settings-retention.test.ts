@@ -14,7 +14,15 @@ it('enforces two days of inference retention for existing and new settings', asy
   vi.doMock('../db/index.ts', () => ({ db, schema }))
   const { getPrivacySettings, setPrivacySettings } = await import('./settings')
   expect(getPrivacySettings().requestLogRetentionDays).toBe(2)
-  expect(getPrivacySettings().bodyRetentionDays).toBe(3)
+  expect(getPrivacySettings()).toMatchObject({ bodyRetentionDays: 7, fullBodyRetentionDays: 3, previewKiB: 32 })
+  setPrivacySettings({ bodyRetentionDays: 3, requestLogRetentionDays: 14 })
+  expect(getPrivacySettings()).toMatchObject({
+    bodyRetentionDays: 3,
+    fullBodyRetentionDays: 3,
+    requestLogRetentionDays: 14,
+  })
+  expect(v.safeParse(UpdatePrivacySettingsBodySchema, { previewKiB: 0 }).success).toBe(false)
+  expect(v.safeParse(UpdatePrivacySettingsBodySchema, { fullBodyRetentionDays: 2, previewKiB: 16 }).success).toBe(true)
   expect(getPrivacySettings().payloadBudgetGiB).toBe(30)
   expect(v.safeParse(UpdatePrivacySettingsBodySchema, { payloadBudgetGiB: 0 }).success).toBe(false)
   setPrivacySettings({ payloadBudgetGiB: 24 })

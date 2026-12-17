@@ -308,9 +308,39 @@ export function SettingsPage() {
                     </div>
                   </div>
                   <RetentionInput
+                    id="full-body-retention-days"
+                    label="Full captures"
+                    description="After this age, shorten each stored body to the preview size."
+                    value={privacy?.fullBodyRetentionDays ?? ''}
+                    disabled={!privacy || isPrivacyMutating}
+                    onChange={(value) => updatePrivacySettings.mutate({ fullBodyRetentionDays: value })}
+                  />
+                  <RetentionInput
+                    id="preview-size"
+                    label="Preview size per body"
+                    description="Limit each older request and response separately, before compression."
+                    max={1024}
+                    suffix="KiB"
+                    value={privacy?.previewKiB ?? ''}
+                    disabled={!privacy || isPrivacyMutating}
+                    onChange={(value) => updatePrivacySettings.mutate({ previewKiB: value })}
+                  />
+                  <RetentionInput
+                    id="body-retention-days"
+                    label="Delete bodies and headers"
+                    description={
+                      privacy && privacy.bodyRetentionDays <= privacy.fullBodyRetentionDays
+                        ? 'Previews are off. Set this above Full captures to keep previews.'
+                        : 'Total age from request start, including the full capture period.'
+                    }
+                    value={privacy?.bodyRetentionDays ?? ''}
+                    disabled={!privacy || isPrivacyMutating}
+                    onChange={(value) => updatePrivacySettings.mutate({ bodyRetentionDays: value })}
+                  />
+                  <RetentionInput
                     id="request-log-retention-days"
                     label="Inference rows"
-                    description="Delete inference rows after this many days (minimum 2 for 24-hour usage comparisons)."
+                    description="Delete inference details and any remaining captures. Daily usage totals survive."
                     min={2}
                     value={privacy?.requestLogRetentionDays ?? ''}
                     disabled={!privacy || isPrivacyMutating}
@@ -331,14 +361,6 @@ export function SettingsPage() {
                     value={privacy?.mcpRelayErrorRetentionDays ?? ''}
                     disabled={!privacy || isPrivacyMutating}
                     onChange={(value) => updatePrivacySettings.mutate({ mcpRelayErrorRetentionDays: value })}
-                  />
-                  <RetentionInput
-                    id="body-retention-days"
-                    label="Stored body/header text"
-                    description="Clear bulky payload and header snippets from older rows."
-                    value={privacy?.bodyRetentionDays ?? ''}
-                    disabled={!privacy || isPrivacyMutating}
-                    onChange={(value) => updatePrivacySettings.mutate({ bodyRetentionDays: value })}
                   />
                   <RetentionInput
                     id="payload-budget"
@@ -417,6 +439,7 @@ function RetentionInput({
   disabled,
   min = 1,
   suffix = 'days',
+  max = 3650,
   onChange,
 }: {
   id: string
@@ -426,6 +449,7 @@ function RetentionInput({
   disabled?: boolean
   min?: number
   suffix?: string
+  max?: number
   onChange: (value: number) => void
 }) {
   return (
@@ -435,7 +459,7 @@ function RetentionInput({
       <SettingsNumberInput
         id={id}
         min={min}
-        max={3650}
+        max={max}
         buttonStep={1}
         suffix={suffix}
         disabled={disabled ?? false}

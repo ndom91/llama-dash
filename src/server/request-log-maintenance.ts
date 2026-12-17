@@ -1,3 +1,5 @@
+import { shortenPayloads } from './payload-previews.ts'
+import { config } from './config.ts'
 import { compactStorage, reclaimFreePages } from './db/storage.ts'
 import { setImmediate } from 'node:timers/promises'
 import { publishAdminEvent } from './admin/events.ts'
@@ -107,6 +109,7 @@ async function runRequestLogPrune(now: number) {
   const mcpSuccessCutoff = now - settings.mcpRelaySuccessRetentionDays * DAY_MS
   const mcpErrorCutoff = now - settings.mcpRelayErrorRetentionDays * DAY_MS
   const bodyCutoff = now - settings.bodyRetentionDays * DAY_MS
+  const previewCutoff = now - settings.fullBodyRetentionDays * DAY_MS
   const networkCutoff = now - getNetworkProxySettings().retentionDays * DAY_MS
   const result: RequestLogPruneResult = {
     inferenceDeleted: 0,
@@ -194,6 +197,10 @@ async function runRequestLogPrune(now: number) {
     await setImmediate()
   }
 
+  const previews =
+    previewCutoff > bodyCutoff
+      ? await shortenPayloads(sqliteDb, previewCutoff, settings.previewKiB * 1024, config.payloadCompressionMinBytes)
+      : 0
   result.bodiesCleared += await trimBudget()
 
   const tunnels = sqliteDb.prepare(`delete from network_connections where rowid in (
@@ -210,7 +217,7 @@ async function runRequestLogPrune(now: number) {
     if (result.networkConnectionsDeleted) publishAdminEvent('network.pruned')
   }
   if (failed) throw rollupError
-  return { result, candidateRows, selectionMs }
+  return { result, candidateRows, selectionMs, previews }
 }
 
 export function compactDatabase(): { ok: true } {
@@ -221,11 +228,12 @@ export function compactDatabase(): { ok: true } {
 async function pruneRequestLogsSafely() {
   const started = performance.now()
   try {
-    const { result, candidateRows, selectionMs } = await pruneWithTiming(Date.now())
+    const { result, candidateRows, selectionMs, previews } = await pruneWithTiming(Date.now())
     console.info('[request-log-maintenance] prune complete', {
       durationMs: Math.round(performance.now() - started),
       selectionMs: Math.round(selectionMs),
       candidateRows,
+      previews,
       ...result,
     })
   } catch (err) {

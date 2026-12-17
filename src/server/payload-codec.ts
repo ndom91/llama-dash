@@ -6,7 +6,7 @@ const compress = promisify(zstdCompress)
 const decompress = promisify(zstdDecompress)
 // No compressed capture can exceed the original log queue budget.
 const limits = { maxOutputLength: 32 * 1024 * 1024 }
-type Bodies = Pick<
+export type Bodies = Pick<
   typeof requestPayloads.$inferSelect,
   'requestBody' | 'responseBody' | 'requestBodyZstd' | 'responseBodyZstd'
 >

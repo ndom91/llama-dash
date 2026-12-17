@@ -28,6 +28,9 @@ it('persists late inference and its frozen-day rollup together', async () => {
       mcpRelaySuccessRetentionDays: 7,
       mcpRelayErrorRetentionDays: 30,
       bodyRetentionDays: 3,
+      fullBodyRetentionDays: 3,
+      previewKiB: 32,
+      payloadBudgetGiB: 30,
       mcpRelayPersistSuccessBodies: false,
     }),
   }))

@@ -64,6 +64,9 @@ vi.mock('./admin/settings.ts', () => ({
     mcpRelaySuccessRetentionDays: 7,
     mcpRelayErrorRetentionDays: 10,
     bodyRetentionDays: 3,
+    fullBodyRetentionDays: 3,
+    previewKiB: 32,
+    payloadBudgetGiB: 30,
   }),
   getNetworkProxySettings: () => ({ retentionDays: 14 }),
 }))
@@ -234,6 +237,7 @@ describe('request log maintenance', () => {
         durationMs: expect.any(Number),
         selectionMs: expect.any(Number),
         candidateRows: 1,
+        previews: 0,
         inferenceDeleted: 1,
         mcpRelaySuccessDeleted: 0,
         mcpRelayErrorDeleted: 0,
