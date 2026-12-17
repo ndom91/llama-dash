@@ -38,7 +38,7 @@ The worker runs from TypeScript in development. Ship the entire build, including
 
 At startup the server reads the last 30 minutes of inference timings and token counts. Subsequent commits update the rolling minute totals, sparklines and exact upper median. Memory use depends on request volume in that window. Request bodies and headers stay out of these statistics.
 
-The first viewer of a 15-minute, 1-hour, 6-hour or 24-hour model activity window seeds its 240 buckets from the analytics worker. Other viewers reuse the same buckets. Only those four preset windows are cached. Late requests are assigned by start time, and failed transactions never contribute to the dashboard.
+The first viewer of a 15-minute, 1-hour, 6-hour or 24-hour model activity window seeds its 240 buckets from the analytics worker. Other viewers reuse the same buckets. If retention removes the last row used to separate history from live writes during this initial read, the server retries the read so reused SQLite row IDs cannot cause double counting. Only those four preset windows are cached. Late requests are assigned by start time, and failed transactions never contribute to the dashboard.
 
 Dashboard disconnects remove pending analytics jobs. Active searches check a shared cancellation flag while matching text. Other jobs can stop between query stages. A native SQLite statement without a callback can finish before the worker sees cancellation. Shared model activity seeds continue if their first viewer disconnects.
 

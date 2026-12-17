@@ -41,6 +41,29 @@ class ModelActivity {
     } else slot.set(model, { count, errors, lastAt: startedAt })
   }
 
+  async seed(since: number, shared: boolean, signal?: AbortSignal) {
+    for (;;) {
+      const boundary = shared
+        ? sqliteDb
+            .prepare<[], { rowid: number; id: string }>('select rowid, id from requests order by rowid desc limit 1')
+            .get()
+        : undefined
+      const cutoff = shared ? (boundary?.rowid ?? 0) : undefined
+      const rows = await runAnalytics('modelBuckets', [since, this.bucketMs, cutoff], shared ? undefined : signal)
+      // Removing the highest row lets SQLite reuse its rowid. If that happened,
+      // start over with a new cutoff that includes all intervening live writes.
+      if (
+        boundary &&
+        !sqliteDb.prepare('select 1 from requests where rowid = ? and id = ?').get(boundary.rowid, boundary.id)
+      ) {
+        this.slots.clear()
+        continue
+      }
+      for (const row of rows) this.add(row.model, row.lastAt, row.count, row.errors)
+      return
+    }
+  }
+
   snapshot(now: number): ApiModelActivity {
     const since = this.advance(now)
     const models = new Map<string, ApiModelActivityEntry>()
@@ -81,20 +104,10 @@ export async function liveModelActivity(windowMs: number, now = Date.now(), sign
     const activity = new ModelActivity(windowMs)
     const since = activity.advance(now)
     const cache = presets.has(windowMs)
-    // Capture the writer's boundary before subscribing. Commits while the worker
-    // seeds this window are added live, and excluded from its historical query.
-    const cutoff = cache
-      ? (sqliteDb.prepare('select coalesce(max(rowid),0) from requests').pluck().get() as number)
-      : undefined
-    // Preset seeds are shared by all viewers, even if the first one leaves.
-    const ready = runAnalytics('modelBuckets', [since, activity.bucketMs, cutoff], cache ? undefined : signal)
-      .then((rows) => {
-        for (const row of rows) activity.add(row.model, row.lastAt, row.count, row.errors)
-      })
-      .catch((error) => {
-        if (cache) active.delete(windowMs)
-        throw error
-      })
+    const ready = activity.seed(since, cache, signal).catch((error) => {
+      if (cache) active.delete(windowMs)
+      throw error
+    })
     state = { activity, ready }
     if (cache) active.set(windowMs, state)
   }

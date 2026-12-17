@@ -66,4 +66,22 @@ describe('getModelActivity', () => {
     expect(result.models.find((m) => m.model === 'expired')).toBeUndefined()
     expect((await modelEvents.liveModelActivity(windowMs, NOW + windowMs + 1)).models).toEqual([])
   })
+
+  it('restarts a shared seed if pruning allows SQLite to reuse its last rowid', async () => {
+    const insert = sqlite.prepare(`insert into requests(id,started_at,duration_ms,method,endpoint,status_code,model)
+      values (?,?,50,'POST','/v1/test',503,'reused')`)
+    const old = insert.run('old', 0)
+    const windowMs = 6 * 60 * 60_000
+    const first = modelEvents.liveModelActivity(windowMs, NOW)
+    const second = modelEvents.liveModelActivity(windowMs, NOW)
+    sqlite.prepare('delete from requests where started_at < ?').run(NOW - 2 * 86_400_000)
+    expect(insert.run('replacement', NOW).lastInsertRowid).toBe(old.lastInsertRowid)
+    modelEvents.recordModelActivity('reused', NOW, 503, NOW)
+    for (const result of await Promise.all([first, second])) {
+      expect(result.models.find((m) => m.model === 'reused')).toMatchObject({ total: 1, errors: 1 })
+    }
+    modelEvents.recordModelActivity('reused', NOW, 200, NOW)
+    const after = await modelEvents.liveModelActivity(windowMs, NOW)
+    expect(after.models.find((m) => m.model === 'reused')).toMatchObject({ total: 2, errors: 1 })
+  })
 })
