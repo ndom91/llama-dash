@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const { listRunning } = vi.hoisted(() => ({ listRunning: vi.fn() }))
 vi.mock('./inference/backend.ts', () => ({ inferenceBackend: { listRunning } }))
+vi.mock('./db/model-events.ts', () => ({ residentModelLoads: vi.fn(() => []) }))
 vi.mock('./db/index.ts', () => ({
   db: {
-    select: () => ({ from: () => ({ orderBy: () => ({ all: () => [] }) }) }),
     insert: () => ({ values: () => ({ run: () => {} }) }),
   },
   schema: { modelEvents: { modelId: {}, event: {}, timestamp: {} } },

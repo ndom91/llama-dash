@@ -1,7 +1,7 @@
-import { desc } from 'drizzle-orm'
 import { ulid } from 'ulidx'
 import { publishAdminEvent } from './admin/events.ts'
 import { db, schema } from './db/index.ts'
+import { residentModelLoads } from './db/model-events.ts'
 import { inferenceBackend } from './inference/backend.ts'
 import { scheduleFootprintMeasurement } from './model-footprints.ts'
 import { captureModelSpecs } from './model-specs.ts'
@@ -12,20 +12,6 @@ let knownRunning = new Set<string>()
 let started = false
 let lastPollAt: number | null = null
 let polling = false
-
-function seedFromDb() {
-  const rows = db
-    .select({ modelId: schema.modelEvents.modelId, event: schema.modelEvents.event })
-    .from(schema.modelEvents)
-    .orderBy(desc(schema.modelEvents.timestamp))
-    .all()
-  const seen = new Set<string>()
-  for (const r of rows) {
-    if (seen.has(r.modelId)) continue
-    seen.add(r.modelId)
-    if (r.event === 'load') knownRunning.add(r.modelId)
-  }
-}
 
 async function diffRunning() {
   if (!inferenceBackend.listRunning || polling) return
@@ -81,7 +67,7 @@ export function startModelWatcher() {
   if (started) return
   started = true
 
-  seedFromDb()
+  knownRunning = new Set(residentModelLoads().map((row) => row.modelId))
   diffRunning()
   setInterval(diffRunning, POLL_INTERVAL_MS)
 }
