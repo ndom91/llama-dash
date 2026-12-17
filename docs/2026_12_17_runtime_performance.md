@@ -2,6 +2,8 @@
 
 ## Prometheus
 
+Request counts group by endpoint, model, HTTP status class and streaming mode. Unlisted endpoints share `other`, and missing or empty model names share `unknown` for both request and token totals.
+
 The server samples Node's event loop every 10 ms. The gauges report the last completed 30-second window, or the current partial window during startup. Scraping does not reset them. An idle process typically reports roughly 0.010 seconds because the values include the sampling interval.
 
 | Metric | What to watch |

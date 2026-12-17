@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./gpu-poller.ts', () => ({
   getGpuSnapshot: () => ({
@@ -35,57 +35,41 @@ vi.mock('./proxy/log.ts', () => ({
 }))
 
 vi.mock('./db/index.ts', async () => {
-  function chain(result: unknown) {
-    const api = {
-      from: () => api,
-      groupBy: () => api,
-      where: () => api,
-      all: () => result,
-      get: () => result,
-    }
-    return api
-  }
-  let selectCalls = 0
-  return {
-    db: {
-      select: () => {
-        selectCalls++
-        if (selectCalls === 1) {
-          return chain([
-            {
-              endpoint: '/v1/messages',
-              model: 'claude-test',
-              statusCode: 200,
-              streamed: true,
-              count: 2,
-            },
-          ])
-        }
-        if (selectCalls === 2) {
-          return chain([
-            {
-              model: 'claude-test',
-              promptTokens: 10,
-              completionTokens: 5,
-              cacheCreationTokens: 2,
-              cacheReadTokens: 1,
-              totalTokens: 18,
-            },
-          ])
-        }
-        if (selectCalls === 3) return chain([{ durationMs: 100 }, { durationMs: 300 }])
-        return chain({ success: 2, failure: 1 })
-      },
-    },
-    schema: await import('./db/schema'),
-  }
+  const { createMigratedTestDb } = await import('./db/test-db')
+  const { drizzle } = await import('drizzle-orm/better-sqlite3')
+  const schema = await import('./db/schema')
+  const sqliteDb = createMigratedTestDb()
+  return { db: drizzle(sqliteDb, { schema }), sqliteDb, schema }
+})
+
+import { sqliteDb } from './db/index'
+afterAll(() => {
+  sqliteDb.close()
 })
 
 import { renderPrometheusMetrics } from './metrics'
 
 describe('renderPrometheusMetrics', () => {
   it('renders core prometheus metrics', async () => {
+    const add = sqliteDb.prepare(`insert into requests
+      (id, started_at, duration_ms, method, endpoint, model, status_code, streamed, total_tokens, credential_injection_json)
+      values (?, ?, 100, 'POST', ?, ?, ?, 1, ?, ?)`)
+    const now = Date.now()
+    add.run('a', now, '/v1/messages', 'claude-test', 200, 8, '{"count":2}')
+    add.run('b', now, '/v1/messages', 'claude-test', 201, 10, '{"error":"missing"}')
+    add.run('c', now, '/other-a', null, 400, 1, null)
+    add.run('d', now, '/other-b', '', 429, 2, null)
+    add.run('e', now, '/other-b', 'unknown', 429, 3, null)
     const body = await renderPrometheusMetrics()
+    const samples = body
+      .split('\n')
+      .filter((line) => line && !line.startsWith('#'))
+      .map((line) => line.slice(0, line.lastIndexOf(' ')))
+    expect(new Set(samples).size).toBe(samples.length)
+    expect(body).toContain(
+      'llama_dash_requests_total{endpoint="other",model="unknown",status_class="4xx",streamed="true"} 3',
+    )
+    expect(body).toContain('llama_dash_tokens_total{model="unknown",type="total"} 6')
 
     expect(body).toContain(
       'llama_dash_requests_total{endpoint="/v1/messages",model="claude-test",status_class="2xx",streamed="true"} 2',

@@ -7,24 +7,6 @@ import { openTunnelCount } from './network-proxy/connect.ts'
 import { getNetworkLogStats } from './network-proxy/log.ts'
 import { NETWORK_OUTCOMES } from '../lib/schemas/network.ts'
 
-const ENDPOINT_ALLOWLIST = new Set([
-  '/v1/chat/completions',
-  '/v1/messages',
-  '/v1/messages/count_tokens',
-  '/v1/embeddings',
-  '/v1/models',
-  '/v1/audio/transcriptions',
-  '/v1/audio/speech',
-  '/v1/realtime',
-  '/v1/images/generations',
-  '/audioapi/v1/tasks/run',
-  '/completion',
-  '/rerank',
-  '/reranking',
-  '/sdapi/v1/txt2img',
-  '/sdapi/v1/img2img',
-])
-
 function metricLine(name: string, value: number, labels?: Record<string, string | number | boolean | null>): string {
   const labelEntries = Object.entries(labels ?? {}).filter(([, value]) => value != null)
   if (labelEntries.length === 0) return `${name} ${value}`
@@ -34,19 +16,6 @@ function metricLine(name: string, value: number, labels?: Record<string, string 
 
 function escapeLabel(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')
-}
-
-function normalizeEndpoint(endpoint: string): string {
-  return ENDPOINT_ALLOWLIST.has(endpoint) ? endpoint : 'other'
-}
-
-function normalizeModel(model: string | null): string {
-  return model || 'unknown'
-}
-
-function statusClass(statusCode: number): string {
-  if (statusCode >= 100 && statusCode <= 599) return `${Math.floor(statusCode / 100)}xx`
-  return 'other'
 }
 
 async function upstreamMetrics(): Promise<{ reachable: number; latencySeconds: number }> {
@@ -80,9 +49,9 @@ export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<str
   for (const row of requestRows) {
     lines.push(
       metricLine('llama_dash_requests_total', row.count, {
-        endpoint: normalizeEndpoint(row.endpoint),
-        model: normalizeModel(row.model),
-        status_class: statusClass(row.statusCode),
+        endpoint: row.endpoint,
+        model: row.model,
+        status_class: row.statusClass,
         streamed: row.streamed,
       }),
     )
@@ -91,7 +60,7 @@ export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<str
   lines.push('# HELP llama_dash_tokens_total Total logged tokens by model and token type.')
   lines.push('# TYPE llama_dash_tokens_total counter')
   for (const row of tokenRows) {
-    const model = normalizeModel(row.model)
+    const model = row.model
     lines.push(metricLine('llama_dash_tokens_total', row.promptTokens ?? 0, { model, type: 'prompt' }))
     lines.push(metricLine('llama_dash_tokens_total', row.completionTokens ?? 0, { model, type: 'completion' }))
     lines.push(metricLine('llama_dash_tokens_total', row.cacheCreationTokens ?? 0, { model, type: 'cache_creation' }))
