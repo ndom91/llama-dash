@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { workerData } from 'node:worker_threads'
 import Database from 'better-sqlite3'
+import { configureWriter } from './storage.ts'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { checkAnalyticsCancellation } from './analytics-cancel.ts'
 import { config } from '../config.ts'
@@ -17,7 +18,7 @@ const dbPath = resolveDatabasePath(reader ?? config.databasePath)
 if (!reader && dbPath.needsDirectory) mkdirSync(dirname(dbPath.filename), { recursive: true })
 
 const sqlite = new Database(dbPath.filename, { readonly: !!reader })
-if (!reader) sqlite.pragma('journal_mode = WAL')
+if (!reader) configureWriter(sqlite)
 sqlite.pragma('foreign_keys = ON')
 
 export const db = drizzle(sqlite, {

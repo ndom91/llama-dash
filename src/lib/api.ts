@@ -418,6 +418,7 @@ export const api = {
   updatePrivacySettings: (body: UpdatePrivacySettingsBody) =>
     sendJson('/api/settings/privacy', PrivacySettingsSchema, { method: 'PATCH', body }),
   pruneRequestLogs: () => sendJson('/api/system/request-logs/prune', v.any(), { method: 'POST', body: {} }),
+  checkpointDatabase: () => sendJson('/api/system/database/checkpoint', OkSchema, { method: 'POST', body: {} }),
   compactDatabase: () => sendJson('/api/system/database/compact', OkSchema, { method: 'POST', body: {} }),
   extractArticle: (url: string) =>
     sendJson('/api/playground/article-extract', ArticleExtractResponseSchema, { method: 'POST', body: { url } }),

@@ -71,3 +71,7 @@ Scheduled writes asynchronously compress each new request or response body of at
 Each committed inference adds to one UTC-day group by routed model, client, key, status class, routing action, client host and end user. The upgrade combines duplicate groups from existing totals so history survives even when raw logs have expired. The first write for an unseeded day includes any older requests still awaiting backfill.
 
 After startup backfill, calendar reports use the grouped totals through today. Exact rolling windows, hourly charts and session breakdowns still read raw requests. Hourly maintenance checks counts for today and yesterday and rebuilds only missing or mismatched days. It preserves existing totals for days that may have been partially pruned.
+
+## SQLite disk usage
+
+The writer sets a 64 MiB journal size limit. SQLite can exceed it during large transactions or while a reader holds an old snapshot. SQLite trims excess space when it reuses the WAL. To release it sooner, POST to `/api/system/database/checkpoint` at a quiet time. This runs a truncating checkpoint and reports busy readers without waiting for them. Copying outstanding pages can still pause writes. Never delete the WAL manually.

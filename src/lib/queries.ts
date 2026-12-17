@@ -842,6 +842,18 @@ export function usePruneRequestLogs(): UseMutationResult<unknown, Error, void> {
   })
 }
 
+export function useCheckpointDatabase() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.checkpointDatabase(),
+    onSuccess: () => {
+      invalidateKeys(qc, [qk.systemStatus])
+      toast.success('Database checkpoint complete')
+    },
+    onError: (e) => toastMutationError('Failed to checkpoint database', e),
+  })
+}
+
 export function useCompactDatabase(): UseMutationResult<unknown, Error, void> {
   const qc = useQueryClient()
   return useMutation({

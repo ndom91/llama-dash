@@ -245,6 +245,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/gpu` — cached container CPU and GPU stats (VRAM, utilization, temp, power)
    - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB, proxy, log queue, and poller status with GPU device details
    - `/api/system/telemetry?range=5m|15m|1h|6h|24h` — telemetry series (≤360 points, mean or max downsampling), latest host sample (per-core CPU, load, memory, page cache, llama-dash process), model-load bands, and last-hour System events
+   - `/api/system/database/checkpoint` — truncate the SQLite WAL independently of full compaction. The writer limits retained WAL size to 64 MiB on reuse.
    - `/api/system/request-logs/prune`, `/api/system/database/compact` — manual request-log retention and SQLite compaction actions
    - `/api/playground/article-extract` — fetch and Readability-parse an article URL into clean text for Speech playground TTS
    - `/api/config` — read/save llama-swap config with schema validation enforced before writes

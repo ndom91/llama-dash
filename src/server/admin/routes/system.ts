@@ -1,3 +1,4 @@
+import { checkpointDatabase } from '../../db/storage.ts'
 import { hasDashboardUsers } from '../../auth.ts'
 import { config } from '../../config.ts'
 import { asc, gte } from 'drizzle-orm'
@@ -57,6 +58,17 @@ export const systemRoutes: Route[] = [
         upstream: { ...health, backend: inferenceBackend.info.label, host: inferenceBackend.info.upstreamHost },
         paused: inferenceBackend.inferencePaused?.() ?? null,
       })
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/system\/database\/checkpoint$/,
+    handler: async () => {
+      try {
+        return json(200, checkpointDatabase(sqliteDb))
+      } catch (err) {
+        return error(503, errorMessage(err))
+      }
     },
   },
   {
