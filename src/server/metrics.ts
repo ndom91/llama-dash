@@ -1,4 +1,4 @@
-import { runAnalytics } from './admin/analytics.ts'
+import { getRequestMetrics } from './admin/analytics.ts'
 import { getEventLoopDelay } from './event-loop-delay.ts'
 import { getGpuSnapshot } from './gpu-poller.ts'
 import { inferenceBackend } from './inference/backend.ts'
@@ -24,11 +24,7 @@ async function upstreamMetrics(): Promise<{ reachable: number; latencySeconds: n
 }
 
 export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<string> {
-  const { requestRows, tokenRows, credentialInjectionRow, p50, p95 } = await runAnalytics(
-    'readRequestMetrics',
-    [],
-    signal,
-  )
+  const { requestRows, tokenRows, credentialInjectionRow, p50, p95 } = await getRequestMetrics(signal)
   const queue = getRequestLogQueueStats()
   const gpu = getGpuSnapshot()
   const [upstream, runningModels] = await Promise.all([

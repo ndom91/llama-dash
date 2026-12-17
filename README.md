@@ -28,7 +28,7 @@ https://github.com/user-attachments/assets/6aea9bf3-704a-4654-b324-319c21de99d0
 
 - Monitor traffic, token usage, cost estimates, and CPU/GPU health.
 - Historical request, usage and network queries run on a separate read-only SQLite worker for file-backed deployments.
-- Track event-loop delay and request log queue pressure with [Prometheus metrics](./docs/2026_12_17_runtime_performance.md) at `/metrics`.
+- Track event-loop delay and request log queue pressure with [Prometheus metrics](./docs/2026_12_17_runtime_performance.md) at `/metrics`. Scrapes share database aggregates for five seconds. Queue and hardware gauges are read on every scrape.
 - Inspect request history with filters (all-selected-by-default multi-selects, so "every key except this one" is one click), sorting, shareable time ranges, payloads, and timing details. Retention cleanup runs in small batches, and usage rollups outlive raw request logs.
 - Load and unload models, inspect capabilities and history, pause inference (llama-swap v268+), and edit validated configuration.
 - Control access with dashboard login, API keys, rate limits, model permissions, and MCP relay allow-lists.

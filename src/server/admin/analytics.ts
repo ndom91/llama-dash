@@ -2,8 +2,15 @@ import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import type { AnalyticsJob, queries, QueryName } from './analytics-queries.ts'
 
-type Pending = { job: AnalyticsJob; resolve: (value: unknown) => void; reject: (error: Error) => void }
+type Pending = {
+  job: AnalyticsJob
+  bypasses: number
+  resolve: (value: unknown) => void
+  reject: (error: Error) => void
+}
 const MAX_PENDING = 64
+const MAX_METRICS_BYPASSES = 8
+const METRICS_CACHE_MS = 5_000
 const pending: Pending[] = []
 let active: Pending | undefined
 let worker: Worker | undefined
@@ -48,7 +55,12 @@ function rejectAll(error: Error) {
 // Keep the queue on the server so the worker only ever holds one SQLite job.
 function dispatch() {
   if (active) return
-  active = pending.shift()
+  // Keep dashboard requests FIFO and bound how often a waiting scrape can be skipped.
+  const first = pending[0]
+  if (first?.job.name === 'readRequestMetrics' && first.bypasses < MAX_METRICS_BYPASSES && pending.length > 1) {
+    first.bypasses++
+    active = pending.splice(1, 1)[0]
+  } else active = pending.shift()
   if (!active) {
     worker?.unref()
     return
@@ -87,6 +99,7 @@ export async function runAnalytics<K extends QueryName>(
     }
     const task: Pending = {
       job,
+      bypasses: 0,
       resolve(value) {
         signal?.removeEventListener('abort', abort)
         resolve(value as ReturnType<(typeof queries)[K]>)
@@ -98,11 +111,54 @@ export async function runAnalytics<K extends QueryName>(
     }
     signal?.addEventListener('abort', abort, { once: true })
     pending.push(task)
-    dispatch()
+    // Let dashboard reads in the same turn get ahead of an idle worker's scrape.
+    if (!active && name === 'readRequestMetrics') setImmediate(dispatch)
+    else dispatch()
+  })
+}
+
+type RequestMetrics = ReturnType<typeof queries.readRequestMetrics>
+let cachedMetrics: { value: RequestMetrics; expiresAt: number } | undefined
+let metricsRead: ReturnType<typeof startMetricsRead> | undefined
+
+function startMetricsRead() {
+  const controller = new AbortController()
+  const promise = runAnalytics('readRequestMetrics', [], controller.signal)
+    .then((value) => {
+      if (!controller.signal.aborted) cachedMetrics = { value, expiresAt: Date.now() + METRICS_CACHE_MS }
+      return value
+    })
+    .finally(() => {
+      if (metricsRead?.controller === controller) metricsRead = undefined
+    })
+  return { controller, promise, readers: 0 }
+}
+
+// Only the SQLite aggregates are shared. Each scrape samples live gauges separately.
+export async function getRequestMetrics(signal?: AbortSignal): Promise<RequestMetrics> {
+  signal?.throwIfAborted()
+  if (cachedMetrics && cachedMetrics.expiresAt > Date.now()) return cachedMetrics.value
+  metricsRead ??= startMetricsRead()
+  const read = metricsRead
+  read.readers++
+  if (!signal) return read.promise
+  return new Promise((resolve, reject) => {
+    const abort = () => {
+      if (--read.readers === 0 && metricsRead === read) {
+        metricsRead = undefined
+        read.controller.abort()
+      }
+      reject(signal.reason)
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    read.promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
   })
 }
 
 export async function stopAnalytics() {
+  cachedMetrics = undefined
+  metricsRead?.controller.abort()
+  metricsRead = undefined
   database = undefined
   const reader = worker
   worker = undefined

@@ -4,10 +4,10 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_USAGE_PANELS } from '../../lib/schemas/usage'
 import { insertTestRequests } from '../db/test-db'
-import { runAnalytics, startAnalytics, stopAnalytics } from './analytics'
+import { getRequestMetrics, runAnalytics, startAnalytics, stopAnalytics } from './analytics'
 
 let dir: string
 let sqlite: Database.Database
@@ -69,3 +69,84 @@ it('cancels active and queued jobs without cancelling another caller or consumin
   expect(await other).toBe(0)
   expect(await Promise.all(next)).toEqual(Array(63).fill(0))
 })
+
+it('lets interactive jobs pass queued metrics without starving a scrape', async () => {
+  const order: string[] = []
+  const active = runAnalytics('countMatchingRequests', [{}])
+  const metrics = runAnalytics('readRequestMetrics', []).then(() => order.push('metrics'))
+  const pages = Array.from({ length: 10 }, (_, i) =>
+    runAnalytics('requestPage', [{}, 50, true]).then(() => order.push(String(i))),
+  )
+  await Promise.all([active, metrics, ...pages])
+  expect(order).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', 'metrics', '8', '9'])
+})
+
+it('shares a metrics read across scrapes, isolates disconnects and expires successful snapshots', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    const controller = new AbortController()
+    const first = getRequestMetrics(controller.signal)
+    const second = getRequestMetrics(new AbortController().signal)
+    const third = getRequestMetrics()
+    controller.abort()
+    await expect(first).rejects.toMatchObject({ name: 'AbortError' })
+    const initial = await second
+    expect(await third).toBe(initial)
+    expect(initial.requestRows).toHaveLength(0)
+    insertTestRequests(sqlite, [{ id: 'new', startedAt: Date.now() }])
+    vi.advanceTimersByTime(4999)
+    expect(await getRequestMetrics()).toBe(initial)
+    vi.advanceTimersByTime(1)
+    expect((await getRequestMetrics()).requestRows[0].count).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('removes abandoned metrics work and retries after a failed read', async () => {
+  const controller = new AbortController()
+  const active = runAnalytics('countMatchingRequests', [{}])
+  const scrape = getRequestMetrics(controller.signal)
+  controller.abort()
+  const pages = Array.from({ length: 64 }, () => runAnalytics('countMatchingRequests', [{}]))
+  await expect(scrape).rejects.toMatchObject({ name: 'AbortError' })
+  await Promise.all([active, ...pages])
+  sqlite.exec('alter table requests rename to temporarily_missing')
+  await expect(getRequestMetrics()).rejects.toThrow()
+  sqlite.exec('alter table temporarily_missing rename to requests')
+  expect((await getRequestMetrics()).requestRows).toHaveLength(0)
+})
+
+it('gives a dashboard read in the same turn priority even when the worker is idle', async () => {
+  const first = getRequestMetrics().then(() => 'metrics')
+  const page = runAnalytics('requestPage', [{}, 50, true]).then(() => 'page')
+  expect(await Promise.race([first, page])).toBe('page')
+  await first
+})
+
+it.skipIf(process.env.REQUEST_BENCHMARK !== '1')(
+  'measures a dashboard page competing with concurrent scrapes',
+  async () => {
+    const count = Number(process.env.REQUEST_BENCHMARK_ROWS ?? 50_000)
+    const now = Date.now()
+    const add = sqlite.prepare(`insert into requests
+    (id,started_at,duration_ms,method,endpoint,status_code,model,total_tokens,request_body)
+    values(?,?,5,'POST','/v1/messages',200,?,20,?)`)
+    const body = 'x'.repeat(2048)
+    sqlite.transaction(() => {
+      for (let i = 0; i < count; i++) add.run(String(i), now - i * 1000, `model-${i % 10}`, i % 3 === 0 ? body : null)
+    })()
+    const page = () => runAnalytics('requestPage', [{}, 50, true])
+    await page()
+    const start = performance.now()
+    const scrapes = Array.from({ length: 10 }, () => getRequestMetrics())
+    await page()
+    const pageMs = performance.now() - start
+    const snapshots = await Promise.all(scrapes)
+    const scrapeMs = performance.now() - start
+    expect(new Set(snapshots).size).toBe(1)
+    expect(snapshots[0].requestRows.reduce((n, row) => n + row.count, 0)).toBe(count)
+    process.stdout.write(`${JSON.stringify({ count, pageMs, scrapeMs })}\n`)
+  },
+  120_000,
+)

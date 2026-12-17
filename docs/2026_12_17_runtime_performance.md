@@ -4,6 +4,8 @@
 
 Request counts group by endpoint, model, HTTP status class and streaming mode. Unlisted endpoints share `other`, and missing or empty model names share `unknown` for both request and token totals.
 
+Concurrent scrapes share one SQLite read for request and token totals, credential injection counts and latency percentiles. Successful results are reused for five seconds. Each scrape still reads current queue, hardware and process gauges. A disconnected scraper cancels the shared read only when no other scraper is waiting.
+
 The server samples Node's event loop every 10 ms. The gauges report the last completed 30-second window, or the current partial window during startup. Scraping does not reset them. An idle process typically reports roughly 0.010 seconds because the values include the sampling interval.
 
 | Metric | What to watch |
@@ -33,6 +35,8 @@ Dashboard streams share one encoded frame per event. If a reader has 1 MiB queue
 ## Background analytics
 
 With a file-backed database, the first analytics request starts one Node worker. It opens the migrated SQLite database read-only and runs each job in a consistent WAL read transaction. Request lists, counts, filters, histograms, usage reports, network lists and summaries, the model timeline and Prometheus request aggregates use this connection. The main thread handles auth, routing, live tunnel counts and writes. The worker accepts one active job and up to 64 waiting jobs. In-memory databases use the existing connection.
+
+Dashboard jobs run in arrival order. Up to eight dashboard jobs can pass a waiting Prometheus query before the worker runs it. This keeps interactive reads responsive during scrape bursts and prevents a continuous stream of dashboard jobs from starving monitoring. A dashboard read that arrives after a scrape has started still waits for the active job.
 
 The worker runs from TypeScript in development. Ship the entire build, including `dist/analytics`, in production.
 
