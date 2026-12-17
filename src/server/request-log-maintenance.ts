@@ -1,3 +1,4 @@
+import { compactStorage, reclaimFreePages } from './db/storage.ts'
 import { setImmediate } from 'node:timers/promises'
 import { publishAdminEvent } from './admin/events.ts'
 import { getNetworkProxySettings, getPrivacySettings } from './admin/settings.ts'
@@ -28,10 +29,19 @@ export type RequestLogPruneResult = {
   networkConnectionsDeleted: number
 }
 
-export function startRequestLogMaintenance() {
+export function startRequestLogMaintenance(proxyBusy?: () => boolean) {
   if (started) return
   started = true
   scheduleBackfill()
+  if (proxyBusy)
+    setInterval(() => {
+      if (!backfillComplete || running || trimming || proxyBusy()) return
+      try {
+        reclaimFreePages(sqliteDb)
+      } catch (err) {
+        console.warn('Failed to reclaim free SQLite pages', err)
+      }
+    }, 10000).unref()
   setTimeout(() => {
     pruneRequestLogsSafely()
     setInterval(() => {
@@ -204,9 +214,8 @@ async function runRequestLogPrune(now: number) {
 }
 
 export function compactDatabase(): { ok: true } {
-  sqliteDb.pragma('wal_checkpoint(TRUNCATE)')
-  sqliteDb.exec('VACUUM')
-  return { ok: true }
+  if (running || trimming) throw new Error('Retention is running. Retry after cleanup finishes.')
+  return compactStorage(sqliteDb)
 }
 
 async function pruneRequestLogsSafely() {

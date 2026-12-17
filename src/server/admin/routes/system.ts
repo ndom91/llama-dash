@@ -57,6 +57,7 @@ async function databaseStatus() {
     sizeBytes: pageSize * (sqliteDb.pragma('page_count', { simple: true }) as number),
     reusableBytes: pageSize * (sqliteDb.pragma('freelist_count', { simple: true }) as number),
     walBytes,
+    incrementalVacuum: sqliteDb.pragma('auto_vacuum', { simple: true }) === 2,
     payloadBytes: totals.storedBytes,
     compressionSavedBytes: totals.savedBytes,
     payloadBudgetBytes: getPrivacySettings().payloadBudgetGiB * GIB,

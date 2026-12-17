@@ -247,7 +247,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB pages, reusable space, WAL, payload budget, measured compression savings, proxy, log queue, and poller status with GPU device details
    - `/api/system/telemetry?range=5m|15m|1h|6h|24h` — telemetry series (≤360 points, mean or max downsampling), latest host sample (per-core CPU, load, memory, page cache, llama-dash process), model-load bands, and last-hour System events
    - `/api/system/database/checkpoint` — truncate the SQLite WAL independently of full compaction. The writer limits retained WAL size to 64 MiB on reuse.
-   - `/api/system/request-logs/prune`, `/api/system/database/compact` — manual request-log retention and SQLite compaction actions
+   - `/api/system/request-logs/prune`, `/api/system/database/compact` — manual request-log retention and SQLite compaction actions. Explicit compaction enables incremental vacuum for upgrades. Fresh databases enable it automatically. After backfill, idle maintenance reclaims up to 1 MiB every ten seconds above a 64 MiB free-page reserve
    - `/api/playground/article-extract` — fetch and Readability-parse an article URL into clean text for Speech playground TTS
    - `/api/config` — read/save llama-swap config with schema validation enforced before writes
    - `/api/config/validate` — validate config content against llama-swap's published JSON schema

@@ -27,7 +27,7 @@ export function SystemDatabasePanel({ database }: { database: ApiSystemStatus['d
       <button
         type="button"
         className="text-info hover:underline disabled:opacity-50"
-        onClick={() => compact.mutate()}
+        onClick={compact.confirmCompact}
         disabled={pending}
         title="Compaction can pause the dashboard and proxy while it runs"
       >
@@ -46,6 +46,7 @@ export function SystemDatabasePanel({ database }: { database: ApiSystemStatus['d
             </span>
           }
         />
+        <MetaRow label="incremental vacuum" value={database.incrementalVacuum ? 'enabled' : 'compact to enable'} />
         <MetaRow label="allocated · used" value={`${bytes(database.sizeBytes)} · ${bytes(used)}`} />
         <MetaRow label="reusable · WAL" value={`${bytes(database.reusableBytes)} · ${bytes(database.walBytes)}`} />
         <MetaRow

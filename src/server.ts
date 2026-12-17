@@ -38,7 +38,9 @@ const { startSystemTelemetry } = await import('./server/system-telemetry.ts')
 startSystemTelemetry(typeof __GIT_COMMIT__ === 'string' ? __GIT_COMMIT__ : 'unknown')
 
 const { startRequestLogMaintenance } = await import('./server/request-log-maintenance.ts')
-startRequestLogMaintenance()
+const { getRequestLogQueueStats, flushRequestLogQueue } = await import('./server/proxy/log.ts')
+const { hasActiveUpstreamRequests, waitForStreamLogs } = await import('./server/proxy/forward.ts')
+startRequestLogMaintenance(() => hasActiveUpstreamRequests() || getRequestLogQueueStats().queued > 0)
 
 const { startInferencePauseWatcher } = await import('./server/inference/pause.ts')
 startInferencePauseWatcher()
@@ -54,8 +56,6 @@ globalThis.__llamaDashConnect = handleNetworkConnect
 globalThis.__llamaDashCloseTunnels = closeAllTunnels
 
 // prod-server.mjs calls this after the HTTP server closes, right before exiting.
-const { flushRequestLogQueue } = await import('./server/proxy/log.ts')
-const { waitForStreamLogs } = await import('./server/proxy/forward.ts')
 const { flushNetworkLogQueue } = await import('./server/network-proxy/log.ts')
 globalThis.__llamaDashShutdown = async () => {
   closeAllTunnels()

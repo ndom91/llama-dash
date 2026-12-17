@@ -362,7 +362,7 @@ export function SettingsPage() {
                       type="button"
                       className="btn btn-ghost"
                       disabled={isMaintenanceMutating}
-                      onClick={() => compactDatabase.mutate()}
+                      onClick={compactDatabase.confirmCompact}
                     >
                       Compact database
                     </button>

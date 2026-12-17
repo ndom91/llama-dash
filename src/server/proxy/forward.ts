@@ -172,7 +172,11 @@ function stripContentLength(headers: Record<string, string>): Record<string, str
 
 // Response streams whose log row is not queued yet. On shutdown, streams cut
 // by the server close queue their rows a few event-loop turns later.
+let pendingUpstream = 0
 let unloggedStreams = 0
+export function hasActiveUpstreamRequests() {
+  return pendingUpstream > 0 || unloggedStreams > 0
+}
 let onStreamsLogged: (() => void) | null = null
 
 function streamLogged() {
@@ -213,6 +217,7 @@ export async function forwardUpstreamAndLog(input: {
   credentialInjectionJson?: string | null
 }): Promise<Response | { upstreamError: string }> {
   let upstreamResponse: Awaited<ReturnType<typeof undiciFetch>>
+  pendingUpstream++
   try {
     const init: UndiciRequestInit = {
       method: input.method,
@@ -225,6 +230,8 @@ export async function forwardUpstreamAndLog(input: {
     upstreamResponse = await undiciFetch(input.upstream, init)
   } catch (err) {
     return { upstreamError: formatUpstreamError(err) }
+  } finally {
+    pendingUpstream--
   }
 
   const resHeadersObj = filterResponseHeaders(upstreamResponse.headers)

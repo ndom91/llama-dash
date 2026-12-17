@@ -35,6 +35,7 @@ export const ApiSystemStatusSchema = v.object({
     sizeBytes: v.nullable(v.number()),
     reusableBytes: v.number(),
     walBytes: v.nullable(v.number()),
+    incrementalVacuum: v.boolean(),
     payloadBytes: v.number(),
     compressionSavedBytes: v.number(),
     payloadBudgetBytes: v.number(),

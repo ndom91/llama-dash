@@ -854,9 +854,9 @@ export function useCheckpointDatabase() {
   })
 }
 
-export function useCompactDatabase(): UseMutationResult<unknown, Error, void> {
+export function useCompactDatabase() {
   const qc = useQueryClient()
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: () => api.compactDatabase(),
     onSuccess: () => {
       invalidateKeys(qc, [qk.systemStatus])
@@ -866,6 +866,17 @@ export function useCompactDatabase(): UseMutationResult<unknown, Error, void> {
       toastMutationError('Failed to compact database', e)
     },
   })
+  return {
+    isPending: mutation.isPending,
+    confirmCompact: () => {
+      if (
+        window.confirm(
+          'Compact the database and enable incremental vacuum? This rewrites the database and pauses the proxy and dashboard. Check free disk space and back up first.',
+        )
+      )
+        mutation.mutate()
+    },
+  }
 }
 
 /** Rolling timeframes keep moving, so their queries poll; fixed ranges only refresh on SSE. */
