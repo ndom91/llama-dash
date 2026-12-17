@@ -25,6 +25,7 @@ type PrivacySettings = {
   requestLogRetentionDays: number
   mcpRelaySuccessRetentionDays: number
   mcpRelayErrorRetentionDays: number
+  payloadBudgetGiB: number
   bodyRetentionDays: number
 }
 
@@ -115,6 +116,7 @@ export function getPrivacySettings(): PrivacySettings {
       getSetting('mcp_relay_error_retention_days'),
       DEFAULT_MCP_RELAY_ERROR_RETENTION_DAYS,
     ),
+    payloadBudgetGiB: parsePositiveIntegerSetting(getSetting('payload_budget_gib'), 30),
     bodyRetentionDays: parsePositiveIntegerSetting(getSetting('body_retention_days'), DEFAULT_BODY_RETENTION_DAYS),
   }
   return _privacyCache
@@ -164,6 +166,7 @@ const PRIVACY_SETTING_KEYS = {
   mcpRelaySuccessRetentionDays: 'mcp_relay_success_retention_days',
   mcpRelayErrorRetentionDays: 'mcp_relay_error_retention_days',
   bodyRetentionDays: 'body_retention_days',
+  payloadBudgetGiB: 'payload_budget_gib',
 } as const satisfies Record<keyof PrivacySettings, string>
 
 export function setPrivacySettings(settings: Partial<PrivacySettings>) {

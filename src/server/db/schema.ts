@@ -84,6 +84,22 @@ export const requestPayloads = sqliteTable(
   (table) => [index('idx_request_payloads_started_at').on(table.startedAt)],
 )
 
+// Small accounting rows let maintenance choose eviction candidates without
+// touching large captures. A cascade covers both explicit and parent deletes.
+export const requestPayloadSizes = sqliteTable(
+  'request_payload_sizes',
+  {
+    requestId: text('request_id')
+      .primaryKey()
+      .references(() => requestPayloads.requestId, { onDelete: 'cascade' }),
+    startedAt: integer('started_at').notNull(),
+    failed: integer('failed', { mode: 'boolean' }).notNull(),
+    storedBytes: integer('stored_bytes').notNull(),
+    savedBytes: integer('saved_bytes'),
+  },
+  (table) => [index('idx_payload_eviction').on(table.failed, table.startedAt)],
+)
+
 /**
  * Per-day usage rollup of inference requests, grouped by (UTC day, model, client,
  * key, status class, routing action, client host, end user). Updated in the

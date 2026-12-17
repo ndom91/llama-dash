@@ -138,8 +138,8 @@ async function flushNextBatch() {
   let prepared: ReturnType<typeof prepareBatch> | undefined
   try {
     prepared = prepareBatch(entries.map((entry) => entry.row))
-    for (const { payload } of prepared.batch) {
-      if (payload) await compressBodies(payload, config.payloadCompressionMinBytes)
+    for (const entry of prepared.batch) {
+      if (entry.payload) entry.savedBytes = await compressBodies(entry.payload, config.payloadCompressionMinBytes)
       if (queue[0] !== first) return
     }
   } catch {
@@ -220,9 +220,15 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
     capture && maxBytes != null && maxBytes > 0 && (row.requestBody != null || row.responseBody != null)
       ? { requestBody: row.requestBody, responseBody: row.responseBody }
       : null
-  return { record, recent, payload: Object.values(payload).some((value) => value != null) ? payload : null }
+  return {
+    record,
+    recent,
+    savedBytes: 0,
+    payload: Object.values(payload).some((value) => value != null) ? payload : null,
+  }
 }
 
+let insertPayloadSize: ReturnType<typeof sqliteDb.prepare> | undefined
 let insertPayload: ReturnType<typeof sqliteDb.prepare> | undefined
 
 function prepareBatch(rows: RequestLogInput[], privacy = getPrivacySettings()) {
@@ -242,13 +248,24 @@ function writeBatch(rows: RequestLogInput[], prepared?: ReturnType<typeof prepar
   insert ??= prepareInsert()
   const statement = insert
   sqliteDb.transaction(() => {
-    for (const { record, payload } of batch) {
+    for (const { record, payload, savedBytes } of batch) {
       statement.run(record)
       if (payload) {
         insertPayload ??= sqliteDb.prepare(`insert into request_payloads
           (request_id,started_at,request_headers,request_body,response_headers,response_body,request_body_zstd,response_body_zstd)
           values (@id,@startedAt,@requestHeaders,@requestBody,@responseHeaders,@responseBody,@requestBodyZstd,@responseBodyZstd)`)
         insertPayload.run({ id: record.id, startedAt: record.startedAt.getTime(), ...payload })
+        insertPayloadSize ??= sqliteDb.prepare(`insert into request_payload_sizes
+          (request_id,started_at,failed,stored_bytes,saved_bytes) values(@id,@startedAt,@failed,@storedBytes,@savedBytes)`)
+        let storedBytes = 0
+        for (const value of Object.values(payload)) if (value != null) storedBytes += Buffer.byteLength(value)
+        insertPayloadSize.run({
+          id: record.id,
+          startedAt: record.startedAt.getTime(),
+          failed: Number(record.statusCode >= 400 || record.error != null),
+          storedBytes,
+          savedBytes,
+        })
       }
       if (record.requestClass === 'inference') {
         appendLoggedRequest(sqliteDb, record.id, record.startedAt.getTime())

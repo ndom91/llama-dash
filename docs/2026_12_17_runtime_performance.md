@@ -75,3 +75,7 @@ After startup backfill, calendar reports use the grouped totals through today. E
 ## SQLite disk usage
 
 The writer sets a 64 MiB journal size limit. SQLite can exceed it during large transactions or while a reader holds an old snapshot. SQLite trims excess space when it reuses the WAL. To release it sooner, POST to `/api/system/database/checkpoint` at a quiet time. This runs a truncating checkpoint and reports busy readers without waiting for them. Copying outstanding pages can still pause writes. Never delete the WAL manually.
+
+The payload budget defaults to 30 GiB. It covers the actual stored bytes of request and response headers and bodies after compression. SQLite pages, indexes, metadata, unused space and the WAL are additional. Upgrading measures existing captures once without rewriting them. Each new capture records its size in the same transaction. The compression savings counter excludes older records with unknown original sizes.
+
+Maintenance checks the budget every minute and during manual and hourly retention. Usage can temporarily exceed the limit. When over budget it removes whole captures, oldest successes first and then oldest failures, stopping as soon as the remaining captures fit. Metadata and usage totals survive. Lowering the budget can permanently remove captures before their age limit.

@@ -393,6 +393,13 @@
       "when": 1797523817652,
       "tag": "0055_incremental_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "6",
+      "when": 1797526138802,
+      "tag": "0056_payload_budget",
+      "breakpoints": true
     }
   ]
 }

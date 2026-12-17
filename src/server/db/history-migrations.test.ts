@@ -24,6 +24,12 @@ it('upgrades retained history including sparse rowids and header-only captures',
       ('2024-01-01', null, 1, 0, 3, 5, 8, 200, 0.125, 5, 200),
       ('2024-01-01', '', 1, 1, 0, 0, 0, 50, null, 0, 0)`)
     apply(52, 56)
+    sqlite.prepare("update request_payloads set response_body_zstd=? where request_id='legacy'").run(Buffer.alloc(100))
+    apply(56, 57)
+    const legacyBytes = Buffer.byteLength('{"session-id":"session"}') + 100
+    expect(sqlite.prepare('select stored_bytes from payload_totals').pluck().get()).toBe(
+      legacyBytes + Buffer.byteLength(`${body}{}response-headers`),
+    )
     expect(
       sqlite
         .prepare(`select model, requests, errors, prompt_tokens, completion_tokens,
@@ -60,6 +66,7 @@ it('upgrades retained history including sparse rowids and header-only captures',
         .pluck()
         .all(),
     ).toEqual(['empty', 'legacy'])
+    expect(sqlite.prepare('select stored_bytes from payload_totals').pluck().get()).toBe(legacyBytes)
     expect(sqlite.pragma('foreign_key_check')).toEqual([])
   } finally {
     sqlite.close()

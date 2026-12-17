@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { useNetworkProxySettings, useUpdateNetworkProxySettings } from '../../lib/queries'
 import { isHostPort } from '../../lib/schemas/network'
 import { parsePortList } from '../network/networkFormat'
-import { NetworkNumberInput } from './NetworkNumberInput'
+import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsToggleRow } from './SettingsToggleRow'
 
 const fieldClass = 'flex flex-col gap-1 font-mono text-[11px] text-fg-dim'
@@ -95,7 +95,7 @@ export function NetworkProxySettingsForm() {
           <span className="min-h-8 leading-relaxed text-fg-faint">
             Close tunnels with no traffic in either direction.
           </span>
-          <NetworkNumberInput
+          <SettingsNumberInput
             id="network-idle-timeout"
             min={10}
             max={86_400}
@@ -111,7 +111,7 @@ export function NetworkProxySettingsForm() {
           <span className="min-h-8 leading-relaxed text-fg-faint">
             Connection rows older than this are pruned hourly.
           </span>
-          <NetworkNumberInput
+          <SettingsNumberInput
             id="network-retention-days"
             min={1}
             max={3650}

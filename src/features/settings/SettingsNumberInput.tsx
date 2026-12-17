@@ -12,7 +12,7 @@ type Props = {
   onSave: (value: number) => void
 }
 
-export function NetworkNumberInput({ value, onSave, buttonStep, ...props }: Props) {
+export function SettingsNumberInput({ value, onSave, buttonStep, ...props }: Props) {
   const [draft, setDraft] = useState<string>()
   const commit = (next: number) => {
     setDraft(undefined)

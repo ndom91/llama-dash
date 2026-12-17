@@ -14,7 +14,8 @@ type Bodies = Pick<
 // Run native work asynchronously, one body at a time per batch. A failed
 // compression leaves the original capture available for the normal insert.
 export async function compressBodies(payload: Bodies, threshold: number) {
-  if (!threshold) return
+  let saved = 0
+  if (!threshold) return saved
   for (const key of ['requestBody', 'responseBody'] as const) {
     const text = payload[key]
     if (!text) continue
@@ -23,8 +24,10 @@ export async function compressBodies(payload: Bodies, threshold: number) {
     const packed = await compress(text, { params: { [constants.ZSTD_c_compressionLevel]: 1 } })
     if (packed.length >= size) continue
     payload[key === 'requestBody' ? 'requestBodyZstd' : 'responseBodyZstd'] = packed
+    saved += size - packed.length
     payload[key] = null
   }
+  return saved
 }
 
 export async function readBodies(row: Bodies, recent: Pick<Bodies, 'requestBody' | 'responseBody'> | null) {

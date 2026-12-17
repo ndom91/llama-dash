@@ -148,10 +148,16 @@ describe('request log queue', () => {
     const [saved] = persisted()
     expect(saved).toMatchObject({ requestBody: null, responseBody: 'small', responseBodyZstd: null })
     expect(saved.requestBodyZstd!.length).toBeLessThan(5000)
+    const totals = sqliteDb.prepare('select * from payload_totals').get() as {
+      stored_bytes: number
+      saved_bytes: number
+    }
+    expect(totals.stored_bytes).toBe(saved.requestBodyZstd!.length + 7)
     const body = await getRequestPayloadsById(saved.id)
     expect(body).toMatchObject({ requestHeaders: '{}', responseBody: 'small' })
     expect(body!.requestBody).toMatch(/^界+\n\.\.\.\[truncated \d+ bytes\]$/)
     expect(Buffer.byteLength(body!.requestBody!)).toBeLessThanOrEqual(5000)
+    expect(totals.saved_bytes).toBe(Buffer.byteLength(body!.requestBody!) - saved.requestBodyZstd!.length)
     expect(storeRecentBodies).toHaveBeenCalledWith(saved.id, { requestBody, responseBody: 'small' })
   })
 
@@ -167,7 +173,7 @@ describe('request log queue', () => {
 
   it.each(['shutdown', 'disable capture'])('handles %s during compression', async (action) => {
     vi.useFakeTimers()
-    const pending = Promise.resolve()
+    const pending = Promise.resolve(0)
     const compress = vi.spyOn(codec, 'compressBodies').mockReturnValueOnce(pending)
     try {
       const requestBody = 'a'.repeat(5000)

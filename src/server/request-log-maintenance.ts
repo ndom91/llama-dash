@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { publishAdminEvent } from './admin/events.ts'
 import { getNetworkProxySettings, getPrivacySettings } from './admin/settings.ts'
+import { enforcePayloadBudget, GIB, payloadTotals } from './payload-budget.ts'
 import { sqliteDb } from './db/index.ts'
 import { deleteRecentBodies, getRecentBodies } from './proxy/recent-bodies.ts'
 import {
@@ -33,6 +34,15 @@ export function startRequestLogMaintenance() {
   scheduleBackfill()
   setTimeout(() => {
     pruneRequestLogsSafely()
+    setInterval(() => {
+      if (running || trimming) return
+      try {
+        if (payloadTotals(sqliteDb).storedBytes > payloadLimit())
+          void trimBudget().catch((err) => console.warn('Failed to enforce payload budget', err))
+      } catch (err) {
+        console.warn('Failed to check payload budget', err)
+      }
+    }, 60_000).unref?.()
     setInterval(pruneRequestLogsSafely, MAINTENANCE_INTERVAL_MS).unref?.()
   }, 60_000).unref?.()
 }
@@ -55,6 +65,17 @@ function scheduleBackfill() {
       setTimeout(scheduleBackfill, 60_000).unref?.()
     }
   }, 0).unref?.()
+}
+
+const payloadLimit = () => getPrivacySettings().payloadBudgetGiB * GIB
+let trimming: Promise<number> | undefined
+function trimBudget() {
+  trimming ??= enforcePayloadBudget(sqliteDb, payloadLimit, (rows) => {
+    for (const row of rows) deleteRecentBodies(row.id)
+  }).finally(() => {
+    trimming = undefined
+  })
+  return trimming
 }
 
 let running: ReturnType<typeof runRequestLogPrune> | undefined
@@ -162,6 +183,8 @@ async function runRequestLogPrune(now: number) {
     if (rows.length < BATCH_SIZE) break
     await setImmediate()
   }
+
+  result.bodiesCleared += await trimBudget()
 
   const tunnels = sqliteDb.prepare(`delete from network_connections where rowid in (
     select rowid from network_connections where started_at < ? limit ${BATCH_SIZE}

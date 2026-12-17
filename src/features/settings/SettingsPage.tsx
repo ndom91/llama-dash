@@ -15,6 +15,7 @@ import {
 } from '../../lib/queries'
 import { useColorTheme } from '../../lib/use-color-theme'
 import { NetworkProxySettingsForm } from './NetworkProxySettingsForm'
+import { SettingsNumberInput } from './SettingsNumberInput'
 import { SettingsToggleRow } from './SettingsToggleRow'
 import { UsagePanelSettingsForm } from './UsagePanelSettingsForm'
 
@@ -339,6 +340,15 @@ export function SettingsPage() {
                     disabled={!privacy || isPrivacyMutating}
                     onChange={(value) => updatePrivacySettings.mutate({ bodyRetentionDays: value })}
                   />
+                  <RetentionInput
+                    id="payload-budget"
+                    label="Payload budget"
+                    description="Stored headers and bodies after compression. Above this limit, remove oldest successful captures first, then failures. Metadata stays."
+                    suffix="GiB"
+                    value={privacy?.payloadBudgetGiB ?? ''}
+                    disabled={!privacy || isPrivacyMutating}
+                    onChange={(value) => updatePrivacySettings.mutate({ payloadBudgetGiB: value })}
+                  />
                   <div className="flex flex-wrap gap-2 sm:col-span-2">
                     <button
                       type="button"
@@ -406,6 +416,7 @@ function RetentionInput({
   value,
   disabled,
   min = 1,
+  suffix = 'days',
   onChange,
 }: {
   id: string
@@ -414,25 +425,22 @@ function RetentionInput({
   value: number | ''
   disabled?: boolean
   min?: number
+  suffix?: string
   onChange: (value: number) => void
 }) {
   return (
     <label className="flex flex-col gap-1 font-mono text-[11px] text-fg-dim" htmlFor={id}>
       <span className="font-semibold text-fg-dim">{label}</span>
       <span className="min-h-8 leading-relaxed text-fg-faint">{description}</span>
-      <NumberInput
+      <SettingsNumberInput
         id={id}
         min={min}
         max={3650}
-        step={1}
-        suffix="days"
-        disabled={disabled}
-        value={value}
-        onChange={(event) => {
-          const next = Number(event.target.value)
-          if (!Number.isInteger(next) || next < min) return
-          onChange(next)
-        }}
+        buttonStep={1}
+        suffix={suffix}
+        disabled={disabled ?? false}
+        value={value === '' ? undefined : value}
+        onSave={onChange}
       />
     </label>
   )
