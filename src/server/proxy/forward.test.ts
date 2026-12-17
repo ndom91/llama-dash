@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forwardUpstreamAndLog, type ProxyLogInput, writeProxyLog } from './forward'
 
+const recordTokenUsage = vi.hoisted(() => vi.fn())
 const writeRequestLog = vi.hoisted(() => vi.fn())
 const undiciFetch = vi.hoisted(() => vi.fn())
 const privacy = vi.hoisted(() => ({ captureResponseBodies: true }))
@@ -16,7 +17,7 @@ vi.mock('./headers.ts', () => ({
   headersToRecord: () => ({}),
   redactSensitiveHeaders: (headers: Record<string, string>) => headers,
 }))
-vi.mock('./rate-limiter.ts', () => ({ recordTokenUsage: vi.fn() }))
+vi.mock('./rate-limiter.ts', () => ({ recordTokenUsage }))
 
 function input(overrides: Partial<ProxyLogInput> = {}): ProxyLogInput {
   return {
@@ -62,6 +63,7 @@ function input(overrides: Partial<ProxyLogInput> = {}): ProxyLogInput {
 
 describe('writeProxyLog', () => {
   beforeEach(() => {
+    recordTokenUsage.mockClear()
     writeRequestLog.mockClear()
     undiciFetch.mockClear()
     privacy.captureResponseBodies = true
@@ -311,8 +313,8 @@ describe('writeProxyLog', () => {
         reqModel: 'halogen-qwen3.8-flash-next',
         reqHeadersJson: '{}',
         reqBody: null,
-        keyId: null,
-        keyRow: null,
+        keyId: 'limited',
+        keyRow: { id: 'limited', rateLimitTpm: 100 },
         attribution: { clientName: 'relic', endUserId: null, sessionId: null },
         routing: input().routing,
       })
@@ -334,7 +336,7 @@ describe('writeProxyLog', () => {
 
     it('logs a stream it read to [DONE] once, as completed', async () => {
       const upstream = heldOpenStream(
-        'data: {"model":"halogen-qwen3.8-flash-next","choices":[{"delta":{"content":"Hi"}}]}\n\ndata: [DONE]\n\n',
+        'data: {"model":"halogen-qwen3.8-flash-next","choices":[{"delta":{"content":"Hi"}}]}\n\ndata: {"usage":{"prompt_tokens":10,"completion_tokens":20,"total_tokens":30}}\n\ndata: [DONE]\n\n',
       )
       const response = (await forwardStream(upstream.body)) as Response
 
@@ -342,6 +344,7 @@ describe('writeProxyLog', () => {
       upstream.end()
       await new Promise((resolve) => setTimeout(resolve, 20))
 
+      expect(recordTokenUsage).toHaveBeenCalledExactlyOnceWith('limited', 100, 30)
       expect(writeRequestLog).toHaveBeenCalledTimes(1)
       expect(writeRequestLog).toHaveBeenCalledWith(expect.objectContaining({ error: null, streamed: true }))
     })
@@ -355,6 +358,7 @@ describe('writeProxyLog', () => {
       await new Promise((resolve) => setTimeout(resolve, 20))
 
       expect(writeRequestLog).toHaveBeenCalledTimes(1)
+      expect(recordTokenUsage).not.toHaveBeenCalled()
       expect(writeRequestLog).toHaveBeenCalledWith(expect.objectContaining({ error: 'Client disconnected' }))
     })
   })

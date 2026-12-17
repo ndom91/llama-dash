@@ -207,7 +207,7 @@ export async function forwardUpstreamAndLog(input: {
   reqHeadersJson: string
   reqBody: string | null
   keyId: string | null
-  keyRow: ApiKey | null
+  keyRow: Pick<ApiKey, 'id' | 'rateLimitTpm'> | null
   attribution: RequestAttribution
   routing: RoutingOutcome
   credentialInjectionJson?: string | null
@@ -280,21 +280,24 @@ export async function forwardUpstreamAndLog(input: {
   // the pending pull must not touch the controller or log a second row --
   // closing a cancelled stream throws "Invalid state: Controller is already
   // closed".
-  let cancelled = false
   let logged = false
   unloggedStreams++
-  const markLogged = () => {
+  const finish = (usage: UsageWithClose, error: string | null) => {
+    if (logged) return
     logged = true
     streamLogged()
+    if (input.keyRow?.rateLimitTpm != null && usage.totalTokens != null) {
+      recordTokenUsage(input.keyRow.id, input.keyRow.rateLimitTpm, usage.totalTokens)
+    }
+    log(usage, isSse, error, captureResponseBodies ? (responseCapture?.text() ?? null) : null)
   }
-  const capturedResBody = () => (captureResponseBodies ? (responseCapture?.text() ?? null) : null)
   const partialUsage = () => (sseScanner ? sseScanner.done(Date.now()) : nullUsage(input.reqModel))
 
   const responseBody = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
         const { value, done } = await reader.read()
-        if (cancelled) return
+        if (logged) return
         if (done) {
           controller.close()
           if (decoder) {
@@ -304,11 +307,10 @@ export async function forwardUpstreamAndLog(input: {
               if (sseScanner) sseScanner.feed(tail, Date.now())
             }
           }
-          const resBody = capturedResBody()
-          const usageBody = responseCapture?.usageText()
+          const usageBody = isJson ? responseCapture?.usageText() : null
           const usage: UsageWithClose = sseScanner
             ? sseScanner.done(Date.now())
-            : isJson && usageBody
+            : usageBody
               ? { ...usageFromJsonBody(usageBody), streamCloseMs: null }
               : nullUsage(input.reqModel)
           if (
@@ -319,12 +321,7 @@ export async function forwardUpstreamAndLog(input: {
             usage.totalTokens = usage.promptTokens
           }
 
-          markLogged()
-          log(usage, isSse, null, resBody)
-
-          if (input.keyRow?.rateLimitTpm != null && usage.totalTokens != null) {
-            recordTokenUsage(input.keyRow.id, input.keyRow.rateLimitTpm, usage.totalTokens)
-          }
+          finish(usage, null)
           return
         }
         controller.enqueue(value)
@@ -334,20 +331,16 @@ export async function forwardUpstreamAndLog(input: {
           if (sseScanner) sseScanner.feed(text, Date.now())
         }
       } catch (err) {
-        if (cancelled || logged) return
+        if (logged) return
         controller.error(err)
-        const message = errorMessage(err)
-        markLogged()
-        log(partialUsage(), isSse, message, capturedResBody())
+        finish(partialUsage(), errorMessage(err))
       }
     },
     cancel() {
-      cancelled = true
       reader.cancel().catch(() => {})
       if (logged) return
-      markLogged()
       // A client that read the stream to [DONE] got the whole reply.
-      log(partialUsage(), isSse, sseScanner?.sawDone ? null : 'Client disconnected', capturedResBody())
+      finish(partialUsage(), sseScanner?.sawDone ? null : 'Client disconnected')
     },
   })
 
