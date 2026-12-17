@@ -103,6 +103,7 @@ it('persists late inference and its frozen-day rollup together', async () => {
     response_body: responseBody,
   })
   expect(sqlite.prepare('select sum(completion_tokens) as n from request_daily_stats').get()).toEqual({ n: 300 })
+  expect(sqlite.prepare('select requests from request_daily_stats').all()).toEqual([{ requests: 2 }])
   const { loadDailyRows } = await import('../usage-rollup')
   const usage = loadDailyRows(sqlite, { fromDay: '2026-03-09', toDay: '2026-03-09', now, retentionDays: 1 })
   expect(usage.reduce((total, entry) => total + entry.completionTokens, 0)).toBe(300)

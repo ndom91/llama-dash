@@ -33,7 +33,7 @@ const persisted = () =>
     .all()
 afterAll(() => sqliteDb.close())
 
-vi.mock('../usage-rollup.ts', () => ({ getPrunedBefore: () => 0, appendLoggedRequest: vi.fn() }))
+vi.mock('../usage-rollup.ts', () => ({ appendLoggedRequest: vi.fn() }))
 
 vi.mock('../pricing.ts', () => ({
   computeCostUsd: () => null,

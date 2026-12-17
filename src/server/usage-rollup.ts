@@ -4,11 +4,9 @@ import type Database from 'better-sqlite3'
  * Daily usage rollups (`request_daily_stats`).
  *
  * The raw `requests` log is pruned after `requestLogRetentionDays`, so token and
- * usage history is aggregated per (UTC day, model, client, key) first. Rollups
- * are rebuilt from the raw log (delete + insert per day), which makes every
- * refresh idempotent. A persisted pruning watermark prevents rebuilding an
- * existing rollup from a day whose raw rows may already be partially pruned.
- * Completions update existing snapshots in the same transaction as the log.
+ * usage history is grouped by UTC day and the usage breakdown dimensions.
+ * Each inference insert updates its group in the same transaction. The pruning
+ * watermark prevents repairs from replacing complete totals with partial days.
  *
  * Functions take the SQLite handle explicitly so they can run against a
  * throwaway database in tests.
@@ -179,17 +177,41 @@ const ROLLUP_COLUMNS = `day, model, clientName, keyId, statusClass, routingActio
 const INSERT_COLUMNS = `day, model, client_name, key_id, status_class, routing_action, client_host, end_user_id, requests, errors, prompt_tokens, completion_tokens,
   total_tokens, duration_ms_sum, cost_usd_sum, gen_completion_tokens, gen_duration_ms`
 
-export function appendLoggedRequest(sqlite: Database.Database, id: string, startedAt: number, prunedBefore: number) {
+function prepareRollupWriter(sqlite: Database.Database) {
+  const hasDay = sqlite.prepare('select 1 from request_daily_stats where day = ? limit 1')
+  const add = sqlite.prepare(`
+    insert into request_daily_stats (${INSERT_COLUMNS})
+    select ${ROLLUP_COLUMNS} from (${aggregateSql('id = ?')}) where true
+    on conflict do update set
+      requests = requests + excluded.requests,
+      errors = errors + excluded.errors,
+      prompt_tokens = prompt_tokens + excluded.prompt_tokens,
+      completion_tokens = completion_tokens + excluded.completion_tokens,
+      total_tokens = total_tokens + excluded.total_tokens,
+      duration_ms_sum = duration_ms_sum + excluded.duration_ms_sum,
+      cost_usd_sum = case when cost_usd_sum is not null or excluded.cost_usd_sum is not null
+        then coalesce(cost_usd_sum, 0) + coalesce(excluded.cost_usd_sum, 0) end,
+      gen_completion_tokens = gen_completion_tokens + excluded.gen_completion_tokens,
+      gen_duration_ms = gen_duration_ms + excluded.gen_duration_ms`)
+  return { hasDay, add }
+}
+
+const writers = new WeakMap<Database.Database, ReturnType<typeof prepareRollupWriter>>()
+
+export function appendLoggedRequest(sqlite: Database.Database, id: string, startedAt: number) {
+  let writer = writers.get(sqlite)
+  if (!writer) {
+    writer = prepareRollupWriter(sqlite)
+    writers.set(sqlite, writer)
+  }
   const day = utcDay(startedAt)
-  if (!sqlite.prepare('select 1 from request_daily_stats where day = ? limit 1').get(day)) {
-    if (utcDayStartMs(startedAt) < prunedBefore) rebuildDailyStats(sqlite, [day])
+  // Seed the first group from the entire available day, including this row.
+  // An upgrade may still have pre-existing rows waiting for startup backfill.
+  if (!writer.hasDay.get(day)) {
+    rebuildDailyStats(sqlite, [day])
     return
   }
-  sqlite
-    .prepare(
-      `insert into request_daily_stats (${INSERT_COLUMNS}) select ${ROLLUP_COLUMNS} from (${aggregateSql('id = ?')})`,
-    )
-    .run(id)
+  writer.add.run(id)
 }
 
 /** Rebuilds the rollup rows of the given UTC days from the raw request log. */
@@ -232,19 +254,23 @@ type RefreshOptions = {
   retentionDays: number
 }
 
-/**
- * Brings the rollup up to date for today and yesterday. A day that already has
- * rollup rows is only rebuilt if it starts at or after the recorded pruning cutoff.
- */
+// Normal writes keep counts in sync. Repair only missing or stale recent
+// days, never replacing an existing snapshot after pruning has crossed it.
 export function refreshDailyStats(sqlite: Database.Database, options: RefreshOptions): string[] {
   const now = options.now ?? Date.now()
   const prunedBefore = getPrunedBefore(sqlite, now, options.retentionDays)
   const today = utcDay(now)
-
-  const rolledUp = new Set(
-    (sqlite.prepare('select distinct day from request_daily_stats').all() as Array<{ day: string }>).map((r) => r.day),
+  const rolled = sqlite.prepare<[string], { n: number | null }>(
+    'select sum(requests) as n from request_daily_stats where day = ?',
   )
-  const days = [addDays(today, -1), today].filter((day) => !rolledUp.has(day) || dayToMs(day) >= prunedBefore)
+  const raw = sqlite.prepare<[number, number], { n: number }>(`select count(*) as n from requests
+    where request_class = 'inference' and started_at >= ? and started_at < ?`)
+  const days = [addDays(today, -1), today].filter((day) => {
+    const start = dayToMs(day)
+    const total = rolled.get(day)!.n
+    if (total !== null && start < prunedBefore) return false
+    return (total ?? 0) !== raw.get(start, start + DAY_MS)!.n
+  })
   rebuildDailyStats(sqlite, days)
   return days
 }
@@ -256,17 +282,18 @@ type LoadOptions = {
   retentionDays: number
 }
 
-/**
- * Day rows for `[fromDay, toDay]` (inclusive). Today and yesterday are read live
- * from the raw log (the rollup lags by up to an hour); older days come from the
- * rollup, which is the only place they survive after pruning.
- */
+// Complete calendar days, including the current partial day, are available
+// immediately after commit. Keep the recent raw fallback during startup backfill.
 export function loadDailyRows(sqlite: Database.Database, options: LoadOptions): DailyUsageRow[] {
-  const now = options.now ?? Date.now()
-  const today = utcDay(now)
-  const yesterday = addDays(today, -1)
-  const liveFrom = dayToMs(yesterday) >= getPrunedBefore(sqlite, now, options.retentionDays) ? yesterday : today
-  const rollupTo = options.toDay < liveFrom ? options.toDay : addDays(liveFrom, -1)
+  const ready = sqlite.prepare("select 1 from settings where key = ? and value = 'complete'").get(BACKFILL_CURSOR_KEY)
+  let liveFrom: string | undefined
+  if (!ready) {
+    const now = options.now ?? Date.now()
+    const today = utcDay(now)
+    const yesterday = addDays(today, -1)
+    liveFrom = dayToMs(yesterday) >= getPrunedBefore(sqlite, now, options.retentionDays) ? yesterday : today
+  }
+  const rollupTo = liveFrom && options.toDay >= liveFrom ? addDays(liveFrom, -1) : options.toDay
 
   const rows: DailyUsageRow[] = []
   if (options.fromDay <= rollupTo) {
@@ -284,7 +311,7 @@ export function loadDailyRows(sqlite: Database.Database, options: LoadOptions): 
     )
   }
 
-  // biome-ignore lint/complexity/useMathMinMax: ISO day strings compare lexically; Math.max would coerce them to NaN.
+  if (!liveFrom) return rows
   const liveStart = options.fromDay > liveFrom ? options.fromDay : liveFrom
   if (liveStart <= options.toDay) {
     rows.push(

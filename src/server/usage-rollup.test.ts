@@ -6,6 +6,7 @@ import {
   backfillDay,
   backfillDays,
   loadDailyRows,
+  loadRawUsageRows,
   markPrunedBefore,
   rebuildDailyStats,
   refreshDailyStats,
@@ -213,6 +214,66 @@ describe('request daily stats rollup', () => {
     expect(rollupRows(sqlite)[0]).toMatchObject({ totalTokens: 10 })
   })
 
+  it('matches a raw aggregation across nullable dimensions, routed models, errors and mixed costs', () => {
+    const inputs = [
+      { id: 'a', model: null },
+      { id: 'b', model: null, costUsd: 0.25, streamed: false },
+      { id: 'c', model: null, costUsd: 0.125, totalTokens: null },
+      { id: 'd', model: null },
+      { id: 'empty', model: '' },
+      { id: 'literal', model: 'null' },
+      {
+        id: 'alias',
+        routedModel: 'm',
+        clientName: 'app',
+        keyId: 'k',
+        clientHost: 'host',
+        endUserId: 'user',
+        routingActionType: 'rewrite',
+      },
+      { id: 'error', error: 'abort' },
+      { id: 'aborted', error: 'disconnected' },
+      { id: 'server', statusCode: 503 },
+      { id: 'second', statusCode: 500 },
+    ]
+    sqlite.transaction(() => {
+      for (const row of inputs) {
+        insertTestRequests(sqlite, [{ ...row, startedAt: NOW }])
+        appendLoggedRequest(sqlite, row.id, NOW)
+      }
+    })()
+    const rows = rollupRows(sqlite)
+    expect(rows).toHaveLength(6)
+    expect(rows).toEqual(expect.arrayContaining(loadRawUsageRows(sqlite, TODAY, TODAY + DAY_MS)))
+    expect(rows.find((row) => row.model === null)).toMatchObject({ requests: 4, costUsdSum: 0.375 })
+    expect(rows.find((row) => row.statusClass === '5xx')).toMatchObject({ requests: 2, costUsdSum: null })
+  })
+
+  it('seeds an unprocessed day once and skips rewriting matching totals at maintenance', () => {
+    insertTestRequests(sqlite, [
+      { id: 'legacy', startedAt: TODAY },
+      { id: 'new', startedAt: NOW },
+    ])
+    appendLoggedRequest(sqlite, 'new', NOW)
+    sqlite.exec(
+      "create trigger reject_rebuild before delete on request_daily_stats begin select raise(abort,'unexpected rebuild'); end",
+    )
+    insertTestRequests(sqlite, [{ id: 'later', startedAt: NOW }])
+    appendLoggedRequest(sqlite, 'later', NOW)
+    expect(refreshDailyStats(sqlite, { now: NOW, retentionDays: 30 })).toEqual([])
+    expect(rollupRows(sqlite)).toEqual([expect.objectContaining({ requests: 3 })])
+  })
+
+  it('uses the raw log for recent days during backfill and only the rollup after completion', () => {
+    insertTestRequests(sqlite, [{ id: 'legacy', startedAt: NOW }])
+    const options = { fromDay: utcDay(NOW), toDay: utcDay(NOW), now: NOW, retentionDays: 30 }
+    expect(backfillDays(sqlite, NOW, 30)).toEqual([utcDay(NOW)])
+    expect(loadDailyRows(sqlite, options)).toEqual([expect.objectContaining({ requests: 1 })])
+    backfillTestUsage(sqlite, NOW, 30)
+    sqlite.exec('delete from requests')
+    expect(loadDailyRows(sqlite, options)).toEqual([expect.objectContaining({ requests: 1 })])
+  })
+
   it('is idempotent when rerun', () => {
     insertTestRequests(sqlite, [
       { id: 'a', startedAt: TODAY + HOUR_MS },
@@ -285,7 +346,7 @@ describe('request daily stats rollup', () => {
     backfillDay(sqlite, pending[0], NOW - 2 * DAY_MS)
     sqlite.transaction(() => {
       insertTestRequests(sqlite, [{ id: 'late', startedAt: day + 23 * HOUR_MS, completionTokens: 200 }])
-      appendLoggedRequest(sqlite, 'late', day + 23 * HOUR_MS, NOW - 32 * DAY_MS)
+      appendLoggedRequest(sqlite, 'late', day + 23 * HOUR_MS)
     })()
     expect(backfillDays(sqlite, NOW, 30)).toEqual([])
     expect(rollupRows(sqlite).reduce((sum, row) => sum + Number(row.completionTokens), 0)).toBe(300)
@@ -343,7 +404,7 @@ describe('request daily stats rollup', () => {
     markPrunedBefore(sqlite, NOW, 1)
     sqlite.transaction(() => {
       insertTestRequests(sqlite, [{ id: 'late', startedAt: yesterday + 23 * HOUR_MS, completionTokens: 200 }])
-      appendLoggedRequest(sqlite, 'late', yesterday + 23 * HOUR_MS, NOW - DAY_MS)
+      appendLoggedRequest(sqlite, 'late', yesterday + 23 * HOUR_MS)
     })()
     const rows = loadDailyRows(sqlite, {
       fromDay: utcDay(yesterday),
@@ -370,7 +431,7 @@ describe('request daily stats rollup', () => {
     expect(() =>
       sqlite.transaction(() => {
         insertTestRequests(sqlite, [{ id: 'late', startedAt: yesterday + 2 * HOUR_MS }])
-        appendLoggedRequest(sqlite, 'late', yesterday + 2 * HOUR_MS, NOW - DAY_MS)
+        appendLoggedRequest(sqlite, 'late', yesterday + 2 * HOUR_MS)
         throw new Error('failure')
       })(),
     ).toThrow('failure')
@@ -378,14 +439,15 @@ describe('request daily stats rollup', () => {
     expect(rollupRows(sqlite)).toEqual([expect.objectContaining({ requests: 1 })])
   })
 
-  it('loads recent days live from requests and older days from the rollup', () => {
+  it('reads recent completions and pruned history from the same rollup after backfill', () => {
     insertTestRequests(sqlite, [
       { id: 'a', startedAt: TODAY - 3 * DAY_MS },
       { id: 'b', startedAt: TODAY - DAY_MS },
     ])
     backfillTestUsage(sqlite, NOW, 30)
-    // arrives after the last refresh: only visible through the live path
+    // A request arrives after backfill.
     insertTestRequests(sqlite, [{ id: 'c', startedAt: TODAY + 2 * HOUR_MS }])
+    appendLoggedRequest(sqlite, 'c', TODAY + 2 * HOUR_MS)
     // pruned from the raw log: only visible through the rollup
     sqlite.prepare('delete from requests where id = ?').run('a')
 

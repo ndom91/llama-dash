@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { blob, index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { blob, index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { NetworkDenialReason, NetworkOutcome } from '../../lib/schemas/network.ts'
 
 export const requests = sqliteTable(
@@ -86,8 +86,8 @@ export const requestPayloads = sqliteTable(
 
 /**
  * Per-day usage rollup of inference requests, grouped by (UTC day, model, client,
- * key, status class, routing action, client host, end user). Rebuilt from
- * `requests` by the maintenance job before retention pruning so token/usage
+ * key, status class, routing action, client host, end user). Updated in the
+ * same transaction as each inference request so token/usage
  * history outlives the raw request log. Session ids are deliberately not a
  * dimension: they are near-unique per conversation.
  */
@@ -120,7 +120,14 @@ export const requestDailyStats = sqliteTable(
     genCompletionTokens: integer('gen_completion_tokens').notNull(),
     genDurationMs: integer('gen_duration_ms').notNull(),
   },
-  (table) => [index('idx_request_daily_stats_day').on(table.day)],
+  (table) => [
+    index('idx_request_daily_stats_day').on(table.day),
+    // A JSON tuple gives NULL its own identity, distinct from an empty string.
+    uniqueIndex('idx_request_daily_stats_group').on(
+      table.day,
+      sql`json_array(model, client_name, key_id, status_class, routing_action, client_host, end_user_id)`,
+    ),
+  ],
 )
 
 export type RequestDailyStat = typeof requestDailyStats.$inferSelect

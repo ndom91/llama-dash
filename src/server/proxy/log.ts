@@ -10,7 +10,7 @@ import { compressBodies } from '../payload-codec.ts'
 import { recordModelActivity } from '../model-activity.ts'
 import { recordRequestStats } from '../request-stats.ts'
 import { computeCostUsd } from '../pricing.ts'
-import { appendLoggedRequest, getPrunedBefore } from '../usage-rollup.ts'
+import { appendLoggedRequest } from '../usage-rollup.ts'
 import { storeRecentBodies } from './recent-bodies.ts'
 import { utf8Prefix } from './text-capture.ts'
 
@@ -242,7 +242,6 @@ function writeBatch(rows: RequestLogInput[], prepared?: ReturnType<typeof prepar
   insert ??= prepareInsert()
   const statement = insert
   sqliteDb.transaction(() => {
-    let prunedBefore: number | undefined
     for (const { record, payload } of batch) {
       statement.run(record)
       if (payload) {
@@ -252,8 +251,7 @@ function writeBatch(rows: RequestLogInput[], prepared?: ReturnType<typeof prepar
         insertPayload.run({ id: record.id, startedAt: record.startedAt.getTime(), ...payload })
       }
       if (record.requestClass === 'inference') {
-        prunedBefore ??= getPrunedBefore(sqliteDb, Date.now(), privacy.requestLogRetentionDays)
-        appendLoggedRequest(sqliteDb, record.id, record.startedAt.getTime(), prunedBefore)
+        appendLoggedRequest(sqliteDb, record.id, record.startedAt.getTime())
       }
     }
   })()

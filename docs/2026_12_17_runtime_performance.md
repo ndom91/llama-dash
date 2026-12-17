@@ -52,7 +52,7 @@ Dashboard disconnects remove pending analytics jobs. Active searches check a sha
 
 Scheduled and manual prunes share one run and use the settings from its start. The server processes up to 250 rows per batch and returns control to the event loop between full batches. Each commit evicts affected bodies from memory. If cleanup stops partway through, the next run can resume from the remaining rows. The usage watermark commits with the first inference batch to protect partially pruned days.
 
-Daily usage refresh and manual SQLite compaction still run synchronously. A batch limits row count, so large payloads and slow disks can still cause delays.
+Usage count checks, repairs and manual SQLite compaction still run synchronously. A batch limits row count, so large payloads and slow disks can still cause delays.
 
 ## Searching retained requests
 
@@ -65,3 +65,9 @@ Request metadata and optional captures are committed together. The `request_payl
 The first upgrade indexes retained metadata and moves existing captures into the new table before dropping the old columns. Back up the database before upgrading and allow extra startup time and free disk space for the copy, search index and SQLite write-ahead log. Compaction remains a separate manual operation.
 
 Scheduled writes asynchronously compress each new request or response body of at least 4,096 UTF-8 bytes with Zstandard level 1 after applying capture limits. Set `PAYLOAD_COMPRESSION_MIN_BYTES` to change this threshold or use `0` to disable new compression. Headers remain plain text. The server keeps plain text for existing captures, unsuccessful compression, bodies that would grow, individual retries and synchronous shutdown writes. Detail and session reads decode compressed bodies on demand. Recent full bodies in memory still take precedence.
+
+## Daily usage
+
+Each committed inference adds to one UTC-day group by routed model, client, key, status class, routing action, client host and end user. The upgrade combines duplicate groups from existing totals so history survives even when raw logs have expired. The first write for an unseeded day includes any older requests still awaiting backfill.
+
+After startup backfill, calendar reports use the grouped totals through today. Exact rolling windows, hourly charts and session breakdowns still read raw requests. Hourly maintenance checks counts for today and yesterday and rebuilds only missing or mismatched days. It preserves existing totals for days that may have been partially pruned.
