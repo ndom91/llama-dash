@@ -12,8 +12,6 @@ export function getModelTimeline(windowMs = 30 * 60_000) {
     .orderBy(schema.modelEvents.timestamp)
     .all()
 
-  const modelsInWindow = new Set(inWindow.map((e) => e.modelId))
-
   // Latest pre-window event per model tells the timeline which models were
   // already loaded before the visible window began.
   const olderLoads = sqliteDb
@@ -30,11 +28,9 @@ export function getModelTimeline(windowMs = 30 * 60_000) {
     )
     .all(since.getTime()) as Array<{ id: string; modelId: string; event: 'load'; timestamp: number }>
 
-  const stillLoaded = olderLoads
-    .filter((e) => !modelsInWindow.has(e.modelId))
-    .map((e) => ({ ...e, timestamp: new Date(e.timestamp) }))
+  const initiallyLoaded = olderLoads.map((e) => ({ ...e, timestamp: new Date(e.timestamp) }))
 
-  return [...stillLoaded, ...inWindow].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+  return [...initiallyLoaded, ...inWindow].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
 }
 
 /** Ticks per window. 1h → 15s buckets, 24h → 6min buckets. */
