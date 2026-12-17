@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import {
   type ApiUsageBreakdownRow,
   type ApiUsagePanel,
@@ -71,10 +72,12 @@ export function getUsageReport(sqlite: Database.Database, options: ReportOptions
     ? []
     : loadDailyRows(sqlite, { fromDay: previousFrom, toDay: to, now, retentionDays: options.retentionDays })
   const current = rolling ? loadRawUsageRows(sqlite, now - DAY_MS, now) : rows.filter((row) => row.day >= from)
+  checkAnalyticsCancellation()
   const previous = rolling
     ? loadRawUsageRows(sqlite, now - 2 * DAY_MS, now - DAY_MS)
     : rows.filter((row) => row.day < from)
 
+  checkAnalyticsCancellation()
   const daily = dayRange(from, rolling ? (dayToMs(to) - dayToMs(from)) / DAY_MS + 1 : options.days).map((day) => ({
     day,
     requests: 0,
@@ -177,6 +180,7 @@ export function getUsageSummary(sqlite: Database.Database, options: SummaryOptio
     previousToday += row.previousToday
   }
 
+  checkAnalyticsCancellation()
   const rows = loadDailyRows(sqlite, {
     fromDay: addDays(today, -59),
     toDay: today,

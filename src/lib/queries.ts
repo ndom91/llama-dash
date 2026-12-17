@@ -140,7 +140,7 @@ const USAGE_POLL_MS = 30_000
 export function useUsageReport(days: UsagePeriodDays): UseQueryResult<ApiUsageReport> {
   return useQuery({
     queryKey: qk.usageReport(days),
-    queryFn: () => api.usage(days),
+    queryFn: ({ signal }) => api.usage(days, { signal }),
     refetchInterval: USAGE_POLL_MS,
     placeholderData: keepPreviousData,
   })
@@ -149,7 +149,7 @@ export function useUsageReport(days: UsagePeriodDays): UseQueryResult<ApiUsageRe
 export function useUsageSummary(): UseQueryResult<ApiUsageSummary> {
   return useQuery({
     queryKey: qk.usageSummary,
-    queryFn: () => api.usageSummary(),
+    queryFn: ({ signal }) => api.usageSummary({ signal }),
     refetchInterval: USAGE_POLL_MS,
   })
 }

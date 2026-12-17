@@ -1,3 +1,4 @@
+import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import { histogramBucketMs } from './histogram-buckets.ts'
 import {
   and,
@@ -226,9 +227,10 @@ function keyFilterSql(values: string[]) {
 function requestWhere(opts: RequestSearchOptions, requestClass: 'inference' | 'mcp_relay' | undefined) {
   if (!caseFoldRegistered && (opts.search || opts.client || opts.endUser || opts.session)) {
     // SQLite's built-in lower() is ASCII-only; match the browser's Unicode case folding.
-    sqliteDb.function('llama_dash_lower', { deterministic: true }, (value: string | number | null) =>
-      String(value ?? '').toLowerCase(),
-    )
+    sqliteDb.function('llama_dash_lower', { deterministic: true }, (value: string | number | null) => {
+      checkAnalyticsCancellation()
+      return String(value ?? '').toLowerCase()
+    })
     caseFoldRegistered = true
   }
   const contains = (column: SQLWrapper, value: string) =>

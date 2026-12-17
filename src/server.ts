@@ -112,7 +112,7 @@ export default createServerEntry({
           }
         }
         const { renderPrometheusMetrics } = await import('./server/metrics.ts')
-        return new Response(await renderPrometheusMetrics(), {
+        return new Response(await renderPrometheusMetrics(request.signal), {
           headers: { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' },
         })
       }

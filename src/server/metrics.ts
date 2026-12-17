@@ -54,8 +54,12 @@ async function upstreamMetrics(): Promise<{ reachable: number; latencySeconds: n
   return { reachable: health.reachable ? 1 : 0, latencySeconds: (health.latencyMs ?? 0) / 1_000 }
 }
 
-export async function renderPrometheusMetrics(): Promise<string> {
-  const { requestRows, tokenRows, credentialInjectionRow, p50, p95 } = await runAnalytics('readRequestMetrics', [])
+export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<string> {
+  const { requestRows, tokenRows, credentialInjectionRow, p50, p95 } = await runAnalytics(
+    'readRequestMetrics',
+    [],
+    signal,
+  )
   const queue = getRequestLogQueueStats()
   const gpu = getGpuSnapshot()
   const [upstream, runningModels] = await Promise.all([

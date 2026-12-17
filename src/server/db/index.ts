@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { workerData } from 'node:worker_threads'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { checkAnalyticsCancellation } from './analytics-cancel.ts'
 import { config } from '../config.ts'
 import * as schema from './schema.ts'
 
@@ -19,7 +20,11 @@ const sqlite = new Database(dbPath.filename, { readonly: !!reader })
 if (!reader) sqlite.pragma('journal_mode = WAL')
 sqlite.pragma('foreign_keys = ON')
 
-export const db = drizzle(sqlite, { schema })
+export const db = drizzle(sqlite, {
+  schema,
+  // Check between statements of multi-query reports and facet scans.
+  logger: reader ? { logQuery: checkAnalyticsCancellation } : false,
+})
 export const sqliteDb = sqlite
 export const databasePathInfo = dbPath
 export { schema }

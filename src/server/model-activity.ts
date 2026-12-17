@@ -75,7 +75,7 @@ export function recordModelActivity(model: string | null, startedAt: number, sta
   }
 }
 
-export async function liveModelActivity(windowMs: number, now = Date.now()) {
+export async function liveModelActivity(windowMs: number, now = Date.now(), signal?: AbortSignal) {
   let state = active.get(windowMs)
   if (!state) {
     const activity = new ModelActivity(windowMs)
@@ -86,7 +86,8 @@ export async function liveModelActivity(windowMs: number, now = Date.now()) {
     const cutoff = cache
       ? (sqliteDb.prepare('select coalesce(max(rowid),0) from requests').pluck().get() as number)
       : undefined
-    const ready = runAnalytics('modelBuckets', [since, activity.bucketMs, cutoff])
+    // Preset seeds are shared by all viewers, even if the first one leaves.
+    const ready = runAnalytics('modelBuckets', [since, activity.bucketMs, cutoff], cache ? undefined : signal)
       .then((rows) => {
         for (const row of rows) activity.add(row.model, row.lastAt, row.count, row.errors)
       })

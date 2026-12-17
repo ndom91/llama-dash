@@ -339,8 +339,9 @@ export const api = {
   modelActivity: (windowMs: number, options: ApiFetchOptions = {}) =>
     getJson(`/api/model-activity?window=${windowMs}`, ModelActivityResponseSchema, { priority: 'low', ...options }),
   gpu: (options: ApiFetchOptions = {}) => getJson('/api/gpu', GpuSnapshotSchema, { priority: 'low', ...options }),
-  usage: (days: UsagePeriodDays) => getJson(`/api/usage?days=${days}`, ApiUsageReportSchema),
-  usageSummary: () => getJson('/api/usage/summary', ApiUsageSummarySchema),
+  usage: (days: UsagePeriodDays, options: ApiFetchOptions = {}) =>
+    getJson(`/api/usage?days=${days}`, ApiUsageReportSchema, options),
+  usageSummary: (options: ApiFetchOptions = {}) => getJson('/api/usage/summary', ApiUsageSummarySchema, options),
   networkConnections: (
     f: NetworkQuery,
     page: { cursor?: string; limit?: number; includeTotal?: boolean } = {},

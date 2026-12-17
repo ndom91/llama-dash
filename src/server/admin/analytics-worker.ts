@@ -1,5 +1,6 @@
 import { parentPort } from 'node:worker_threads'
 import { sqliteDb } from '../db/index.ts'
+import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import { invalidateKeyCache } from './api-keys.ts'
 import { type AnalyticsJob, executeQuery } from './analytics-queries.ts'
 
@@ -12,7 +13,10 @@ const read = sqliteDb.transaction((job: AnalyticsJob) => {
 })
 port.on('message', (job: AnalyticsJob) => {
   try {
-    port.postMessage({ value: read(job) })
+    checkAnalyticsCancellation()
+    const value = read(job)
+    checkAnalyticsCancellation()
+    port.postMessage({ value })
   } catch (error) {
     port.postMessage({ error: error instanceof Error ? error.message : String(error) })
   }

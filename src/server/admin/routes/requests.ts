@@ -16,13 +16,13 @@ export const requestRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseRequestSearch(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, { count: await runAnalytics('countMatchingRequests', [filters]) })
+      return json(200, { count: await runAnalytics('countMatchingRequests', [filters], request.signal) })
     },
   },
   {
     method: 'GET',
     pattern: /^\/api\/requests\/filter-options$/,
-    handler: async () => json(200, await runAnalytics('requestFilterOptions', [])),
+    handler: async (request) => json(200, await runAnalytics('requestFilterOptions', [], request.signal)),
   },
   {
     method: 'GET',
@@ -30,7 +30,7 @@ export const requestRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseRequestSearch(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, await runAnalytics('requestFilterCounts', [filters]))
+      return json(200, await runAnalytics('requestFilterCounts', [filters], request.signal))
     },
   },
   {
@@ -83,7 +83,11 @@ export const requestRoutes: Route[] = [
       if (filters instanceof Response) return filters
       return json(
         200,
-        await runAnalytics('requestPage', [filters, limit, url.searchParams.get('skipMcpCount') === 'true']),
+        await runAnalytics(
+          'requestPage',
+          [filters, limit, url.searchParams.get('skipMcpCount') === 'true'],
+          request.signal,
+        ),
       )
     },
   },
@@ -100,11 +104,11 @@ export const requestRoutes: Route[] = [
       if (url.searchParams.has('timeframe')) {
         const filters = parseRequestSearch(url.searchParams)
         if (filters instanceof Response) return filters
-        return json(200, await runAnalytics('getFilteredRequestHistogram', [filters]))
+        return json(200, await runAnalytics('getFilteredRequestHistogram', [filters], request.signal))
       }
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '3600000', 10), 60_000, 86_400_000)
       const bucketMs = clamp(parseInt(url.searchParams.get('bucket') ?? '60000', 10), 10_000, 600_000)
-      return json(200, { buckets: await runAnalytics('getRequestHistogram', [windowMs, bucketMs]) })
+      return json(200, { buckets: await runAnalytics('getRequestHistogram', [windowMs, bucketMs], request.signal) })
     },
   },
 ]

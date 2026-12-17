@@ -132,7 +132,7 @@ export const modelRoutes: Route[] = [
     handler: async (request) => {
       const url = new URL(request.url)
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '1800000', 10), 60_000, 86_400_000)
-      return json(200, { events: await runAnalytics('getModelTimeline', [windowMs]) })
+      return json(200, { events: await runAnalytics('getModelTimeline', [windowMs], request.signal) })
     },
   },
   {
@@ -141,7 +141,7 @@ export const modelRoutes: Route[] = [
     handler: async (request) => {
       const url = new URL(request.url)
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '3600000', 10) || 3_600_000, 60_000, 86_400_000)
-      return json(200, await liveModelActivity(windowMs))
+      return json(200, await liveModelActivity(windowMs, Date.now(), request.signal))
     },
   },
   {

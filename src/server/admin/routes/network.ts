@@ -71,14 +71,18 @@ export const networkRoutes: Route[] = [
       const limit = Number(params.get('limit') ?? DEFAULT_PAGE_SIZE)
       return json(
         200,
-        await runAnalytics('listNetworkConnections', [
-          {
-            ...filters,
-            cursor,
-            includeTotal: params.get('includeTotal') !== 'false',
-            limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
-          },
-        ]),
+        await runAnalytics(
+          'listNetworkConnections',
+          [
+            {
+              ...filters,
+              cursor,
+              includeTotal: params.get('includeTotal') !== 'false',
+              limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
+            },
+          ],
+          request.signal,
+        ),
       )
     },
   },
@@ -88,7 +92,10 @@ export const networkRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseNetworkFilters(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, { ...(await runAnalytics('getNetworkSummary', [filters])), openTunnels: openTunnelCount() })
+      return json(200, {
+        ...(await runAnalytics('getNetworkSummary', [filters], request.signal)),
+        openTunnels: openTunnelCount(),
+      })
     },
   },
   {
