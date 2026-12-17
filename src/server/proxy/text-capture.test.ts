@@ -18,6 +18,13 @@ describe('TextCapture', () => {
     expect(capture.usageText()).toBeNull()
   })
 
+  it('keeps a contiguous UTF-8 prefix when a partial emoji leaves room for later ASCII', () => {
+    const capture = new TextCapture(6)
+    capture.append('界🙂')
+    capture.append('a')
+    expect(capture.text()).toBe('界\n...[truncated 5 bytes]')
+  })
+
   it('retains complete responses by default while keeping JSON usage scans bounded', () => {
     const capture = new TextCapture()
     const body = 'x'.repeat(300_000)

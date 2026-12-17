@@ -1,5 +1,13 @@
 const MAX_USAGE_SCAN_BYTES = 256 * 1024
 
+const encoder = new TextEncoder()
+
+// encodeInto stops before a code point that won't fit, including a surrogate pair.
+export function utf8Prefix(text: string, maxBytes: number) {
+  const { read, written } = encoder.encodeInto(text, new Uint8Array(maxBytes))
+  return { text: text.slice(0, read), bytes: written }
+}
+
 export class TextCapture {
   private chunks: string[] = []
   private bytes = 0
@@ -16,7 +24,7 @@ export class TextCapture {
       return
     }
     const remaining = this.maxBytes - this.bytes
-    if (remaining <= 0) {
+    if (this.truncatedBytes || remaining <= 0) {
       this.truncatedBytes += incomingBytes
       return
     }
@@ -26,14 +34,10 @@ export class TextCapture {
       return
     }
 
-    let cut = text.slice(0, remaining)
-    while (Buffer.byteLength(cut, 'utf8') > remaining) {
-      cut = cut.slice(0, -1)
-    }
-    this.chunks.push(cut)
-    const capturedBytes = Buffer.byteLength(cut, 'utf8')
-    this.bytes += capturedBytes
-    this.truncatedBytes += incomingBytes - capturedBytes
+    const prefix = utf8Prefix(text, remaining)
+    this.chunks.push(prefix.text)
+    this.bytes += prefix.bytes
+    this.truncatedBytes += incomingBytes - prefix.bytes
   }
 
   text(): string | null {

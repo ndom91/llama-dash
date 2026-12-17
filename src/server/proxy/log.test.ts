@@ -109,6 +109,22 @@ describe('request log queue', () => {
     expect(storeRecentBodies).not.toHaveBeenCalled()
   })
 
+  it('respects small byte limits even when the marker cannot fit', () => {
+    settingsMock.maxBytes = 5
+    writeRequestLog(row({ requestBody: '界🙂', responseBody: 'abcdef' }))
+    flushRequestLogQueue()
+    expect(inserts.values).toHaveBeenCalledWith(expect.objectContaining({ requestBody: '界', responseBody: 'abcde' }))
+  })
+
+  it('counts omitted UTF-8 bytes and fits the marker within the budget', () => {
+    settingsMock.maxBytes = 4 + '\n...[truncated 120 bytes]'.length
+    writeRequestLog(row({ requestBody: `🙂${'界'.repeat(40)}` }))
+    flushRequestLogQueue()
+    expect(inserts.values).toHaveBeenCalledWith(
+      expect.objectContaining({ requestBody: '🙂\n...[truncated 120 bytes]' }),
+    )
+  })
+
   it('stores no body text or recent bodies when the body byte limit is zero', () => {
     settingsMock.maxBytes = 0
 

@@ -7,6 +7,7 @@ import { db, schema, sqliteDb } from '../db/index.ts'
 import { computeCostUsd } from '../pricing.ts'
 import { appendLoggedRequest, getPrunedBefore } from '../usage-rollup.ts'
 import { storeRecentBodies } from './recent-bodies.ts'
+import { utf8Prefix } from './text-capture.ts'
 
 const MAX_LOG_QUEUE_SIZE = 1_000
 const LOG_FLUSH_INTERVAL_MS = 25
@@ -21,14 +22,11 @@ function truncateBody(body: string | null, maxBytes: number | null): string | nu
   if (maxBytes <= 0) return null
   const fullBytes = Buffer.byteLength(body, 'utf8')
   if (fullBytes <= maxBytes) return body
-  // Reserve room for the marker. Slice by code units (cheap) and trim any
-  // trailing partial UTF-8 sequence by re-measuring; SQLite stores UTF-8.
-  const MARKER_RESERVE = 128
-  let cut = body.slice(0, Math.max(0, maxBytes - MARKER_RESERVE))
-  while (Buffer.byteLength(cut, 'utf8') > maxBytes - MARKER_RESERVE) {
-    cut = cut.slice(0, -1)
-  }
-  return `${cut}\n...[truncated ${fullBytes - Buffer.byteLength(cut, 'utf8')} bytes]`
+  const marker = (bytes: number) => `\n...[truncated ${bytes} bytes]`
+  const reserve = marker(fullBytes).length
+  if (maxBytes < reserve) return utf8Prefix(body, maxBytes).text
+  const prefix = utf8Prefix(body, maxBytes - reserve)
+  return prefix.text + marker(fullBytes - prefix.bytes)
 }
 
 export type RequestLogInput = {
