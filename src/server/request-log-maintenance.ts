@@ -15,12 +15,6 @@ import {
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000
 
 const BATCH_SIZE = 250
-const BODY_EXPIRED_SQL = `started_at < ?
-  and (request_headers is not null
-    or request_body is not null
-    or response_headers is not null
-    or response_body is not null)`
-
 let started = false
 let backfillComplete = false
 let backfillQueue: string[] | null = null
@@ -157,10 +151,9 @@ async function runRequestLogPrune(now: number) {
   }
 
   const clear = sqliteDb.prepare<[number], { id: string }>(
-    `update requests
-       set request_headers = null, request_body = null, response_headers = null, response_body = null
-       where rowid in (select rowid from requests where ${BODY_EXPIRED_SQL} limit ${BATCH_SIZE})
-       returning id`,
+    `delete from request_payloads where rowid in (
+      select rowid from request_payloads where started_at < ? limit ${BATCH_SIZE}
+    ) returning request_id as id`,
   )
   for (;;) {
     const rows = clear.all(bodyCutoff)

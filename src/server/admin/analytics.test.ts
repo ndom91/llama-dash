@@ -130,11 +130,15 @@ it.skipIf(process.env.REQUEST_BENCHMARK !== '1')(
     const count = Number(process.env.REQUEST_BENCHMARK_ROWS ?? 50_000)
     const now = Date.now()
     const add = sqlite.prepare(`insert into requests
-    (id,started_at,duration_ms,method,endpoint,status_code,model,total_tokens,request_body)
-    values(?,?,5,'POST','/v1/messages',200,?,20,?)`)
+    (id,started_at,duration_ms,method,endpoint,status_code,model,total_tokens)
+    values(?,?,5,'POST','/v1/messages',200,?,20)`)
+    const payload = sqlite.prepare('insert into request_payloads(request_id,started_at,request_body) values(?,?,?)')
     const body = 'x'.repeat(2048)
     sqlite.transaction(() => {
-      for (let i = 0; i < count; i++) add.run(String(i), now - i * 1000, `model-${i % 10}`, i % 3 === 0 ? body : null)
+      for (let i = 0; i < count; i++) {
+        add.run(String(i), now - i * 1000, `model-${i % 10}`)
+        if (i % 3 === 0) payload.run(String(i), now - i * 1000, body)
+      }
     })()
     const page = () => runAnalytics('requestPage', [{}, 50, true])
     await page()

@@ -17,10 +17,14 @@ it('finds retained legacy headers and paginates exact session matches before ret
     { id: 'req_other', startedAt: 30, sessionId: 'session-ab' },
   ])
   sqlite
-    .prepare('update requests set request_headers = ?, request_body = ? where id = ?')
+    .prepare(
+      'insert into request_payloads(request_id,started_at,request_headers,request_body) select id,started_at,?,? from requests where id = ?',
+    )
     .run('{"x-claude-code-session-id":"session-a","user-agent":"claude-cli/2.1"}', '{"messages":[]}', 'req_000')
   sqlite
-    .prepare('update requests set request_headers = ? where id in (?, ?)')
+    .prepare(
+      'insert into request_payloads(request_id,started_at,request_headers) select id,started_at,? from requests where id in (?, ?)',
+    )
     .run('{"session-id":"session-a"}', 'req_010', 'req_021')
   const { listRequestSession } = await import('./requests')
   const { requestRoutes } = await import('./routes/requests')

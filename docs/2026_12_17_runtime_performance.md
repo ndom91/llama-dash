@@ -57,3 +57,9 @@ Daily usage refresh and manual SQLite compaction still run synchronously. A batc
 ## Searching retained requests
 
 A contentless FTS5 trigram index narrows metadata searches before the existing literal substring check. The initial migration indexes existing requests. SQLite triggers keep inserts, updates and retention deletes in sync. Headers and bodies are excluded. Terms shorter than three characters use direct matching. Rows with non-ASCII metadata are always checked with JavaScript case folding to preserve Unicode behavior. Common terms and logs with many such rows can still require substantial scanning.
+
+## Captured payloads
+
+Request metadata and optional captures are committed together. The `request_payloads` table holds headers and bodies, with one row per captured request. Body retention deletes the payload row independently. Request deletion cascades to its payload.
+
+The first upgrade indexes retained metadata and moves existing captures into the new table before dropping the old columns. Back up the database before upgrading and allow extra startup time and free disk space for the copy, search index and SQLite write-ahead log. Compaction remains a separate manual operation.

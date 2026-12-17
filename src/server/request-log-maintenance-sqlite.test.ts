@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
@@ -53,21 +52,31 @@ afterAll(() => {
   sqlite.close()
 })
 
-it('uses the migrated partial index and preserves retention and cache eviction', async () => {
+it('uses the payload timestamp index and preserves retention and cache eviction', async () => {
   const now = 100 * day
-  sqlite.exec('drop index idx_requests_payload_started_at')
-  const insert = sqlite.prepare(`insert into requests
-    (id, started_at, duration_ms, request_class, method, endpoint, status_code, error,
-     request_headers, request_body, response_headers, response_body)
-    values (?, ?, 1, ?, 'POST', '/v1/test', ?, ?, ?, ?, ?, ?)`)
-  insert.run('inference-deleted', now - 31 * day, 'inference', 200, null, 'x', null, null, null)
-  insert.run('mcp-success-deleted', now - 8 * day, 'mcp_relay', 200, null, null, 'x', null, null)
-  insert.run('mcp-error-deleted', now - 11 * day, 'mcp_relay', 200, 'failed', null, null, 'x', null)
-  insert.run('body-cleared', now - 4 * day, 'inference', 200, null, null, null, null, 'x')
-  insert.run('cutoff-kept', now - 3 * day, 'inference', 200, null, 'x', null, null, null)
-  insert.run('empty-kept', now - 4 * day, 'inference', 200, null, null, null, null, null)
-  insert.run('recent-kept', now - day, 'inference', 200, null, null, 'x', null, null)
-  sqlite.exec(readFileSync('drizzle/0043_common_victor_mancha.sql', 'utf8'))
+  const metadata = sqlite.prepare(`insert into requests
+    (id, started_at, duration_ms, request_class, method, endpoint, status_code, error)
+    values (?, ?, 1, ?, 'POST', '/v1/test', ?, ?)`)
+  const payload = sqlite.prepare(`insert into request_payloads (request_id, started_at,
+    request_headers, request_body, response_headers, response_body) values(?,?,?,?,?,?)`)
+  function insert(
+    id: string,
+    started: number,
+    kind: string,
+    status: number,
+    error: string | null,
+    ...fields: (string | null)[]
+  ) {
+    metadata.run(id, started, kind, status, error)
+    if (fields.some((value) => value != null)) payload.run(id, started, ...fields)
+  }
+  insert('inference-deleted', now - 31 * day, 'inference', 200, null, 'x', null, null, null)
+  insert('mcp-success-deleted', now - 8 * day, 'mcp_relay', 200, null, null, 'x', null, null)
+  insert('mcp-error-deleted', now - 11 * day, 'mcp_relay', 200, 'failed', null, null, 'x', null)
+  insert('body-cleared', now - 4 * day, 'inference', 200, null, null, null, null, 'x')
+  insert('cutoff-kept', now - 3 * day, 'inference', 200, null, 'x', null, null, null)
+  insert('empty-kept', now - 4 * day, 'inference', 200, null, null, null, null, null)
+  insert('recent-kept', now - day, 'inference', 200, null, null, 'x', null, null)
 
   const tunnel = sqlite.prepare(`insert into network_connections
     (id,started_at,duration_ms,target_host,target_port,outcome,status_code)
@@ -95,20 +104,30 @@ it('uses the migrated partial index and preserves retention and cache eviction',
     'mcp-error-deleted',
     'mcp-success-deleted',
   ])
-  expect(sqlite.prepare('select id, response_body from requests order by id').all()).toEqual([
+  expect(
+    sqlite
+      .prepare('select id, response_body from requests left join request_payloads on id = request_id order by id')
+      .all(),
+  ).toEqual([
     { id: 'body-cleared', response_body: null },
     { id: 'cutoff-kept', response_body: null },
     { id: 'empty-kept', response_body: null },
     { id: 'recent-kept', response_body: null },
   ])
-  expect(sqlite.prepare('select request_headers from requests where id = ?').get('cutoff-kept')).toEqual({
+  expect(
+    sqlite.prepare('select request_headers from request_payloads where request_id = ?').get('cutoff-kept'),
+  ).toEqual({
     request_headers: 'x',
   })
-  const clearing = queries.find((query) => query.sql.includes('set request_headers = null'))
+  expect(sqlite.prepare('select request_id from request_payloads order by request_id').pluck().all()).toEqual([
+    'cutoff-kept',
+    'recent-kept',
+  ])
+  const clearing = queries.find((query) => query.sql.includes('delete from request_payloads'))
   expect(clearing).toBeDefined()
   for (const query of [clearing!]) {
     const plan = sqlite.prepare(`explain query plan ${query.sql}`).all(...query.params) as { detail: string }[]
-    expect(plan.map((row) => row.detail).join(' ')).toContain('idx_requests_payload_started_at')
+    expect(plan.map((row) => row.detail).join(' ')).toContain('idx_request_payloads_started_at')
   }
   evict.mockClear()
   expect(await pruneRequestLogs(now)).toEqual({
@@ -139,7 +158,7 @@ it('uses the migrated partial index and preserves retention and cache eviction',
   // and its watermark so the next refresh cannot rebuild from partial data.
   sqlite.exec('drop trigger reject_inference_delete')
   for (let i = 0; i < 501; i++) {
-    insert.run(`old-${i}`, now - 20 * day, 'inference', 200, null, null, null, null, 'x')
+    insert(`old-${i}`, now - 20 * day, 'inference', 200, null, null, null, null, 'x')
   }
   const later = now + 11 * day
   const partial = pruneRequestLogs(later)

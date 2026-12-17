@@ -98,7 +98,7 @@ it('persists late inference and its frozen-day rollup together', async () => {
     completionTokens: 200,
     totalTokens: 200,
   })
-  expect(sqlite.prepare('select request_body, response_body from requests').get()).toEqual({
+  expect(sqlite.prepare('select request_body, response_body from request_payloads').get()).toEqual({
     request_body: requestBody,
     response_body: responseBody,
   })

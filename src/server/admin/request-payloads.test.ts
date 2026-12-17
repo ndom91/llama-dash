@@ -20,7 +20,8 @@ afterEach(() => {
 })
 
 function row(value: unknown) {
-  mocks.select.mockReturnValue({ from: () => ({ where: () => ({ get: () => value }) }) })
+  const query = { where: () => ({ get: () => value }) }
+  mocks.select.mockReturnValue({ from: () => ({ ...query, leftJoin: () => query }) })
 }
 
 it('does not select payload or header columns for metadata', () => {

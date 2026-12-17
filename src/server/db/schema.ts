@@ -23,10 +23,6 @@ export const requests = sqliteTable(
     costUsd: real('cost_usd'),
     streamed: integer('streamed', { mode: 'boolean' }).notNull().default(false),
     error: text('error'),
-    requestHeaders: text('request_headers'),
-    requestBody: text('request_body'),
-    responseHeaders: text('response_headers'),
-    responseBody: text('response_body'),
     streamCloseMs: integer('stream_close_ms'),
     prefillMs: real('prefill_ms'),
     decodeMs: real('decode_ms'),
@@ -54,11 +50,6 @@ export const requests = sqliteTable(
   },
   (table) => [
     index('idx_requests_started_at').on(table.startedAt),
-    index('idx_requests_payload_started_at')
-      .on(table.startedAt)
-      .where(
-        sql`${table.requestHeaders} is not null or ${table.requestBody} is not null or ${table.responseHeaders} is not null or ${table.responseBody} is not null`,
-      ),
     index('idx_requests_class_started_at').on(table.requestClass, table.startedAt, table.id, table.statusCode),
     index('idx_requests_class_duration_id').on(table.requestClass, table.durationMs, table.id),
     index('idx_requests_class_status_id').on(table.requestClass, table.statusCode, table.id),
@@ -75,6 +66,21 @@ export const requests = sqliteTable(
 
 export type Request = typeof requests.$inferSelect
 export type NewRequest = typeof requests.$inferInsert
+
+export const requestPayloads = sqliteTable(
+  'request_payloads',
+  {
+    requestId: text('request_id')
+      .primaryKey()
+      .references(() => requests.id, { onDelete: 'cascade' }),
+    startedAt: integer('started_at', { mode: 'timestamp_ms' }).notNull(),
+    requestHeaders: text('request_headers'),
+    requestBody: text('request_body'),
+    responseHeaders: text('response_headers'),
+    responseBody: text('response_body'),
+  },
+  (table) => [index('idx_request_payloads_started_at').on(table.startedAt)],
+)
 
 /**
  * Per-day usage rollup of inference requests, grouped by (UTC day, model, client,

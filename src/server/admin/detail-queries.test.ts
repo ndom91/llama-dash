@@ -19,13 +19,14 @@ describe('key and model detail queries', () => {
   beforeAll(async () => {
     migrate(db, { migrationsFolder: 'drizzle' })
     const insert = sqlite.prepare(`insert into requests
-      (id, started_at, duration_ms, method, endpoint, status_code, key_id, model, total_tokens, completion_tokens,
-       request_headers, request_body, response_headers, response_body)
-      values (?, ?, 1000, 'POST', '/v1/test', ?, ?, ?, 10, 4, 'secret', 'secret', 'secret', 'secret')`)
+      (id, started_at, duration_ms, method, endpoint, status_code, key_id, model, total_tokens, completion_tokens)
+      values (?, ?, 1000, 'POST', '/v1/test', ?, ?, ?, 10, 4)`)
     insert.run('req_1', now - 60_000, 200, 'key_1', 'model')
     insert.run('req_2', now - 30_000, 500, 'key_1', 'peer/model')
     insert.run('req_3', now - 31 * 60_000, 200, 'key_1', 'model')
     insert.run('req_4', now - 20_000, 200, 'key_2', 'other')
+    sqlite.exec(`insert into request_payloads(request_id,started_at,request_headers,request_body,response_headers,response_body)
+      select id,started_at,'secret','secret','secret','secret' from requests`)
     vi.doMock('../db/index.ts', () => ({ db, sqliteDb: sqlite, schema }))
     vi.doMock('../inference/backend.ts', () => ({ inferenceBackend: { modelLogNames: (id: string) => [id] } }))
     keyDetail = await import('./key-detail')

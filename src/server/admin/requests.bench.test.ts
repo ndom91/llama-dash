@@ -35,13 +35,18 @@ it.skipIf(process.env.REQUEST_BENCHMARK !== '1')(
       const body = JSON.stringify({ content: 'example '.repeat(256) })
       const insert = sqlite.prepare(`insert into requests
       (id, started_at, duration_ms, request_class, method, endpoint, model, status_code,
-       total_tokens, client_name, client_host, session_id, request_body, response_body)
-      values (?, ?, ?, ?, 'POST', '/v1/chat/completions', ?, ?, ?, ?, ?, ?, ?, ?)`)
+       total_tokens, client_name, client_host, session_id)
+      values (?, ?, ?, ?, 'POST', '/v1/chat/completions', ?, ?, ?, ?, ?, ?)`)
+      const payload = sqlite.prepare(
+        'insert into request_payloads(request_id,started_at,request_body,response_body) values(?,?,?,?)',
+      )
       sqlite.transaction(() => {
-        for (let i = 0; i < count; i++)
+        for (let i = 0; i < count; i++) {
+          const id = `req_${String(i).padStart(10, '0')}`
+          const at = now - Math.floor(((count - i) * 30 * 86_400_000) / count)
           insert.run(
-            `req_${String(i).padStart(10, '0')}`,
-            now - Math.floor(((count - i) * 30 * 86_400_000) / count),
+            id,
+            at,
             (i * 7919) % 60_000,
             i % 50 === 0 ? 'mcp_relay' : 'inference',
             `model-${i % 30}`,
@@ -50,9 +55,9 @@ it.skipIf(process.env.REQUEST_BENCHMARK !== '1')(
             `client-${i % 10}`,
             `host-${i % 50}`,
             `session-${Math.floor(i / 20)}`,
-            i % 3 === 0 ? body : null,
-            i % 3 === 0 ? body : null,
           )
+          if (i % 3 === 0) payload.run(id, at, body, body)
+        }
       })()
       sqlite.pragma('wal_checkpoint(TRUNCATE)')
       sqlite.exec('analyze')

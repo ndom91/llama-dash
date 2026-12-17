@@ -178,15 +178,18 @@ let insert: ReturnType<typeof prepareInsert> | undefined
 function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: boolean) {
   const successfulRelay = row.requestClass === 'mcp_relay' && row.statusCode < 400 && row.error == null
   const capture = !successfulRelay || persistMcp
+  const { requestBody, responseBody, requestHeaders, responseHeaders, ...metadata } = row
+  const payload = {
+    requestBody: capture ? truncateBody(requestBody, maxBytes) : null,
+    responseBody: capture ? truncateBody(responseBody, maxBytes) : null,
+    requestHeaders: capture ? requestHeaders : null,
+    responseHeaders: capture ? responseHeaders : null,
+  }
   const record = {
-    ...row,
+    ...metadata,
     id: `req_${ulid()}`,
     startedAt: new Date(row.startedAt),
     costUsd: computeCostUsd(row.model, row),
-    requestBody: capture ? truncateBody(row.requestBody, maxBytes) : null,
-    responseBody: capture ? truncateBody(row.responseBody, maxBytes) : null,
-    requestHeaders: capture ? row.requestHeaders : null,
-    responseHeaders: capture ? row.responseHeaders : null,
     prefillMs: row.prefillMs ?? null,
     decodeMs: row.decodeMs ?? null,
     firstOutputMs: row.firstOutputMs ?? null,
@@ -197,8 +200,10 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
     capture && maxBytes != null && maxBytes > 0 && (row.requestBody != null || row.responseBody != null)
       ? { requestBody: row.requestBody, responseBody: row.responseBody }
       : null
-  return { record, recent }
+  return { record, recent, payload: Object.values(payload).some((value) => value != null) ? payload : null }
 }
+
+let insertPayload: ReturnType<typeof sqliteDb.prepare> | undefined
 
 function writeBatch(rows: RequestLogInput[]) {
   const privacy = getPrivacySettings()
@@ -207,8 +212,14 @@ function writeBatch(rows: RequestLogInput[]) {
   const statement = insert
   sqliteDb.transaction(() => {
     let prunedBefore: number | undefined
-    for (const { record } of batch) {
+    for (const { record, payload } of batch) {
       statement.run(record)
+      if (payload) {
+        insertPayload ??= sqliteDb.prepare(`insert into request_payloads
+          (request_id,started_at,request_headers,request_body,response_headers,response_body)
+          values (@id,@startedAt,@requestHeaders,@requestBody,@responseHeaders,@responseBody)`)
+        insertPayload.run({ id: record.id, startedAt: record.startedAt.getTime(), ...payload })
+      }
       if (record.requestClass === 'inference') {
         prunedBefore ??= getPrunedBefore(sqliteDb, Date.now(), privacy.requestLogRetentionDays)
         appendLoggedRequest(sqliteDb, record.id, record.startedAt.getTime(), prunedBefore)

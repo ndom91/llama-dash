@@ -20,11 +20,17 @@ vi.mock('../db/index.ts', async () => {
   return { db: drizzle(sqliteDb, { schema }), sqliteDb, schema }
 })
 
+import { eq, getTableColumns } from 'drizzle-orm'
 import { db, schema, sqliteDb } from '../db/index'
 import { getRequestStats, seedRequestStats } from '../request-stats'
 import { subscribeAdminEvents } from '../admin/events'
 
-const persisted = () => db.select().from(schema.requests).all()
+const persisted = () =>
+  db
+    .select({ ...getTableColumns(schema.requests), ...getTableColumns(schema.requestPayloads) })
+    .from(schema.requests)
+    .leftJoin(schema.requestPayloads, eq(schema.requests.id, schema.requestPayloads.requestId))
+    .all()
 afterAll(() => sqliteDb.close())
 
 vi.mock('../usage-rollup.ts', () => ({ getPrunedBefore: () => 0, appendLoggedRequest: vi.fn() }))
@@ -188,6 +194,27 @@ describe('request log queue', () => {
     flushRequestLogQueue()
     expect(persisted()[0]).toEqual(expect.objectContaining({ requestBody, responseBody }))
     expect(storeRecentBodies).not.toHaveBeenCalled()
+  })
+
+  it('keeps metadata and captures atomic and skips empty payload rows', () => {
+    writeRequestLog(row())
+    writeRequestLog(row({ requestBody: 'captured' }))
+    flushRequestLogQueue()
+    expect(sqliteDb.prepare('select count(*) from request_payloads').pluck().get()).toBe(1)
+    sqliteDb.exec(
+      "create trigger fail_capture before insert on request_payloads begin select raise(abort,'capture failure'); end",
+    )
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      writeRequestLog(row({ model: 'bad', requestBody: 'failed' }))
+      writeRequestLog(row({ model: 'ok' }))
+      flushRequestLogQueue()
+      expect(persisted().map((r) => r.model)).toEqual(['model', 'model', 'ok'])
+      expect(getRequestLogQueueStats().dropped).toBe(1)
+    } finally {
+      sqliteDb.exec('drop trigger fail_capture')
+      warn.mockRestore()
+    }
   })
 
   it('respects small byte limits even when the marker cannot fit', () => {

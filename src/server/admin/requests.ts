@@ -457,12 +457,7 @@ export function countRecentMcpRequests(opts: RequestSearchOptions): number {
   return row?.count ?? 0
 }
 
-type RequestMetadataSource = Omit<
-  typeof schema.requests.$inferSelect,
-  'requestBody' | 'responseBody' | 'requestHeaders' | 'responseHeaders'
->
-
-function toRequestMetadata(row: RequestMetadataSource, keyName: string | null) {
+function toRequestMetadata(row: typeof schema.requests.$inferSelect, keyName: string | null) {
   return {
     ...toRequestRow(row, keyName),
     streamCloseMs: row.streamCloseMs,
@@ -477,7 +472,10 @@ function toRequestMetadata(row: RequestMetadataSource, keyName: string | null) {
 }
 
 function toRequestPayloads(
-  row: Pick<typeof schema.requests.$inferSelect, 'requestBody' | 'responseBody' | 'requestHeaders' | 'responseHeaders'>,
+  row: Pick<
+    typeof schema.requestPayloads.$inferSelect,
+    'requestBody' | 'responseBody' | 'requestHeaders' | 'responseHeaders'
+  >,
   recent: ReturnType<typeof getRecentBodies>,
 ) {
   return {
@@ -489,13 +487,7 @@ function toRequestPayloads(
 }
 
 export function getRequestMetadataById(id: string) {
-  const {
-    requestBody: _requestBody,
-    responseBody: _responseBody,
-    requestHeaders: _requestHeaders,
-    responseHeaders: _responseHeaders,
-    ...columns
-  } = getTableColumns(schema.requests)
+  const columns = getTableColumns(schema.requests)
   const row = db.select(columns).from(schema.requests).where(eq(schema.requests.id, id)).get()
   if (!row) return null
   return toRequestMetadata(row, row.keyId ? getApiKeyName(row.keyId) : null)
@@ -504,12 +496,13 @@ export function getRequestMetadataById(id: string) {
 export function getRequestPayloadsById(id: string) {
   const row = db
     .select({
-      requestHeaders: schema.requests.requestHeaders,
-      requestBody: schema.requests.requestBody,
-      responseHeaders: schema.requests.responseHeaders,
-      responseBody: schema.requests.responseBody,
+      requestHeaders: schema.requestPayloads.requestHeaders,
+      requestBody: schema.requestPayloads.requestBody,
+      responseHeaders: schema.requestPayloads.responseHeaders,
+      responseBody: schema.requestPayloads.responseBody,
     })
     .from(schema.requests)
+    .leftJoin(schema.requestPayloads, eq(schema.requestPayloads.requestId, schema.requests.id))
     .where(eq(schema.requests.id, id))
     .get()
   if (!row) return null
@@ -519,8 +512,9 @@ export function getRequestPayloadsById(id: string) {
 // Older rows can still be associated when their captured headers survived retention.
 export function listRequestSession(id: string, cursor?: string, order: 'asc' | 'desc' = 'asc', limit = 20) {
   const anchor = db
-    .select({ sessionId: schema.requests.sessionId, headers: schema.requests.requestHeaders })
+    .select({ sessionId: schema.requests.sessionId, headers: schema.requestPayloads.requestHeaders })
     .from(schema.requests)
+    .leftJoin(schema.requestPayloads, eq(schema.requestPayloads.requestId, schema.requests.id))
     .where(eq(schema.requests.id, id))
     .get()
   if (!anchor) return null
@@ -555,7 +549,7 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
       cursorId = cursor
     }
   }
-  const cursorClause = cursorId ? `and (started_at, id) ${order === 'desc' ? '<' : '>'} (?, ?)` : ''
+  const cursorClause = cursorId ? `and (requests.started_at, id) ${order === 'desc' ? '<' : '>'} (?, ?)` : ''
   const direction = order === 'desc' ? 'desc' : 'asc'
   const cursorArgs = cursorId ? [cursorTime!, cursorId] : []
   const current = sqliteDb
@@ -563,12 +557,13 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
     where session_id = ? and request_class = 'inference' ${cursorClause} order by started_at ${direction}, id ${direction} limit ?`)
     .all(sessionId, ...cursorArgs, limit + 1) as Array<{ id: string; startedAt: number }>
   const legacy = sqliteDb
-    .prepare(`select id, started_at as startedAt from requests indexed by idx_requests_session_started_id
+    .prepare(`select id, requests.started_at as startedAt from requests indexed by idx_requests_session_started_id
+    join request_payloads on request_id = requests.id
     where session_id is null and request_class = 'inference' ${cursorClause}
       and case when json_valid(request_headers) then
         (json_extract(request_headers, '$."x-claude-code-session-id"') = ?
           or json_extract(request_headers, '$."session-id"') = ?) else 0 end
-    order by started_at ${direction}, id ${direction} limit ?`)
+    order by requests.started_at ${direction}, id ${direction} limit ?`)
     .all(...cursorArgs, sessionId, sessionId, limit + 1) as Array<{ id: string; startedAt: number }>
   const entries = [...current, ...legacy].sort(
     (a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
@@ -585,11 +580,12 @@ export function listRequestSession(id: string, cursor?: string, order: 'asc' | '
           .select({
             ...requestSummaryColumns,
             keyId: schema.requests.keyId,
-            requestBody: schema.requests.requestBody,
-            responseBody: schema.requests.responseBody,
-            requestHeaders: schema.requests.requestHeaders,
+            requestBody: schema.requestPayloads.requestBody,
+            responseBody: schema.requestPayloads.responseBody,
+            requestHeaders: schema.requestPayloads.requestHeaders,
           })
           .from(schema.requests)
+          .leftJoin(schema.requestPayloads, eq(schema.requestPayloads.requestId, schema.requests.id))
           .where(inArray(schema.requests.id, fetchedIds))
           .all()
   const rowMap = new Map(rows.map((row) => [row.id, row]))

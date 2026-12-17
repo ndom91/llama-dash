@@ -19,17 +19,26 @@ type FakeRequest = {
 const sqlite = createMigratedTestDb()
 function insert(rows: FakeRequest[]) {
   const add = sqlite.prepare(`insert into requests
-    (id, started_at, duration_ms, request_class, method, endpoint, status_code, error,
-    request_headers, request_body, response_headers, response_body)
-    values (@id, @started_at, 1, @request_class, 'POST', '/v1/test', @status_code, @error,
-    @request_headers, @request_body, @response_headers, @response_body)`)
+    (id, started_at, duration_ms, request_class, method, endpoint, status_code, error)
+    values (@id, @started_at, 1, @request_class, 'POST', '/v1/test', @status_code, @error)`)
+  const payload =
+    sqlite.prepare(`insert into request_payloads(request_id, started_at, request_headers, request_body, response_headers, response_body)
+    values (@id, @started_at,@request_headers, @request_body, @response_headers, @response_body)`)
   sqlite.transaction(() => {
-    for (const row of rows) add.run(row)
+    for (const row of rows) {
+      add.run(row)
+      if ([row.request_headers, row.request_body, row.response_headers, row.response_body].some((v) => v != null))
+        payload.run(row)
+    }
   })()
 }
 
 function stored() {
-  return sqlite.prepare<[], FakeRequest>('select * from requests order by rowid').all()
+  return sqlite
+    .prepare<[], FakeRequest>(
+      'select * from requests left join request_payloads on id = request_id order by requests.rowid',
+    )
+    .all()
 }
 
 const recentBodiesMock = vi.hoisted(() => ({

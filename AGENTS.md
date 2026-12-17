@@ -163,7 +163,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
   A contentless FTS5 trigram index selects request metadata search candidates. Always verify literal matches and include Unicode candidates.
   Global request numeric sorts have class/value/ID indexes; the class/time index covers chart counts and ordering, and the host index covers distinct filter options. An opt-in disk benchmark lives in `src/server/admin/requests.bench.test.ts`.
   The key/time index supports key-detail 30-minute statistics; key and model request lists select summary columns without payloads.
-  A partial request timestamp index covers rows retaining headers or bodies, supporting retention selection and clearing.
+  Captured headers and bodies live in request_payloads, indexed by start time and deleted automatically when the parent request expires.
 - `src/server/request-log-maintenance.ts` — hourly request-log retention cleanup plus manual prune/compact admin actions. Daily usage rollups preserve request history through pruning. Startup backfill runs one UTC day per event-loop turn, persists its cursor, and blocks inference deletion until complete; body and MCP cleanup continue on rollup failures. A persisted high-water cutoff protects partially pruned rollups when retention changes, and completed request logs update existing rollups in the same transaction.
   Hourly and manual cleanup share a single run with fixed cutoffs. Cleanup yields between full 250-row batches and evicts cached bodies after each commit. Scheduled logs include total duration, cache selection time, and aggregate counts. Manual responses retain the same counts.
 - `src/server/metrics.ts` — Prometheus text metrics for proxy requests, tokens, latency window gauges, queue depth/drops, upstream reachability, running models, and GPU gauges at `/metrics`. Concurrent scrapes share a SQLite read. Request aggregates are cached for five seconds, and live gauges are sampled per scrape.
@@ -178,7 +178,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 1. TanStack Start app on `:5173`.
 2. SQLite (`data/dash.db`) + Drizzle. Runtime tables plus query indexes for common
    request/model-event lookups: `requests` (per-call
-   metadata + optional bodies/headers), `request_daily_stats` (per UTC day ×
+   metadata), `request_payloads` (optional bodies and headers), `request_daily_stats` (per UTC day ×
    model × client × key × status class × routing action × client host × end
    user usage rollup that outlives request-log retention; sessions are not
    rolled up), `model_events` (load/unload
