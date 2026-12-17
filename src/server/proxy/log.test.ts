@@ -21,6 +21,7 @@ vi.mock('../db/index.ts', async () => {
 })
 
 import { db, schema, sqliteDb } from '../db/index'
+import { getRequestStats, seedRequestStats } from '../request-stats'
 import { subscribeAdminEvents } from '../admin/events'
 
 const persisted = () => db.select().from(schema.requests).all()
@@ -108,6 +109,7 @@ describe('request log queue', () => {
   })
 
   it('publishes the whole batch after commit and isolates failed rows on retry', () => {
+    seedRequestStats(sqliteDb)
     const sizes: number[] = []
     const stop = subscribeAdminEvents(() => {
       sizes.push(sqliteDb.inTransaction ? -1 : persisted().length)
@@ -126,6 +128,7 @@ describe('request log queue', () => {
       flushRequestLogQueue()
       expect(persisted().map((r) => r.model)).toEqual(['model', 'model', 'a', 'b'])
       expect(sizes).toEqual([2, 2, 3, 4])
+      expect(getRequestStats(sqliteDb).reqPerSec).toBe(4 / 60)
       expect(getRequestLogQueueStats().dropped).toBe(1)
       expect(storeRecentBodies).not.toHaveBeenCalledWith(
         expect.anything(),

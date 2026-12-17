@@ -5,6 +5,7 @@ import { publishAdminEvent } from '../admin/events.ts'
 import { toRequestRow } from '../admin/requests.ts'
 import { getPrivacySettings } from '../admin/settings.ts'
 import { db, schema, sqliteDb } from '../db/index.ts'
+import { recordRequestStats } from '../request-stats.ts'
 import { computeCostUsd } from '../pricing.ts'
 import { appendLoggedRequest, getPrunedBefore } from '../usage-rollup.ts'
 import { storeRecentBodies } from './recent-bodies.ts'
@@ -201,6 +202,14 @@ function writeBatch(rows: RequestLogInput[]) {
   // Never retry committed rows if a subscriber or recent-body cache fails.
   for (const { record, recent } of batch) {
     try {
+      if (record.requestClass === 'inference') {
+        recordRequestStats({
+          startedAt: record.startedAt.getTime(),
+          durationMs: record.durationMs,
+          statusCode: record.statusCode,
+          totalTokens: record.totalTokens,
+        })
+      }
       if (recent) storeRecentBodies(record.id, recent)
       publishAdminEvent('request.completed', {
         request: toRequestRow(record, record.keyId ? getApiKeyName(record.keyId) : null),

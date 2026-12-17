@@ -15,8 +15,10 @@ startEventLoopMonitor()
 
 const { runMigrations } = await import('./server/db/migrate.ts')
 runMigrations()
-const { databasePathInfo } = await import('./server/db/index.ts')
+const { databasePathInfo, sqliteDb } = await import('./server/db/index.ts')
 startAnalytics(databasePathInfo.filename)
+const { seedRequestStats } = await import('./server/request-stats.ts')
+seedRequestStats(sqliteDb)
 
 const { auth, getDashboardSessionForHeaders } = await import('./server/auth.ts')
 
