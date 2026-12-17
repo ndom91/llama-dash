@@ -20,7 +20,7 @@ The byte gauge measures queued data. SQLite, JavaScript objects and active infer
 
 ## Request logging and dashboard updates
 
-The server flushes pending logs after 25 ms or at shutdown. Each transaction writes up to 100 requests and their usage updates. If a batch fails, the server retries its rows individually. The recent-body cache and dashboard subscribers receive only committed requests.
+The server begins flushing pending logs after 25 ms. Each event-loop turn writes up to 100 requests and their usage updates. Rows waiting for the next turn still count toward both queue limits. Shutdown drains all remaining batches synchronously. If a batch fails, the server retries its rows individually. The recent-body cache and dashboard subscribers receive only committed requests.
 
 When a capture exceeds the available queue budget, the server keeps metadata, including token counts and timing, if it fits. This affects the saved log only. Inference responses pass through unchanged.
 

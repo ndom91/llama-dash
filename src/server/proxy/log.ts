@@ -17,7 +17,8 @@ const MAX_LOG_QUEUE_BYTES = 32 * 1024 * 1024
 const BATCH_SIZE = 100
 const LOG_FLUSH_INTERVAL_MS = 25
 
-let queue: RequestLogInput[] = []
+const queue: { row: RequestLogInput; bytes: number }[] = []
+let continuation: NodeJS.Immediate | undefined
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 let droppedLogs = 0
 let queuedBytes = 0
@@ -104,47 +105,62 @@ export function writeRequestLog(row: RequestLogInput) {
     droppedPayloads++
   }
   queuedBytes += bytes
-  queue.push(row)
-  flushTimer ??= setTimeout(flushRequestLogQueue, LOG_FLUSH_INTERVAL_MS).unref()
+  queue.push({ row, bytes })
+  if (!flushTimer && !continuation) flushTimer = setTimeout(flushNextBatch, LOG_FLUSH_INTERVAL_MS).unref()
 }
 
 export function getRequestLogQueueStats() {
   return { queued: queue.length, dropped: droppedLogs, queuedBytes, droppedPayloads }
 }
 
-export function resetRequestLogQueueForTest() {
-  queue = []
+function cancelScheduledFlush() {
   clearTimeout(flushTimer)
+  clearImmediate(continuation)
   flushTimer = undefined
+  continuation = undefined
+}
+
+export function resetRequestLogQueueForTest() {
+  cancelScheduledFlush()
+  queue.length = 0
   queuedBytes = 0
   droppedLogs = 0
   droppedPayloads = 0
 }
 
-export function flushRequestLogQueue() {
-  clearTimeout(flushTimer)
+function flushNextBatch() {
+  flushBatch()
   flushTimer = undefined
-  const rows = queue
-  queue = []
-  queuedBytes = 0
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE)
-    try {
-      writeBatch(batch)
-    } catch (err) {
-      // A failed transaction rolled back the whole batch. Isolate bad rows.
-      if (batch.length === 1) {
+  // Keep the immediate referenced so idle servers don't wait for unrelated I/O.
+  continuation = queue.length ? setImmediate(flushNextBatch) : undefined
+}
+
+// Shutdown must finish all pending writes before the process exits.
+export function flushRequestLogQueue() {
+  while (queue.length) flushBatch()
+  cancelScheduledFlush()
+}
+
+function flushBatch() {
+  const batch = queue.splice(0, BATCH_SIZE).map(({ row, bytes }) => {
+    queuedBytes -= bytes
+    return row
+  })
+  try {
+    writeBatch(batch)
+  } catch (err) {
+    // A failed transaction rolled back the whole batch. Isolate bad rows.
+    if (batch.length === 1) {
+      droppedLogs++
+      console.warn('Failed to write request log', err)
+      return
+    }
+    for (const row of batch) {
+      try {
+        writeRequestLogNow(row)
+      } catch (error) {
         droppedLogs++
-        console.warn('Failed to write request log', err)
-        continue
-      }
-      for (const row of batch) {
-        try {
-          writeRequestLogNow(row)
-        } catch (error) {
-          droppedLogs++
-          console.warn('Failed to write request log', error)
-        }
+        console.warn('Failed to write request log', error)
       }
     }
   }

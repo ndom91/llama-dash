@@ -108,6 +108,45 @@ describe('request log queue', () => {
     expect(persisted()).toHaveLength(1)
   })
 
+  it('yields between scheduled batches while tracking pending bytes and preserving order', () => {
+    vi.useFakeTimers()
+    try {
+      const models = Array.from({ length: 202 }, (_, i) => String(i).padStart(3, '0'))
+      writeRequestLog(row({ model: models[0] }))
+      const bytes = getRequestLogQueueStats().queuedBytes
+      for (const model of models.slice(1, 201)) writeRequestLog(row({ model }))
+      vi.advanceTimersByTime(25)
+      expect(persisted()).toHaveLength(100)
+      expect(getRequestLogQueueStats()).toMatchObject({ queued: 101, queuedBytes: 101 * bytes })
+      writeRequestLog(row({ model: models[201] }))
+      vi.advanceTimersToNextTimer()
+      expect(getRequestLogQueueStats()).toMatchObject({ queued: 2, queuedBytes: 2 * bytes })
+      vi.advanceTimersToNextTimer()
+      expect(getRequestLogQueueStats()).toMatchObject({ queued: 0, queuedBytes: 0 })
+      expect(sqliteDb.prepare('select model from requests order by rowid').pluck().all()).toEqual(models)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      resetRequestLogQueueForTest()
+      vi.useRealTimers()
+    }
+  })
+
+  it('drains synchronously at shutdown even when a continuation is scheduled', () => {
+    vi.useFakeTimers()
+    try {
+      for (let i = 0; i < 305; i++) writeRequestLog(row())
+      vi.advanceTimersByTime(25)
+      expect(persisted()).toHaveLength(100)
+      flushRequestLogQueue()
+      expect(persisted()).toHaveLength(305)
+      expect(getRequestLogQueueStats()).toMatchObject({ queued: 0, queuedBytes: 0 })
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      resetRequestLogQueueForTest()
+      vi.useRealTimers()
+    }
+  })
+
   it('publishes the whole batch after commit and isolates failed rows on retry', () => {
     seedRequestStats(sqliteDb)
     const sizes: number[] = []
