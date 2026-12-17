@@ -34,7 +34,7 @@ vi.mock('./proxy/log.ts', () => ({
   getRequestLogQueueStats: () => ({ queued: 3, dropped: 1, queuedBytes: 2398, droppedPayloads: 2 }),
 }))
 
-vi.mock('./db/index.ts', () => {
+vi.mock('./db/index.ts', async () => {
   function chain(result: unknown) {
     const api = {
       from: () => api,
@@ -77,22 +77,7 @@ vi.mock('./db/index.ts', () => {
         return chain({ success: 2, failure: 1 })
       },
     },
-    schema: {
-      requests: {
-        endpoint: 'endpoint',
-        model: 'model',
-        statusCode: 'statusCode',
-        streamed: 'streamed',
-        promptTokens: 'promptTokens',
-        completionTokens: 'completionTokens',
-        cacheCreationTokens: 'cacheCreationTokens',
-        cacheReadTokens: 'cacheReadTokens',
-        totalTokens: 'totalTokens',
-        durationMs: 'durationMs',
-        startedAt: 'startedAt',
-        credentialInjectionJson: 'credentialInjectionJson',
-      },
-    },
+    schema: await import('./db/schema'),
   }
 })
 

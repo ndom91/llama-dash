@@ -32,6 +32,8 @@ export function getPrunedBefore(sqlite: Database.Database, now: number, retentio
     return value
   }
   const cutoff = now - retentionDays * DAY_MS
+  // The writer initializes the watermark during backfill on a fresh install.
+  if (sqlite.readonly) return cutoff
   sqlite
     .prepare('insert into settings (key, value, updated_at) values (?, ?, ?)')
     .run(PRUNED_BEFORE_KEY, String(cutoff), now)

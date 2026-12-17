@@ -1,5 +1,5 @@
-import type { RequestInterval, RequestTimeFilter } from './schemas/request-search'
-export type { RequestInterval, RequestTimeFilter, RequestTimeframe } from './schemas/request-search'
+import type { RequestInterval, RequestTimeFilter } from './schemas/request-search.ts'
+export type { RequestInterval, RequestTimeFilter, RequestTimeframe } from './schemas/request-search.ts'
 
 export const DEFAULT_REQUEST_TIMEFRAME = '1h'
 export const REQUEST_TIMEFRAMES = [

@@ -1,6 +1,7 @@
 import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/server'
 import { createServerEntry } from '@tanstack/react-start/server-entry'
 import { MCP_RELAY_ENDPOINT_PREFIX } from './lib/mcp-relays.ts'
+import { startAnalytics, stopAnalytics } from './server/admin/analytics.ts'
 import { config } from './server/config.ts'
 import { startEventLoopMonitor } from './server/event-loop-delay.ts'
 import { isInferenceProxyPath } from './server/proxy-path.ts'
@@ -14,6 +15,8 @@ startEventLoopMonitor()
 
 const { runMigrations } = await import('./server/db/migrate.ts')
 runMigrations()
+const { databasePathInfo } = await import('./server/db/index.ts')
+startAnalytics(databasePathInfo.filename)
 
 const { auth, getDashboardSessionForHeaders } = await import('./server/auth.ts')
 
@@ -57,6 +60,7 @@ globalThis.__llamaDashShutdown = async () => {
   await waitForStreamLogs(1000)
   flushRequestLogQueue()
   flushNetworkLogQueue()
+  await stopAnalytics()
 }
 
 const ssrHandler = createStartHandler(defaultStreamHandler)

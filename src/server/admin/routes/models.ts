@@ -11,7 +11,8 @@ import {
   getPeerHosts,
 } from '../model-detail.ts'
 import { getModelSpecs } from '../../model-specs.ts'
-import { getModelActivity, getModelTimeline } from '../model-events.ts'
+import { runAnalytics } from '../analytics.ts'
+import { getModelActivity } from '../model-events.ts'
 import { adminEventStream, publishAdminEvent } from '../events.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
@@ -131,7 +132,7 @@ export const modelRoutes: Route[] = [
     handler: async (request) => {
       const url = new URL(request.url)
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '1800000', 10), 60_000, 86_400_000)
-      return json(200, { events: getModelTimeline(windowMs) })
+      return json(200, { events: await runAnalytics('getModelTimeline', [windowMs]) })
     },
   },
   {

@@ -1,4 +1,4 @@
-import { count, gte, sql } from 'drizzle-orm'
+import { runAnalytics } from './admin/analytics.ts'
 import { getEventLoopDelay } from './event-loop-delay.ts'
 import { getGpuSnapshot } from './gpu-poller.ts'
 import { inferenceBackend } from './inference/backend.ts'
@@ -6,7 +6,6 @@ import { getRequestLogQueueStats } from './proxy/log.ts'
 import { openTunnelCount } from './network-proxy/connect.ts'
 import { getNetworkLogStats } from './network-proxy/log.ts'
 import { NETWORK_OUTCOMES } from '../lib/schemas/network.ts'
-import { db, schema } from './db/index.ts'
 
 const ENDPOINT_ALLOWLIST = new Set([
   '/v1/chat/completions',
@@ -50,58 +49,13 @@ function statusClass(statusCode: number): string {
   return 'other'
 }
 
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) return 0
-  const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.min(sorted.length - 1, Math.floor((sorted.length - 1) * p))] / 1_000
-}
-
 async function upstreamMetrics(): Promise<{ reachable: number; latencySeconds: number }> {
   const health = await inferenceBackend.ping()
   return { reachable: health.reachable ? 1 : 0, latencySeconds: (health.latencyMs ?? 0) / 1_000 }
 }
 
 export async function renderPrometheusMetrics(): Promise<string> {
-  const requestRows = db
-    .select({
-      endpoint: schema.requests.endpoint,
-      model: schema.requests.model,
-      statusCode: schema.requests.statusCode,
-      streamed: schema.requests.streamed,
-      count: count(),
-    })
-    .from(schema.requests)
-    .groupBy(schema.requests.endpoint, schema.requests.model, schema.requests.statusCode, schema.requests.streamed)
-    .all()
-
-  const tokenRows = db
-    .select({
-      model: schema.requests.model,
-      promptTokens: sql<number>`coalesce(sum(${schema.requests.promptTokens}), 0)`,
-      completionTokens: sql<number>`coalesce(sum(${schema.requests.completionTokens}), 0)`,
-      cacheCreationTokens: sql<number>`coalesce(sum(${schema.requests.cacheCreationTokens}), 0)`,
-      cacheReadTokens: sql<number>`coalesce(sum(${schema.requests.cacheReadTokens}), 0)`,
-      totalTokens: sql<number>`coalesce(sum(${schema.requests.totalTokens}), 0)`,
-    })
-    .from(schema.requests)
-    .groupBy(schema.requests.model)
-    .all()
-
-  const thirtyMinutesAgo = new Date(Date.now() - 30 * 60_000)
-  const latencyRows = db
-    .select({ durationMs: schema.requests.durationMs })
-    .from(schema.requests)
-    .where(gte(schema.requests.startedAt, thirtyMinutesAgo))
-    .all()
-
-  const credentialInjectionRow = db
-    .select({
-      success: sql<number>`coalesce(sum(case when ${schema.requests.credentialInjectionJson} is not null and json_valid(${schema.requests.credentialInjectionJson}) then coalesce(json_extract(${schema.requests.credentialInjectionJson}, '$.count'), 0) else 0 end), 0)`,
-      failure: sql<number>`coalesce(sum(case when ${schema.requests.credentialInjectionJson} is not null and (not json_valid(${schema.requests.credentialInjectionJson}) or json_extract(${schema.requests.credentialInjectionJson}, '$.error') is not null) then 1 else 0 end), 0)`,
-    })
-    .from(schema.requests)
-    .get()
-
+  const { requestRows, tokenRows, credentialInjectionRow, p50, p95 } = await runAnalytics('readRequestMetrics', [])
   const queue = getRequestLogQueueStats()
   const gpu = getGpuSnapshot()
   const [upstream, runningModels] = await Promise.all([
@@ -150,13 +104,12 @@ export async function renderPrometheusMetrics(): Promise<string> {
     metricLine('llama_dash_credential_injections_total', credentialInjectionRow?.failure ?? 0, { result: 'failure' }),
   )
 
-  const latencies = latencyRows.map((row) => row.durationMs)
   lines.push('# HELP llama_dash_request_duration_p50_seconds_30m Request duration p50 over the last 30 minutes.')
   lines.push('# TYPE llama_dash_request_duration_p50_seconds_30m gauge')
-  lines.push(metricLine('llama_dash_request_duration_p50_seconds_30m', percentile(latencies, 0.5)))
+  lines.push(metricLine('llama_dash_request_duration_p50_seconds_30m', p50))
   lines.push('# HELP llama_dash_request_duration_p95_seconds_30m Request duration p95 over the last 30 minutes.')
   lines.push('# TYPE llama_dash_request_duration_p95_seconds_30m gauge')
-  lines.push(metricLine('llama_dash_request_duration_p95_seconds_30m', percentile(latencies, 0.95)))
+  lines.push(metricLine('llama_dash_request_duration_p95_seconds_30m', p95))
 
   for (const [stat, seconds] of Object.entries(getEventLoopDelay())) {
     const name = `llama_dash_event_loop_delay_${stat}_seconds`

@@ -6,12 +6,9 @@ import {
   UpdateNetworkProxySettingsBodySchema,
 } from '../../../lib/schemas/network.ts'
 import { RequestIntervalsSchema, RequestTimeFilterSchema } from '../../../lib/schemas/request-search.ts'
-import {
-  getNetworkConnection,
-  getNetworkSummary,
-  listNetworkConnections,
-  type NetworkConnectionFilters,
-} from '../network-connections.ts'
+import { getNetworkConnection, type NetworkConnectionFilters } from '../network-connections.ts'
+import { runAnalytics } from '../analytics.ts'
+import { openTunnelCount } from '../../network-proxy/connect.ts'
 import { parseSetFilter } from '../request-search.ts'
 import { getNetworkProxySettings, setNetworkProxySettings } from '../settings.ts'
 import { clamp, error, json, parseBody, type Route } from './types.ts'
@@ -74,12 +71,14 @@ export const networkRoutes: Route[] = [
       const limit = Number(params.get('limit') ?? DEFAULT_PAGE_SIZE)
       return json(
         200,
-        listNetworkConnections({
-          ...filters,
-          cursor,
-          includeTotal: params.get('includeTotal') !== 'false',
-          limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
-        }),
+        await runAnalytics('listNetworkConnections', [
+          {
+            ...filters,
+            cursor,
+            includeTotal: params.get('includeTotal') !== 'false',
+            limit: Number.isInteger(limit) ? clamp(limit, 1, MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE,
+          },
+        ]),
       )
     },
   },
@@ -89,7 +88,7 @@ export const networkRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseNetworkFilters(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, getNetworkSummary(filters))
+      return json(200, { ...(await runAnalytics('getNetworkSummary', [filters])), openTunnels: openTunnelCount() })
     },
   },
   {

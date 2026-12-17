@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { workerData } from 'node:worker_threads'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { config } from '../config.ts'
@@ -10,11 +11,12 @@ export function resolveDatabasePath(path: string): { filename: string; needsDire
   return { filename: resolve(process.cwd(), path), needsDirectory: true }
 }
 
-const dbPath = resolveDatabasePath(config.databasePath)
-if (dbPath.needsDirectory) mkdirSync(dirname(dbPath.filename), { recursive: true })
+const reader = workerData?.analyticsDatabase as string | undefined
+const dbPath = resolveDatabasePath(reader ?? config.databasePath)
+if (!reader && dbPath.needsDirectory) mkdirSync(dirname(dbPath.filename), { recursive: true })
 
-const sqlite = new Database(dbPath.filename)
-sqlite.pragma('journal_mode = WAL')
+const sqlite = new Database(dbPath.filename, { readonly: !!reader })
+if (!reader) sqlite.pragma('journal_mode = WAL')
 sqlite.pragma('foreign_keys = ON')
 
 export const db = drizzle(sqlite, { schema })

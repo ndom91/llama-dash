@@ -1,7 +1,6 @@
-import { sqliteDb } from '../../db/index.ts'
-import { getApiKeyNameMap } from '../api-keys.ts'
+import { runAnalytics } from '../analytics.ts'
 import { getPrivacySettings, getUsagePanelSettings } from '../settings.ts'
-import { getUsageReport, getUsageSummary, parseUsageDays } from '../usage.ts'
+import { parseUsageDays } from '../usage.ts'
 import { json, type Route } from './types.ts'
 
 export const usageRoutes: Route[] = [
@@ -12,19 +11,19 @@ export const usageRoutes: Route[] = [
       const days = parseUsageDays(new URL(request.url).searchParams.get('days'))
       return json(
         200,
-        getUsageReport(sqliteDb, {
-          days,
-          retentionDays: getPrivacySettings().requestLogRetentionDays,
-          keyNames: getApiKeyNameMap(),
-          panels: getUsagePanelSettings().panels,
-        }),
+        await runAnalytics('usage', [
+          {
+            days,
+            retentionDays: getPrivacySettings().requestLogRetentionDays,
+            panels: getUsagePanelSettings().panels,
+          },
+        ]),
       )
     },
   },
   {
     method: 'GET',
     pattern: /^\/api\/usage\/summary$/,
-    handler: async () =>
-      json(200, getUsageSummary(sqliteDb, { retentionDays: getPrivacySettings().requestLogRetentionDays })),
+    handler: async () => json(200, await runAnalytics('usageSummary', [getPrivacySettings().requestLogRetentionDays])),
   },
 ]

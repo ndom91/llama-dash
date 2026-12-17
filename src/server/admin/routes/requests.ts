@@ -1,18 +1,11 @@
-import { requestCursor } from '../../../lib/request-sort.ts'
+import { runAnalytics } from '../analytics.ts'
 import { parseRequestSearch } from '../request-search.ts'
 import {
-  countRecentMcpRequests,
-  countMatchingRequests,
   getAdjacentIds,
-  getFilteredRequestHistogram,
-  getRequestHistogram,
   getRequestMetadataById,
   getRequestPayloadsById,
   getRequestStats,
-  listRecentRequests,
   listRequestSession,
-  requestFilterCounts,
-  requestFilterOptions,
 } from '../requests.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
@@ -23,13 +16,13 @@ export const requestRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseRequestSearch(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, { count: countMatchingRequests(filters) })
+      return json(200, { count: await runAnalytics('countMatchingRequests', [filters]) })
     },
   },
   {
     method: 'GET',
     pattern: /^\/api\/requests\/filter-options$/,
-    handler: async () => json(200, requestFilterOptions()),
+    handler: async () => json(200, await runAnalytics('requestFilterOptions', [])),
   },
   {
     method: 'GET',
@@ -37,7 +30,7 @@ export const requestRoutes: Route[] = [
     handler: async (request) => {
       const filters = parseRequestSearch(new URL(request.url).searchParams)
       if (filters instanceof Response) return filters
-      return json(200, requestFilterCounts(filters))
+      return json(200, await runAnalytics('requestFilterCounts', [filters]))
     },
   },
   {
@@ -88,18 +81,10 @@ export const requestRoutes: Route[] = [
       const limit = clamp(parseInt(url.searchParams.get('limit') ?? '50', 10), 1, 500)
       const filters = parseRequestSearch(url.searchParams)
       if (filters instanceof Response) return filters
-      const rows = listRecentRequests({ ...filters, limit: limit + 1 })
-      const mcpHiddenCount =
-        url.searchParams.get('skipMcpCount') === 'true'
-          ? undefined
-          : filters.includeMcp
-            ? 0
-            : countRecentMcpRequests(filters)
-      return json(200, {
-        requests: rows.slice(0, limit),
-        nextCursor: rows.length > limit ? requestCursor(rows[limit - 1], filters) : null,
-        ...(mcpHiddenCount === undefined ? {} : { mcpHiddenCount }),
-      })
+      return json(
+        200,
+        await runAnalytics('requestPage', [filters, limit, url.searchParams.get('skipMcpCount') === 'true']),
+      )
     },
   },
   {
@@ -115,11 +100,11 @@ export const requestRoutes: Route[] = [
       if (url.searchParams.has('timeframe')) {
         const filters = parseRequestSearch(url.searchParams)
         if (filters instanceof Response) return filters
-        return json(200, getFilteredRequestHistogram(filters))
+        return json(200, await runAnalytics('getFilteredRequestHistogram', [filters]))
       }
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '3600000', 10), 60_000, 86_400_000)
       const bucketMs = clamp(parseInt(url.searchParams.get('bucket') ?? '60000', 10), 10_000, 600_000)
-      return json(200, { buckets: getRequestHistogram(windowMs, bucketMs) })
+      return json(200, { buckets: await runAnalytics('getRequestHistogram', [windowMs, bucketMs]) })
     },
   },
 ]

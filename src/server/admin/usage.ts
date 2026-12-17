@@ -9,7 +9,7 @@ import {
   type UsageDimension,
   type UsagePanels,
   type UsagePeriodDays,
-} from '../../lib/schemas/usage'
+} from '../../lib/schemas/usage.ts'
 import {
   addDays,
   DAY_MS,

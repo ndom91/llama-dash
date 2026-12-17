@@ -27,3 +27,9 @@ Dashboard streams share one encoded frame per event. If a reader has 1 MiB queue
 ## Production build
 
 `pnpm build` generates Brotli and gzip variants for JavaScript, CSS and SVG assets of at least 1 KiB. The production server negotiates encoding and caches fingerprinted assets for one year. Keep the variants alongside the originals when copying the build. Article extraction and token counting load their dependencies on first use.
+
+## Background analytics
+
+With a file-backed database, the first analytics request starts one Node worker. It opens the migrated SQLite database read-only and runs each job in a consistent WAL read transaction. Request lists, counts, filters, histograms, usage reports, network lists and summaries, the model timeline and Prometheus request aggregates use this connection. The main thread handles auth, routing, live tunnel counts and writes. The worker accepts one active job and up to 64 waiting jobs. In-memory databases use the existing connection.
+
+The worker runs from TypeScript in development. Ship the entire build, including `dist/analytics`, in production.

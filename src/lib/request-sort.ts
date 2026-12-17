@@ -1,6 +1,6 @@
 import * as v from 'valibot'
-import { RequestCursorSchema, type RequestSort, type SortKey } from './schemas/request-search'
-export type { RequestSort, SortKey, SortDir } from './schemas/request-search'
+import { RequestCursorSchema, type RequestSort, type SortKey } from './schemas/request-search.ts'
+export type { RequestSort, SortKey, SortDir } from './schemas/request-search.ts'
 import type { ApiRequest } from './schemas/request'
 
 export function requestSortValue(row: ApiRequest, key: SortKey): number {
