@@ -12,7 +12,7 @@ import { InferenceHostPanel } from './InferenceHostPanel'
 import { SystemBackendPanel } from './SystemBackendPanel'
 import { type SystemComponentRow, SystemComponentsRail } from './SystemComponentsRail'
 import { SystemControlBusPanel } from './SystemControlBusPanel'
-import { SystemCpuCoresPanel } from './SystemCpuCoresPanel'
+import { SystemDatabasePanel } from './SystemDatabasePanel'
 import { SystemEventsPanel } from './SystemEventsPanel'
 import { SystemRangeControls } from './SystemRangeControls'
 import { SystemResourceTiles } from './SystemResourceTiles'
@@ -184,8 +184,8 @@ export function SystemPage() {
               />
               <SystemEventsPanel events={telemetry?.events ?? []} />
               <InferenceHostPanel hardware={status.inferenceHardware} />
-              <SystemCpuCoresPanel latest={telemetry?.latest ?? null} />
-              <SystemRuntimePanel status={status} />
+              <SystemDatabasePanel database={status.database} />
+              <SystemRuntimePanel status={status} latest={telemetry?.latest ?? null} />
             </div>
           </main>
         </div>

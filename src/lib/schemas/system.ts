@@ -33,6 +33,11 @@ export const ApiSystemStatusSchema = v.object({
     path: v.string(),
     specialPath: v.boolean(),
     sizeBytes: v.nullable(v.number()),
+    reusableBytes: v.number(),
+    walBytes: v.nullable(v.number()),
+    payloadBytes: v.number(),
+    compressionSavedBytes: v.number(),
+    payloadBudgetBytes: v.number(),
     requestRows: v.number(),
   }),
   proxy: v.object({

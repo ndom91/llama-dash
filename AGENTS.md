@@ -244,7 +244,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/events` — shared encoded dashboard SSE frames with a 1 MiB per-stream high-water mark. Slow readers reconnect and resync.
     - `/api/log-events` — llama-swap log SSE stream used only by the Logs page
     - `/api/gpu` — cached container CPU and GPU stats (VRAM, utilization, temp, power)
-   - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB, proxy, log queue, and poller status with GPU device details
+   - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB pages, reusable space, WAL, payload budget, measured compression savings, proxy, log queue, and poller status with GPU device details
    - `/api/system/telemetry?range=5m|15m|1h|6h|24h` — telemetry series (≤360 points, mean or max downsampling), latest host sample (per-core CPU, load, memory, page cache, llama-dash process), model-load bands, and last-hour System events
    - `/api/system/database/checkpoint` — truncate the SQLite WAL independently of full compaction. The writer limits retained WAL size to 64 MiB on reuse.
    - `/api/system/request-logs/prune`, `/api/system/database/compact` — manual request-log retention and SQLite compaction actions
@@ -283,7 +283,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     model-load bands, a `?range=` picker of 5m–24h, a unified-memory bar split by
     measured model footprints, a components rail with editable
     thresholds, and a compact grid of control bus, backend capabilities, events, inference host,
-    CPU cores, and runtime/database), Playground
+    database usage, and runtime with process CPU/RSS), Playground
     (every tab docks the shared `PlaygroundComposer` card at the bottom: input on top, one toolbar row
     of setting chips, meta and a run/stop button, ⌘↵ runs (chat also ↵), Esc stops;
     chat plus request/response/timing/events/curl inspector tabs; speech TTS

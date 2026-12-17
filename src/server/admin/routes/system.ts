@@ -1,3 +1,6 @@
+import { stat } from 'node:fs/promises'
+import { payloadTotals, GIB } from '../../payload-budget.ts'
+import { getPrivacySettings } from '../settings.ts'
 import { checkpointDatabase } from '../../db/storage.ts'
 import { hasDashboardUsers } from '../../auth.ts'
 import { config } from '../../config.ts'
@@ -38,13 +41,26 @@ function getRequestRowCount(): number {
   return row.count
 }
 
-function getDatabaseSizeBytes(): number | null {
-  try {
-    const pageCount = sqliteDb.pragma('page_count', { simple: true }) as number
-    const pageSize = sqliteDb.pragma('page_size', { simple: true }) as number
-    return pageCount * pageSize
-  } catch {
-    return null
+async function databaseStatus() {
+  const { filename, needsDirectory } = databasePathInfo
+  const walBytes = needsDirectory
+    ? await stat(`${filename}-wal`).then(
+        (info) => info.size,
+        (err: NodeJS.ErrnoException) => (err.code === 'ENOENT' ? 0 : null),
+      )
+    : null
+  const pageSize = sqliteDb.pragma('page_size', { simple: true }) as number
+  const totals = payloadTotals(sqliteDb)
+  return {
+    path: filename,
+    specialPath: !needsDirectory,
+    sizeBytes: pageSize * (sqliteDb.pragma('page_count', { simple: true }) as number),
+    reusableBytes: pageSize * (sqliteDb.pragma('freelist_count', { simple: true }) as number),
+    walBytes,
+    payloadBytes: totals.storedBytes,
+    compressionSavedBytes: totals.savedBytes,
+    payloadBudgetBytes: getPrivacySettings().payloadBudgetGiB * GIB,
+    requestRows: getRequestRowCount(),
   }
 }
 
@@ -100,9 +116,10 @@ export const systemRoutes: Route[] = [
       const backend = inferenceBackend.info
       const gpu = getGpuSnapshot()
       const now = Date.now()
-      const [update, inferenceHardware] = await Promise.all([
+      const [update, inferenceHardware, database] = await Promise.all([
         getUpdateCheck(GIT_COMMIT),
         inferenceBackend.hardware?.().catch(() => null) ?? Promise.resolve(null),
+        databaseStatus(),
       ])
       return json(200, {
         runtime: {
@@ -112,12 +129,7 @@ export const systemRoutes: Route[] = [
           update,
           pricing: getModelPricingStatus(),
         },
-        database: {
-          path: databasePathInfo.filename,
-          specialPath: !databasePathInfo.needsDirectory,
-          sizeBytes: getDatabaseSizeBytes(),
-          requestRows: getRequestRowCount(),
-        },
+        database,
         proxy: {
           upstreamBaseUrl: backend.upstreamBaseUrl,
           upstreamHost: backend.upstreamHost,

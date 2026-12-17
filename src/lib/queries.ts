@@ -765,7 +765,7 @@ export function useUpdatePrivacySettings(): UseMutationResult<PrivacySettings, E
     mutationFn: (body) => api.updatePrivacySettings(body),
     onSuccess: (settings) => {
       qc.setQueryData(qk.privacySettings, settings)
-      invalidateKeys(qc, [qk.privacySettings])
+      invalidateKeys(qc, [qk.privacySettings, qk.systemStatus])
       toast.success('Privacy settings updated')
     },
     onError: (e) => {
