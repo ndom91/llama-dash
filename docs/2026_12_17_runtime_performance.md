@@ -1,0 +1,29 @@
+# Runtime performance and overload signals
+
+## Prometheus
+
+The server samples Node's event loop every 10 ms. The gauges report the last completed 30-second window, or the current partial window during startup. Scraping does not reset them. An idle process typically reports roughly 0.010 seconds because the values include the sampling interval.
+
+| Metric | What to watch |
+| --- | --- |
+| `llama_dash_event_loop_delay_p50_seconds` | Typical time between samples |
+| `llama_dash_event_loop_delay_p99_seconds` | Delays affecting the slowest 1% of samples |
+| `llama_dash_event_loop_delay_max_seconds` | Isolated stalls that percentiles can miss |
+| `llama_dash_log_queue_bytes` | UTF-8 bytes of pending request log strings, up to 32 MiB |
+| `llama_dash_log_queue_depth` | Pending rows, up to 1,000 |
+| `llama_dash_log_queue_payloads_dropped_total` | Rows stripped of headers and bodies to fit the byte budget |
+| `llama_dash_log_queue_dropped_total` | Entire rows lost to queue limits or failed database writes |
+
+The byte gauge measures queued data. SQLite, JavaScript objects and active inference streams use additional memory. The two drop counters reset on restart. Check their rates because a short burst can fill and drain the queue between scrapes.
+
+## Request logging and dashboard updates
+
+The server flushes pending logs after 25 ms or at shutdown. Each transaction writes up to 100 requests and their usage updates. If a batch fails, the server retries its rows individually. The recent-body cache and dashboard subscribers receive only committed requests.
+
+When a capture exceeds the available queue budget, the server keeps metadata, including token counts and timing, if it fits. This affects the saved log only. Inference responses pass through unchanged.
+
+Dashboard streams share one encoded frame per event. If a reader has 1 MiB queued when a new event arrives, the server closes that stream. EventSource reconnects and the dashboard refreshes mounted queries.
+
+## Production build
+
+`pnpm build` generates Brotli and gzip variants for JavaScript, CSS and SVG assets of at least 1 KiB. The production server negotiates encoding and caches fingerprinted assets for one year. Keep the variants alongside the originals when copying the build. Article extraction and token counting load their dependencies on first use.

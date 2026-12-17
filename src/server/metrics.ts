@@ -1,4 +1,5 @@
 import { count, gte, sql } from 'drizzle-orm'
+import { getEventLoopDelay } from './event-loop-delay.ts'
 import { getGpuSnapshot } from './gpu-poller.ts'
 import { inferenceBackend } from './inference/backend.ts'
 import { getRequestLogQueueStats } from './proxy/log.ts'
@@ -157,6 +158,21 @@ export async function renderPrometheusMetrics(): Promise<string> {
   lines.push('# TYPE llama_dash_request_duration_p95_seconds_30m gauge')
   lines.push(metricLine('llama_dash_request_duration_p95_seconds_30m', percentile(latencies, 0.95)))
 
+  for (const [stat, seconds] of Object.entries(getEventLoopDelay())) {
+    const name = `llama_dash_event_loop_delay_${stat}_seconds`
+    lines.push(`# HELP ${name} Node event loop delay (${stat}) in the last 30s sampling window, 10ms resolution.`)
+    lines.push(`# TYPE ${name} gauge`)
+    lines.push(metricLine(name, seconds))
+  }
+
+  lines.push('# HELP llama_dash_log_queue_bytes UTF-8 bytes of strings in the pending request log queue.')
+  lines.push('# TYPE llama_dash_log_queue_bytes gauge')
+  lines.push(metricLine('llama_dash_log_queue_bytes', queue.queuedBytes))
+  lines.push(
+    '# HELP llama_dash_log_queue_payloads_dropped_total Request rows stripped of payloads to fit the queue byte limit.',
+  )
+  lines.push('# TYPE llama_dash_log_queue_payloads_dropped_total counter')
+  lines.push(metricLine('llama_dash_log_queue_payloads_dropped_total', queue.droppedPayloads))
   lines.push('# HELP llama_dash_log_queue_depth Request log rows waiting to be written.')
   lines.push('# TYPE llama_dash_log_queue_depth gauge')
   lines.push(metricLine('llama_dash_log_queue_depth', queue.queued))

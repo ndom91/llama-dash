@@ -1,8 +1,9 @@
+import { getTableColumns, type Placeholder, sql } from 'drizzle-orm'
 import { ulid } from 'ulidx'
 import { getApiKeyName } from '../admin/api-keys.ts'
 import { publishAdminEvent } from '../admin/events.ts'
 import { toRequestRow } from '../admin/requests.ts'
-import { getBodyLogLimits, getPrivacySettings } from '../admin/settings.ts'
+import { getPrivacySettings } from '../admin/settings.ts'
 import { db, schema, sqliteDb } from '../db/index.ts'
 import { computeCostUsd } from '../pricing.ts'
 import { appendLoggedRequest, getPrunedBefore } from '../usage-rollup.ts'
@@ -10,11 +11,15 @@ import { storeRecentBodies } from './recent-bodies.ts'
 import { utf8Prefix } from './text-capture.ts'
 
 const MAX_LOG_QUEUE_SIZE = 1_000
+const MAX_LOG_QUEUE_BYTES = 32 * 1024 * 1024
+const BATCH_SIZE = 100
 const LOG_FLUSH_INTERVAL_MS = 25
 
 let queue: RequestLogInput[] = []
-let flushScheduled = false
+let flushTimer: ReturnType<typeof setTimeout> | undefined
 let droppedLogs = 0
+let queuedBytes = 0
+let droppedPayloads = 0
 
 function truncateBody(body: string | null, maxBytes: number | null): string | null {
   if (body == null) return null
@@ -74,145 +79,138 @@ export type RequestLogInput = {
   credentialInjectionJson?: string | null
 }
 
+function stringBytes(row: RequestLogInput) {
+  let total = 0
+  for (const value of Object.values(row)) if (typeof value === 'string') total += Buffer.byteLength(value)
+  return total
+}
+
 export function writeRequestLog(row: RequestLogInput) {
   if (queue.length >= MAX_LOG_QUEUE_SIZE) {
     droppedLogs++
     return
   }
+  let bytes = stringBytes(row)
+  if (queuedBytes + bytes > MAX_LOG_QUEUE_BYTES) {
+    // Preserve usage, timings and attribution even when a large capture won't fit.
+    row = { ...row, requestBody: null, responseBody: null, requestHeaders: null, responseHeaders: null }
+    bytes = stringBytes(row)
+    if (queuedBytes + bytes > MAX_LOG_QUEUE_BYTES) {
+      droppedLogs++
+      return
+    }
+    droppedPayloads++
+  }
+  queuedBytes += bytes
   queue.push(row)
-  scheduleFlush()
+  flushTimer ??= setTimeout(flushRequestLogQueue, LOG_FLUSH_INTERVAL_MS).unref()
 }
 
-export function getRequestLogQueueStats(): { queued: number; dropped: number } {
-  return { queued: queue.length, dropped: droppedLogs }
+export function getRequestLogQueueStats() {
+  return { queued: queue.length, dropped: droppedLogs, queuedBytes, droppedPayloads }
 }
 
 export function resetRequestLogQueueForTest() {
   queue = []
-  flushScheduled = false
+  clearTimeout(flushTimer)
+  flushTimer = undefined
+  queuedBytes = 0
   droppedLogs = 0
+  droppedPayloads = 0
 }
 
 export function flushRequestLogQueue() {
-  flushScheduled = false
+  clearTimeout(flushTimer)
+  flushTimer = undefined
   const rows = queue
   queue = []
-  for (const row of rows) {
+  queuedBytes = 0
+  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+    const batch = rows.slice(i, i + BATCH_SIZE)
     try {
-      writeRequestLogNow(row)
+      writeBatch(batch)
     } catch (err) {
-      droppedLogs++
-      console.warn('Failed to write request log', err)
+      // A failed transaction rolled back the whole batch. Isolate bad rows.
+      if (batch.length === 1) {
+        droppedLogs++
+        console.warn('Failed to write request log', err)
+        continue
+      }
+      for (const row of batch) {
+        try {
+          writeRequestLogNow(row)
+        } catch (error) {
+          droppedLogs++
+          console.warn('Failed to write request log', error)
+        }
+      }
     }
   }
 }
 
-function scheduleFlush() {
-  if (flushScheduled) return
-  flushScheduled = true
-  setTimeout(flushRequestLogQueue, LOG_FLUSH_INTERVAL_MS).unref?.()
+function prepareInsert() {
+  const bindings = Object.fromEntries(
+    Object.keys(getTableColumns(schema.requests)).map((key) => [key, sql.placeholder(key)]),
+  ) as Record<keyof typeof schema.requests.$inferSelect, Placeholder>
+  return db.insert(schema.requests).values(bindings).prepare()
+}
+
+let insert: ReturnType<typeof prepareInsert> | undefined
+
+function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: boolean) {
+  const successfulRelay = row.requestClass === 'mcp_relay' && row.statusCode < 400 && row.error == null
+  const capture = !successfulRelay || persistMcp
+  const record = {
+    ...row,
+    id: `req_${ulid()}`,
+    startedAt: new Date(row.startedAt),
+    costUsd: computeCostUsd(row.model, row),
+    requestBody: capture ? truncateBody(row.requestBody, maxBytes) : null,
+    responseBody: capture ? truncateBody(row.responseBody, maxBytes) : null,
+    requestHeaders: capture ? row.requestHeaders : null,
+    responseHeaders: capture ? row.responseHeaders : null,
+    prefillMs: row.prefillMs ?? null,
+    decodeMs: row.decodeMs ?? null,
+    firstOutputMs: row.firstOutputMs ?? null,
+    outputSpanMs: row.outputSpanMs ?? null,
+    credentialInjectionJson: row.credentialInjectionJson ?? null,
+  } satisfies typeof schema.requests.$inferSelect
+  const recent =
+    capture && maxBytes != null && maxBytes > 0 && (row.requestBody != null || row.responseBody != null)
+      ? { requestBody: row.requestBody, responseBody: row.responseBody }
+      : null
+  return { record, recent }
+}
+
+function writeBatch(rows: RequestLogInput[]) {
+  const privacy = getPrivacySettings()
+  const batch = rows.map((row) => prepareLog(row, privacy.maxStoredBodyBytes, privacy.mcpRelayPersistSuccessBodies))
+  insert ??= prepareInsert()
+  const statement = insert
+  sqliteDb.transaction(() => {
+    let prunedBefore: number | undefined
+    for (const { record } of batch) {
+      statement.run(record)
+      if (record.requestClass === 'inference') {
+        prunedBefore ??= getPrunedBefore(sqliteDb, Date.now(), privacy.requestLogRetentionDays)
+        appendLoggedRequest(sqliteDb, record.id, record.startedAt.getTime(), prunedBefore)
+      }
+    }
+  })()
+
+  // Never retry committed rows if a subscriber or recent-body cache fails.
+  for (const { record, recent } of batch) {
+    try {
+      if (recent) storeRecentBodies(record.id, recent)
+      publishAdminEvent('request.completed', {
+        request: toRequestRow(record, record.keyId ? getApiKeyName(record.keyId) : null),
+      })
+    } catch (err) {
+      console.warn('Failed to publish committed request log', err)
+    }
+  }
 }
 
 export function writeRequestLogNow(row: RequestLogInput) {
-  const id = `req_${ulid()}`
-  const { maxBytes } = getBodyLogLimits()
-  const privacy = getPrivacySettings()
-  const isSuccessfulMcpRelay = row.requestClass === 'mcp_relay' && row.statusCode < 400 && row.error == null
-  const persistBodies = !isSuccessfulMcpRelay || privacy.mcpRelayPersistSuccessBodies
-  // The recent cache can provide full bodies when a storage limit is configured.
-  if (persistBodies && maxBytes != null && maxBytes > 0)
-    storeRecentBodies(id, { requestBody: row.requestBody, responseBody: row.responseBody })
-  const requestBody = persistBodies ? truncateBody(row.requestBody, maxBytes) : null
-  const responseBody = persistBodies ? truncateBody(row.responseBody, maxBytes) : null
-  const requestHeaders = persistBodies ? row.requestHeaders : null
-  const responseHeaders = persistBodies ? row.responseHeaders : null
-  const costUsd = computeCostUsd(row.model, row)
-  sqliteDb.transaction(() => {
-    db.insert(schema.requests)
-      .values({
-        id,
-        startedAt: new Date(row.startedAt),
-        durationMs: row.durationMs,
-        requestClass: row.requestClass,
-        method: row.method,
-        endpoint: row.endpoint,
-        model: row.model,
-        statusCode: row.statusCode,
-        promptTokens: row.promptTokens,
-        completionTokens: row.completionTokens,
-        totalTokens: row.totalTokens,
-        cacheCreationTokens: row.cacheCreationTokens,
-        cacheReadTokens: row.cacheReadTokens,
-        costUsd,
-        streamed: row.streamed,
-        error: row.error,
-        requestHeaders,
-        requestBody,
-        responseHeaders,
-        responseBody,
-        streamCloseMs: row.streamCloseMs,
-        prefillMs: row.prefillMs ?? null,
-        decodeMs: row.decodeMs ?? null,
-        firstOutputMs: row.firstOutputMs ?? null,
-        outputSpanMs: row.outputSpanMs ?? null,
-        keyId: row.keyId,
-        clientHost: row.clientHost,
-        clientName: row.clientName,
-        endUserId: row.endUserId,
-        sessionId: row.sessionId,
-        routingRuleId: row.routingRuleId,
-        routingRuleName: row.routingRuleName,
-        routingActionType: row.routingActionType,
-        routingAuthMode: row.routingAuthMode,
-        routingPreserveAuthorization: row.routingPreserveAuthorization,
-        routingTargetType: row.routingTargetType,
-        routingTargetBaseUrl: row.routingTargetBaseUrl,
-        routingTargetCredentialId: row.routingTargetCredentialId,
-        routingRequestedModel: row.routingRequestedModel,
-        routingRoutedModel: row.routingRoutedModel,
-        routingRejectReason: row.routingRejectReason,
-        credentialInjectionJson: row.credentialInjectionJson ?? null,
-      })
-      .run()
-    if (row.requestClass === 'inference') {
-      const prunedBefore = getPrunedBefore(sqliteDb, Date.now(), privacy.requestLogRetentionDays)
-      appendLoggedRequest(sqliteDb, id, row.startedAt, prunedBefore)
-    }
-  })()
-  publishAdminEvent('request.completed', {
-    request: toRequestRow(
-      {
-        id,
-        startedAt: new Date(row.startedAt),
-        durationMs: row.durationMs,
-        requestClass: row.requestClass,
-        method: row.method,
-        endpoint: row.endpoint,
-        model: row.model,
-        statusCode: row.statusCode,
-        promptTokens: row.promptTokens,
-        completionTokens: row.completionTokens,
-        totalTokens: row.totalTokens,
-        cacheCreationTokens: row.cacheCreationTokens,
-        cacheReadTokens: row.cacheReadTokens,
-        costUsd,
-        streamed: row.streamed,
-        error: row.error,
-        clientHost: row.clientHost,
-        clientName: row.clientName,
-        endUserId: row.endUserId,
-        sessionId: row.sessionId,
-        routingRuleName: row.routingRuleName,
-        routingActionType: row.routingActionType,
-        routingAuthMode: row.routingAuthMode,
-        routingPreserveAuthorization: row.routingPreserveAuthorization,
-        routingTargetType: row.routingTargetType,
-        routingTargetBaseUrl: row.routingTargetBaseUrl,
-        routingTargetCredentialId: row.routingTargetCredentialId,
-        routingRoutedModel: row.routingRoutedModel,
-        credentialInjectionJson: row.credentialInjectionJson ?? null,
-      },
-      row.keyId ? getApiKeyName(row.keyId) : null,
-    ),
-  })
+  writeBatch([row])
 }

@@ -12,7 +12,7 @@ import {
 } from '../model-detail.ts'
 import { getModelSpecs } from '../../model-specs.ts'
 import { getModelActivity, getModelTimeline } from '../model-events.ts'
-import { formatSseEvent, publishAdminEvent, subscribeAdminEvents } from '../events.ts'
+import { adminEventStream, publishAdminEvent } from '../events.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
 export const modelRoutes: Route[] = [
@@ -146,29 +146,7 @@ export const modelRoutes: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/events$/,
-    handler: async (request) => {
-      const encoder = new TextEncoder()
-      let unsubscribe: (() => void) | null = null
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(encoder.encode(': connected\n\n'))
-          unsubscribe = subscribeAdminEvents((event) => {
-            try {
-              controller.enqueue(encoder.encode(formatSseEvent(event)))
-            } catch {
-              unsubscribe?.()
-            }
-          })
-        },
-        cancel() {
-          unsubscribe?.()
-        },
-      })
-      request.signal.addEventListener('abort', () => {
-        unsubscribe?.()
-      })
-      return sseResponse(body)
-    },
+    handler: async (request) => sseResponse(adminEventStream(request.signal)),
   },
   {
     method: 'GET',

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const settingsMock = vi.hoisted(() => ({
   maxBytes: (32 * 1024) as number | null,
@@ -6,17 +6,25 @@ const settingsMock = vi.hoisted(() => ({
 }))
 
 vi.mock('../admin/settings.ts', () => ({
-  getBodyLogLimits: () => ({ maxBytes: settingsMock.maxBytes }),
-  getPrivacySettings: () => ({ mcpRelayPersistSuccessBodies: settingsMock.mcpRelayPersistSuccessBodies }),
+  getPrivacySettings: () => ({
+    maxStoredBodyBytes: settingsMock.maxBytes,
+    mcpRelayPersistSuccessBodies: settingsMock.mcpRelayPersistSuccessBodies,
+  }),
 }))
 
-const inserts = vi.hoisted(() => ({ values: vi.fn(() => ({ run: vi.fn() })) }))
+vi.mock('../db/index.ts', async () => {
+  const { createMigratedTestDb } = await import('../db/test-db')
+  const { drizzle } = await import('drizzle-orm/better-sqlite3')
+  const schema = await import('../db/schema')
+  const sqliteDb = createMigratedTestDb()
+  return { db: drizzle(sqliteDb, { schema }), sqliteDb, schema }
+})
 
-vi.mock('../db/index.ts', () => ({
-  db: { insert: vi.fn(() => inserts) },
-  sqliteDb: { transaction: (fn: () => void) => fn },
-  schema: { requests: 'requests' },
-}))
+import { db, schema, sqliteDb } from '../db/index'
+import { subscribeAdminEvents } from '../admin/events'
+
+const persisted = () => db.select().from(schema.requests).all()
+afterAll(() => sqliteDb.close())
 
 vi.mock('../usage-rollup.ts', () => ({ getPrunedBefore: () => 0, appendLoggedRequest: vi.fn() }))
 
@@ -83,20 +91,51 @@ describe('request log queue', () => {
     resetRequestLogQueueForTest()
     settingsMock.maxBytes = 32 * 1024
     settingsMock.mcpRelayPersistSuccessBodies = false
-    inserts.values.mockClear()
+    sqliteDb.exec('delete from requests')
     vi.mocked(storeRecentBodies).mockClear()
   })
 
   it('enqueues logs and flushes them later', () => {
     writeRequestLog(row())
 
-    expect(getRequestLogQueueStats()).toEqual({ queued: 1, dropped: 0 })
-    expect(inserts.values).not.toHaveBeenCalled()
+    expect(getRequestLogQueueStats()).toMatchObject({ queued: 1, dropped: 0 })
+    expect(persisted()).toHaveLength(0)
 
     flushRequestLogQueue()
 
-    expect(getRequestLogQueueStats()).toEqual({ queued: 0, dropped: 0 })
-    expect(inserts.values).toHaveBeenCalledTimes(1)
+    expect(getRequestLogQueueStats()).toMatchObject({ queued: 0, dropped: 0 })
+    expect(persisted()).toHaveLength(1)
+  })
+
+  it('publishes the whole batch after commit and isolates failed rows on retry', () => {
+    const sizes: number[] = []
+    const stop = subscribeAdminEvents(() => {
+      sizes.push(sqliteDb.inTransaction ? -1 : persisted().length)
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      writeRequestLog(row({ streamed: true }))
+      writeRequestLog(row())
+      flushRequestLogQueue()
+      expect(sizes).toEqual([2, 2])
+      expect(persisted().map((r) => r.streamed)).toEqual([true, false])
+      sqliteDb.exec(
+        "create trigger fail_insert before insert on requests when new.model='bad' begin select raise(abort,'bad row'); end",
+      )
+      for (const model of ['a', 'bad', 'b']) writeRequestLog(row({ model, requestBody: model }))
+      flushRequestLogQueue()
+      expect(persisted().map((r) => r.model)).toEqual(['model', 'model', 'a', 'b'])
+      expect(sizes).toEqual([2, 2, 3, 4])
+      expect(getRequestLogQueueStats().dropped).toBe(1)
+      expect(storeRecentBodies).not.toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ requestBody: 'bad' }),
+      )
+    } finally {
+      sqliteDb.exec('drop trigger if exists fail_insert')
+      warn.mockRestore()
+      stop()
+    }
   })
 
   it('persists complete large request and response bodies when no limit is set', () => {
@@ -105,7 +144,7 @@ describe('request log queue', () => {
     const responseBody = 'b'.repeat(300_000)
     writeRequestLog(row({ requestBody, responseBody }))
     flushRequestLogQueue()
-    expect(inserts.values).toHaveBeenCalledWith(expect.objectContaining({ requestBody, responseBody }))
+    expect(persisted()[0]).toEqual(expect.objectContaining({ requestBody, responseBody }))
     expect(storeRecentBodies).not.toHaveBeenCalled()
   })
 
@@ -113,16 +152,14 @@ describe('request log queue', () => {
     settingsMock.maxBytes = 5
     writeRequestLog(row({ requestBody: '界🙂', responseBody: 'abcdef' }))
     flushRequestLogQueue()
-    expect(inserts.values).toHaveBeenCalledWith(expect.objectContaining({ requestBody: '界', responseBody: 'abcde' }))
+    expect(persisted()[0]).toEqual(expect.objectContaining({ requestBody: '界', responseBody: 'abcde' }))
   })
 
   it('counts omitted UTF-8 bytes and fits the marker within the budget', () => {
     settingsMock.maxBytes = 4 + '\n...[truncated 120 bytes]'.length
     writeRequestLog(row({ requestBody: `🙂${'界'.repeat(40)}` }))
     flushRequestLogQueue()
-    expect(inserts.values).toHaveBeenCalledWith(
-      expect.objectContaining({ requestBody: '🙂\n...[truncated 120 bytes]' }),
-    )
+    expect(persisted()[0]).toEqual(expect.objectContaining({ requestBody: '🙂\n...[truncated 120 bytes]' }))
   })
 
   it('stores no body text or recent bodies when the body byte limit is zero', () => {
@@ -132,7 +169,7 @@ describe('request log queue', () => {
     flushRequestLogQueue()
 
     expect(storeRecentBodies).not.toHaveBeenCalled()
-    expect(inserts.values).toHaveBeenCalledWith(
+    expect(persisted()[0]).toEqual(
       expect.objectContaining({
         requestBody: null,
         responseBody: null,
@@ -152,7 +189,7 @@ describe('request log queue', () => {
       }),
     )
     flushRequestLogQueue()
-    expect(inserts.values).toHaveBeenCalledWith(
+    expect(persisted()[0]).toEqual(
       expect.objectContaining({
         prefillMs: 2307.982,
         decodeMs: 1847.728,
@@ -164,10 +201,28 @@ describe('request log queue', () => {
     expect(storeRecentBodies).not.toHaveBeenCalled()
   })
 
+  it('discards captures under byte pressure while preserving metadata and recovering after flush', () => {
+    const body = '界'.repeat(6 * 1024 * 1024)
+    writeRequestLog(row({ requestBody: body }))
+    writeRequestLog(row({ responseBody: body, requestHeaders: 'hdr', totalTokens: 42 }))
+    const stats = getRequestLogQueueStats()
+    expect(stats.queuedBytes).toBeGreaterThanOrEqual(Buffer.byteLength(body))
+    expect(stats.queuedBytes).toBeLessThanOrEqual(32 * 1024 * 1024)
+    expect(stats).toMatchObject({ queued: 2, dropped: 0, droppedPayloads: 1 })
+    flushRequestLogQueue()
+    expect(persisted()).toContainEqual(
+      expect.objectContaining({ responseBody: null, requestHeaders: null, totalTokens: 42 }),
+    )
+    expect(getRequestLogQueueStats().queuedBytes).toBe(0)
+    writeRequestLog(row({ requestBody: body }))
+    expect(getRequestLogQueueStats().droppedPayloads).toBe(1)
+    resetRequestLogQueueForTest()
+  })
+
   it('drops logs when the queue is full', () => {
     for (let i = 0; i < 1001; i++) writeRequestLog(row())
 
-    expect(getRequestLogQueueStats()).toEqual({ queued: 1000, dropped: 1 })
+    expect(getRequestLogQueueStats()).toMatchObject({ queued: 1000, dropped: 1 })
   })
 
   it('stores only metadata for successful MCP relay logs by default', () => {
@@ -183,7 +238,7 @@ describe('request log queue', () => {
     )
     flushRequestLogQueue()
 
-    expect(inserts.values).toHaveBeenCalledWith(
+    expect(persisted()[0]).toEqual(
       expect.objectContaining({
         requestHeaders: null,
         requestBody: null,

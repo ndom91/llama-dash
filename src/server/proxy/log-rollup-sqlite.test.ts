@@ -23,13 +23,13 @@ it('persists late inference and its frozen-day rollup together', async () => {
   vi.doMock('../admin/settings.ts', () => ({
     getNetworkProxySettings: () => ({ retentionDays: 14 }),
     getPrivacySettings: () => ({
+      maxStoredBodyBytes: null,
       requestLogRetentionDays: 1,
       mcpRelaySuccessRetentionDays: 7,
       mcpRelayErrorRetentionDays: 30,
       bodyRetentionDays: 3,
       mcpRelayPersistSuccessBodies: false,
     }),
-    getBodyLogLimits: () => ({ maxBytes: null }),
   }))
   vi.doMock('../admin/api-keys.ts', () => ({ getApiKeyName: () => null }))
   vi.doMock('../admin/events.ts', () => ({ publishAdminEvent: vi.fn() }))

@@ -31,7 +31,7 @@ vi.mock('./llama-swap/client.ts', () => ({
 }))
 
 vi.mock('./proxy/log.ts', () => ({
-  getRequestLogQueueStats: () => ({ queued: 3, dropped: 1 }),
+  getRequestLogQueueStats: () => ({ queued: 3, dropped: 1, queuedBytes: 2398, droppedPayloads: 2 }),
 }))
 
 vi.mock('./db/index.ts', () => {
@@ -106,6 +106,12 @@ describe('renderPrometheusMetrics', () => {
       'llama_dash_requests_total{endpoint="/v1/messages",model="claude-test",status_class="2xx",streamed="true"} 2',
     )
     expect(body).toContain('llama_dash_tokens_total{model="claude-test",type="total"} 18')
+    for (const stat of ['p50', 'p99', 'max']) {
+      expect(body).toContain(`# TYPE llama_dash_event_loop_delay_${stat}_seconds gauge`)
+      expect(body).toContain(`llama_dash_event_loop_delay_${stat}_seconds 0`)
+    }
+    expect(body).toContain('llama_dash_log_queue_bytes 2398')
+    expect(body).toContain('llama_dash_log_queue_payloads_dropped_total 2')
     expect(body).toContain('llama_dash_log_queue_depth 3')
     expect(body).toContain('llama_dash_log_queue_dropped_total 1')
     expect(body).toContain('llama_dash_credential_injections_total{result="success"} 2')

@@ -2,12 +2,15 @@ import { createStartHandler, defaultStreamHandler } from '@tanstack/react-start/
 import { createServerEntry } from '@tanstack/react-start/server-entry'
 import { MCP_RELAY_ENDPOINT_PREFIX } from './lib/mcp-relays.ts'
 import { config } from './server/config.ts'
+import { startEventLoopMonitor } from './server/event-loop-delay.ts'
 import { isInferenceProxyPath } from './server/proxy-path.ts'
 import { withDashboardSessionScope } from './server/session-scope.ts'
 
 if (config.inferenceInsecure) {
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'
 }
+
+startEventLoopMonitor()
 
 const { runMigrations } = await import('./server/db/migrate.ts')
 runMigrations()

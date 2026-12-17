@@ -1,5 +1,4 @@
 import { ArticleExtractBodySchema } from '../../../lib/schemas/article.ts'
-import { ArticleExtractError, extractArticleFromUrl } from '../../article-extract.ts'
 import { error, json, parseBody, type Route } from './types.ts'
 
 export const articleRoutes: Route[] = [
@@ -10,6 +9,7 @@ export const articleRoutes: Route[] = [
       const result = await parseBody(request, ArticleExtractBodySchema, 'Body must have "url" (http or https URL)')
       if (!result.ok) return result.response
 
+      const { ArticleExtractError, extractArticleFromUrl } = await import('../../article-extract.ts')
       try {
         return json(200, await extractArticleFromUrl(result.value.url))
       } catch (err) {

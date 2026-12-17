@@ -1,4 +1,3 @@
-import { countTokens } from 'gpt-tokenizer'
 import { CreateApiKeyBodySchema, UpdateApiKeyBodySchema } from '../../../lib/schemas/api-key.ts'
 import {
   createApiKey,
@@ -123,6 +122,7 @@ export const keyRoutes: Route[] = [
       const text =
         typeof parsed.value === 'object' && parsed.value !== null ? (parsed.value as { text?: unknown }).text : null
       if (typeof text !== 'string') return error(400, 'Body must have "text" (string)')
+      const { countTokens } = await import('gpt-tokenizer')
       return json(200, { tokens: countTokens(text) })
     },
   },

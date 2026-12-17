@@ -17,10 +17,6 @@ type RequestLimits = {
   maxEstimatedTokens: number | null
 }
 
-type BodyLogLimits = {
-  maxBytes: number | null
-}
-
 type PrivacySettings = {
   captureRequestBodies: boolean
   captureResponseBodies: boolean
@@ -96,10 +92,6 @@ export function getRequestLimits(): RequestLimits {
     maxEstimatedTokens: maxTok != null ? Number(maxTok) : null,
   }
   return _limitsCache
-}
-
-export function getBodyLogLimits(): BodyLogLimits {
-  return { maxBytes: getPrivacySettings().maxStoredBodyBytes }
 }
 
 export function getPrivacySettings(): PrivacySettings {

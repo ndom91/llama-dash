@@ -12,7 +12,7 @@
   },
   "scripts": {
     "dev": "vite dev --port 5173",
-    "build": "vite build",
+    "build": "vite build && node precompress.mjs",
     "start": "node prod-server.mjs",
     "preview": "vite preview",
     "test": "vitest run",

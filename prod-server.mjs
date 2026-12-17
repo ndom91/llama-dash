@@ -9,6 +9,13 @@ const clientDir = join(__dirname, 'dist', 'client')
 const serverEntry = await import('./dist/server/server.js')
 
 const staticHandler = staticMiddleware({ dir: clientDir })
+const hashedAssets = staticMiddleware({
+  dir: clientDir,
+  encodings: true,
+  compress: false,
+  maxAge: 31536000,
+  immutable: true,
+})
 
 const port = parseInt(process.env.PORT || '3000', 10)
 // Read by the Network page, which can't infer this port from behind a reverse proxy.
@@ -19,7 +26,16 @@ const server = serve({
   hostname: process.env.HOST || '0.0.0.0',
   // srvx's own shutdown never exits: background pollers keep Node alive.
   gracefulShutdown: false,
-  middleware: [staticHandler],
+  middleware: [
+    async (request, next) => {
+      if (!/^https?:\/\/[^/]+\/assets\/[^/?]+-[\w-]{8}\.(?:js|css|woff2?|svg|png|webp)(?:\?|$)/.test(request.url))
+        return staticHandler(request, next)
+      const response = await hashedAssets(request, () => null)
+      if (!response) return next()
+      if (response.headers.has('cache-control')) response.headers.append('cache-control', 'public')
+      return response
+    },
+  ],
   async fetch(request) {
     return serverEntry.default.fetch(request)
   },
