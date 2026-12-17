@@ -12,7 +12,7 @@ import {
 } from '../model-detail.ts'
 import { getModelSpecs } from '../../model-specs.ts'
 import { runAnalytics } from '../analytics.ts'
-import { getModelActivity } from '../model-events.ts'
+import { liveModelActivity } from '../../model-activity.ts'
 import { adminEventStream, publishAdminEvent } from '../events.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
@@ -141,7 +141,7 @@ export const modelRoutes: Route[] = [
     handler: async (request) => {
       const url = new URL(request.url)
       const windowMs = clamp(parseInt(url.searchParams.get('window') ?? '3600000', 10) || 3_600_000, 60_000, 86_400_000)
-      return json(200, getModelActivity(windowMs))
+      return json(200, await liveModelActivity(windowMs))
     },
   },
   {

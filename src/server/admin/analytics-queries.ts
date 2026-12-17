@@ -1,7 +1,7 @@
 import { requestCursor } from '../../lib/request-sort.ts'
 import { sqliteDb } from '../db/index.ts'
 import { getApiKeyNameMap } from './api-keys.ts'
-import { getModelTimeline } from './model-events.ts'
+import { getModelTimeline, modelBuckets } from './model-events.ts'
 import { readRequestMetrics } from './metrics-queries.ts'
 import { getNetworkSummary, listNetworkConnections } from './network-connections.ts'
 import {
@@ -36,6 +36,7 @@ export const queries = {
   requestFilterOptions,
   readRequestMetrics,
   getModelTimeline,
+  modelBuckets,
   listNetworkConnections,
   getNetworkSummary,
   usage: (options: Omit<Parameters<typeof getUsageReport>[1], 'keyNames'>) =>

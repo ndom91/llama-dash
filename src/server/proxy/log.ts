@@ -5,6 +5,7 @@ import { publishAdminEvent } from '../admin/events.ts'
 import { toRequestRow } from '../admin/requests.ts'
 import { getPrivacySettings } from '../admin/settings.ts'
 import { db, schema, sqliteDb } from '../db/index.ts'
+import { recordModelActivity } from '../model-activity.ts'
 import { recordRequestStats } from '../request-stats.ts'
 import { computeCostUsd } from '../pricing.ts'
 import { appendLoggedRequest, getPrunedBefore } from '../usage-rollup.ts'
@@ -203,6 +204,7 @@ function writeBatch(rows: RequestLogInput[]) {
   for (const { record, recent } of batch) {
     try {
       if (record.requestClass === 'inference') {
+        recordModelActivity(record.model, record.startedAt.getTime(), record.statusCode)
         recordRequestStats({
           startedAt: record.startedAt.getTime(),
           durationMs: record.durationMs,

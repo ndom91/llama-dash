@@ -33,3 +33,9 @@ Dashboard streams share one encoded frame per event. If a reader has 1 MiB queue
 With a file-backed database, the first analytics request starts one Node worker. It opens the migrated SQLite database read-only and runs each job in a consistent WAL read transaction. Request lists, counts, filters, histograms, usage reports, network lists and summaries, the model timeline and Prometheus request aggregates use this connection. The main thread handles auth, routing, live tunnel counts and writes. The worker accepts one active job and up to 64 waiting jobs. In-memory databases use the existing connection.
 
 The worker runs from TypeScript in development. Ship the entire build, including `dist/analytics`, in production.
+
+## Live dashboard
+
+At startup the server reads the last 30 minutes of inference timings and token counts. Subsequent commits update the rolling minute totals, sparklines and exact upper median. Memory use depends on request volume in that window. Request bodies and headers stay out of these statistics.
+
+The first viewer of a 15-minute, 1-hour, 6-hour or 24-hour model activity window seeds its 240 buckets from the analytics worker. Other viewers reuse the same buckets. Only those four preset windows are cached. Late requests are assigned by start time, and failed transactions never contribute to the dashboard.

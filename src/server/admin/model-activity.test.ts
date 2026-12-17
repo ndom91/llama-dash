@@ -9,7 +9,7 @@ const db = drizzle(sqlite, { schema })
 const NOW = 1_800_000_000_000
 
 describe('getModelActivity', () => {
-  let modelEvents: typeof import('./model-events')
+  let modelEvents: typeof import('../model-activity')
 
   beforeAll(async () => {
     migrate(db, { migrationsFolder: 'drizzle' })
@@ -23,7 +23,7 @@ describe('getModelActivity', () => {
     insert.run('req_5', NOW - 5_000, 'mcp_relay', 200, 'a')
     insert.run('req_6', NOW - 5_000, 'inference', 200, 'peer/b')
     vi.doMock('../db/index.ts', () => ({ db, sqliteDb: sqlite, schema }))
-    modelEvents = await import('./model-events')
+    modelEvents = await import('../model-activity')
   })
 
   afterAll(() => {
@@ -31,8 +31,8 @@ describe('getModelActivity', () => {
     sqlite.close()
   })
 
-  it('buckets inference requests per model inside the window', () => {
-    const result = modelEvents.getModelActivity(60 * 60_000, NOW)
+  it('buckets inference requests per model inside the window', async () => {
+    const result = await modelEvents.liveModelActivity(60 * 60_000, NOW)
     expect(result.bucketMs).toBe(15_000)
     expect(result.windowMs).toBe(60 * 60_000)
     expect(result.since + result.windowMs).toBeGreaterThanOrEqual(NOW)
@@ -44,8 +44,26 @@ describe('getModelActivity', () => {
     for (const tick of a?.ticks ?? []) {
       expect(Number.isInteger(tick.bucket)).toBe(true)
       expect(tick.bucket).toBeGreaterThanOrEqual(0)
-      expect(tick.bucket).toBeLessThan(modelEvents.MODEL_ACTIVITY_BUCKETS)
+      expect(tick.bucket).toBeLessThan(240)
     }
     expect(result.models.find((m) => m.model === 'peer/b')).toMatchObject({ total: 1, errors: 0 })
+  })
+
+  it('merges concurrent completions once, handles late rows and expires buckets', async () => {
+    const windowMs = 15 * 60_000
+    const first = modelEvents.liveModelActivity(windowMs, NOW)
+    const again = modelEvents.liveModelActivity(windowMs, NOW)
+    sqlite
+      .prepare(`insert into requests(id,started_at,duration_ms,method,endpoint,status_code,model)
+      values ('req_new',?,50,'POST','/v1/test',200,'live')`)
+      .run(NOW)
+    modelEvents.recordModelActivity('live', NOW, 200, NOW)
+    expect(await first).toEqual(await again)
+    modelEvents.recordModelActivity('live', NOW - 1000, 500, NOW)
+    modelEvents.recordModelActivity('expired', NOW - windowMs - 5000, 200, NOW)
+    const result = await modelEvents.liveModelActivity(windowMs, NOW)
+    expect(result.models.find((m) => m.model === 'live')).toMatchObject({ total: 2, errors: 1, lastAt: NOW })
+    expect(result.models.find((m) => m.model === 'expired')).toBeUndefined()
+    expect((await modelEvents.liveModelActivity(windowMs, NOW + windowMs + 1)).models).toEqual([])
   })
 })

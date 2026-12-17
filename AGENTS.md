@@ -117,6 +117,7 @@ src/
     system-events.ts      — in-memory System page event log (startup, threshold crossings, log-queue drops)
     admin/analytics.ts    — bounded FIFO for the read-only SQLite analytics worker (native TypeScript in dev, vite.analytics.config.ts for production)
     request-stats.ts      — 30-minute rolling inference statistics seeded from SQLite and updated on commit
+    model-activity.ts     — 240 sparse per-model buckets per active dashboard preset, seeded by the analytics reader
     model-footprints.ts   — measures per-model accelerator-memory growth on lone model loads
     model-specs.ts        — records weights size, parameter count, and quantization of ready models
     model-watcher.ts      — polls /running every 15s, writes load/unload events
