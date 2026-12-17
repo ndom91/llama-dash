@@ -1,11 +1,42 @@
-import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { InfiniteQueryObserver, QueryClient, QueryObserver } from '@tanstack/react-query'
 import { expect, it } from 'vitest'
 import { qk, REQUESTS_PAGE_SIZE } from './queries'
 import { resyncLiveQueries, trimInactiveRequestPayloads, updateRequestsListCache } from './request-cache-updates'
+import type { RequestsPage } from './request-query-data'
 import type { ApiRequest } from './schemas/request'
 import { ALL_SET_FILTER } from './request-filters'
 
 const row = (n: number) => ({ id: `req_${String(n).padStart(6, '0')}`, requestClass: 'inference' }) as ApiRequest
+
+it('merges completions after an in-flight next page without losing either update', async () => {
+  const client = new QueryClient()
+  const first = Array.from({ length: REQUESTS_PAGE_SIZE }, (_, i) => row(51 - i))
+  client.setQueryData(qk.requestsList, {
+    pages: [{ requests: first, nextCursor: row(2).id }],
+    pageParams: [undefined],
+  })
+  let resolve!: (page: RequestsPage) => void
+  const next = new Promise<RequestsPage>((done) => {
+    resolve = done
+  })
+  const observer = new InfiniteQueryObserver(client, {
+    queryKey: qk.requestsList,
+    queryFn: () => next,
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: Infinity,
+  })
+  const unsubscribe = observer.subscribe(() => {})
+  const pending = observer.fetchNextPage()
+  updateRequestsListCache(client, row(52))
+  resolve({ requests: [row(1)], nextCursor: null })
+  await pending
+  const { pages, pageParams } = observer.getCurrentResult().data!
+  expect(pages.flatMap((page) => page.requests)).toEqual([row(52), ...first, row(1)])
+  expect(pageParams).toEqual([undefined, row(3).id])
+  unsubscribe()
+  client.clear()
+})
 
 it('bounds live insertions, rebalances pages, and preserves pagination continuity', () => {
   const client = new QueryClient()

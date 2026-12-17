@@ -63,29 +63,37 @@ export function updateRequestsListCache(client: QueryClient, request: ApiRequest
       })
       .map((query) => query.queryKey),
   ]
-  for (const key of keys)
-    client.setQueryData<RequestsList>(key, (old) => {
-      if (!old?.pages.length || old.pages.some((page) => page.requests.some((row) => row.id === request.id))) return old
-      const sort = key[4] as RequestListQuery | undefined
-      const retained = old.pages
-        .flatMap((page) => page.requests)
-        .filter((row) => !sort || requestMatchesTimeframe(row.startedAt, sort))
-      const rows = [request, ...retained].sort((a, b) => compareRequests(a, b, sort))
-      const capacity = old.pages.length * REQUESTS_PAGE_SIZE
-      const pages = old.pages.map((page, index) => {
-        const requests = rows.slice(index * REQUESTS_PAGE_SIZE, (index + 1) * REQUESTS_PAGE_SIZE)
-        const hasMore = index < old.pages.length - 1 || rows.length > capacity || page.nextCursor !== null
+  for (const key of keys) {
+    const query = client.getQueryCache().find({ queryKey: key, exact: true })
+    if (!query) continue
+    const apply = () =>
+      client.setQueryData<RequestsList>(key, (old) => {
+        if (!old?.pages.length || old.pages.some((page) => page.requests.some((row) => row.id === request.id)))
+          return old
+        const sort = key[4] as RequestListQuery | undefined
+        const retained = old.pages
+          .flatMap((page) => page.requests)
+          .filter((row) => !sort || requestMatchesTimeframe(row.startedAt, sort))
+        const rows = [request, ...retained].sort((a, b) => compareRequests(a, b, sort))
+        const capacity = old.pages.length * REQUESTS_PAGE_SIZE
+        const pages = old.pages.map((page, index) => {
+          const requests = rows.slice(index * REQUESTS_PAGE_SIZE, (index + 1) * REQUESTS_PAGE_SIZE)
+          const hasMore = index < old.pages.length - 1 || rows.length > capacity || page.nextCursor !== null
+          return {
+            ...page,
+            requests,
+            nextCursor: hasMore && requests.length ? requestCursor(requests[requests.length - 1], sort) : null,
+          }
+        })
         return {
-          ...page,
-          requests,
-          nextCursor: hasMore && requests.length ? requestCursor(requests[requests.length - 1], sort) : null,
+          pages,
+          pageParams: pages.map((_, index) => (index === 0 ? undefined : (pages[index - 1].nextCursor ?? undefined))),
         }
       })
-      return {
-        pages,
-        pageParams: pages.map((_, index) => (index === 0 ? undefined : (pages[index - 1].nextCursor ?? undefined))),
-      }
-    })
+    // An in-flight page fetch would overwrite a synchronous cache edit.
+    if (query.state.fetchStatus === 'fetching' && query.promise) void query.promise.then(apply, apply)
+    else apply()
+  }
 }
 
 export function invalidateRequestLists(client: QueryClient) {
