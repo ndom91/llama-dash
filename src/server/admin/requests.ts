@@ -224,6 +224,23 @@ function keyFilterSql(values: string[]) {
   )
 }
 
+// Contentless FTS stores trigrams without positions. Bound the intersection for
+// long filters, then verify every candidate against the original fields below.
+function searchCandidates(value: string) {
+  const needle = value.toLowerCase()
+  if (needle.length < 3 || needle.includes('\0')) return
+  // The migration puts every non-ASCII row in this additional candidate set.
+  const unicode = '"★★★"'
+  const grams = new Set<string>()
+  if (Buffer.byteLength(needle) === needle.length) {
+    for (let i = 0; i <= needle.length - 3 && grams.size < 12; i++) {
+      grams.add(`"${needle.slice(i, i + 3).replaceAll('"', '""')}"`)
+    }
+  }
+  const match = grams.size ? `${[...grams].join(' AND ')} OR ${unicode}` : unicode
+  return sql`requests.rowid in (select rowid from request_search where request_search match ${match})`
+}
+
 function requestWhere(opts: RequestSearchOptions, requestClass: 'inference' | 'mcp_relay' | undefined) {
   if (!caseFoldRegistered && (opts.search || opts.client || opts.endUser || opts.session)) {
     // SQLite's built-in lower() is ASCII-only; match the browser's Unicode case folding.
@@ -236,7 +253,9 @@ function requestWhere(opts: RequestSearchOptions, requestClass: 'inference' | 'm
   const contains = (column: SQLWrapper, value: string) =>
     sql`instr(llama_dash_lower(${column}), ${value.toLowerCase()}) > 0`
   const bounds = requestTimeBounds(opts)
+  const text = opts.search || opts.client || opts.endUser || opts.session
   return and(
+    text ? searchCandidates(text) : undefined,
     bounds.from !== undefined ? gte(schema.requests.startedAt, new Date(bounds.from)) : undefined,
     bounds.to !== undefined ? lt(schema.requests.startedAt, new Date(bounds.to)) : undefined,
     requestCursorWhere(opts),

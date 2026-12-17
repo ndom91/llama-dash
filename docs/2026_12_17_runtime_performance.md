@@ -53,3 +53,7 @@ Dashboard disconnects remove pending analytics jobs. Active searches check a sha
 Scheduled and manual prunes share one run and use the settings from its start. The server processes up to 250 rows per batch and returns control to the event loop between full batches. Each commit evicts affected bodies from memory. If cleanup stops partway through, the next run can resume from the remaining rows. The usage watermark commits with the first inference batch to protect partially pruned days.
 
 Daily usage refresh and manual SQLite compaction still run synchronously. A batch limits row count, so large payloads and slow disks can still cause delays.
+
+## Searching retained requests
+
+A contentless FTS5 trigram index narrows metadata searches before the existing literal substring check. The initial migration indexes existing requests. SQLite triggers keep inserts, updates and retention deletes in sync. Headers and bodies are excluded. Terms shorter than three characters use direct matching. Rows with non-ASCII metadata are always checked with JavaScript case folding to preserve Unicode behavior. Common terms and logs with many such rows can still require substantial scanning.

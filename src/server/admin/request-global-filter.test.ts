@@ -194,6 +194,52 @@ it('filters the full retained log with client-equivalent semantics and accurate 
       applyRequestFilters(all, { ...defaults, hostFilter: inc(REQUEST_HOST_FILTER_NONE) }).length,
     )
     expect(counts.models.target).toBe(applyRequestFilters(all, { ...defaults, modelFilter: inc('target') }).length)
+
+    const now = Date.now()
+    insertTestRequests(sqlite, [
+      { id: 'literal', startedAt: now, model: 'A"b OR *%_foo', clientName: 'client', sessionId: 'session-x' },
+      { id: 'unicode', startedAt: now, model: 'KEY-İstanbul-世界', clientName: 'MÜNCHEN' },
+      { id: 'across', startedAt: now, model: 'abc', clientName: 'bcd' },
+      { id: 'relay', startedAt: now, model: 'A"b OR *%_foo', requestClass: 'mcp_relay' },
+    ])
+    const { getFilteredRequestHistogram, countRecentMcpRequests } = await import('./requests')
+    for (const search of [
+      'a"b',
+      '"b OR *%_',
+      'FOO',
+      'o',
+      '%_',
+      'key',
+      'İstanbul',
+      '世界',
+      'münchen',
+      'abcd',
+      'session-x',
+    ]) {
+      const expected = listRecentRequests({ limit: 500 }).filter((r) =>
+        [
+          r.model,
+          r.clientName,
+          r.sessionId,
+          r.clientHost,
+          r.endUserId,
+          r.method,
+          r.endpoint,
+          String(r.statusCode),
+        ].some((v) => v?.toLowerCase().includes(search.toLowerCase())),
+      )
+      expect(ids(listRecentRequests({ limit: 500, search }))).toEqual(ids(expected))
+      expect(countMatchingRequests({ search })).toBe(expected.length)
+      expect(getFilteredRequestHistogram({ search }).buckets.reduce((n, r) => n + r.total, 0)).toBe(expected.length)
+    }
+    expect(countRecentMcpRequests({ search: 'a"b' })).toBe(1)
+    expect(countMatchingRequests({ search: 'foo', session: 'session-x', client: 'client' })).toBe(1)
+    sqlite.prepare("update requests set model='replacement' where id='literal'").run()
+    expect(countMatchingRequests({ search: 'foo' })).toBe(0)
+    expect(countMatchingRequests({ search: 'replacement' })).toBe(1)
+    const rowid = sqlite.prepare("select rowid from requests where id='literal'").pluck().get()
+    sqlite.prepare("delete from requests where id='literal'").run()
+    expect(sqlite.prepare('select 1 from request_search where rowid=?').get(rowid)).toBeUndefined()
   } finally {
     vi.doUnmock('../db/index.ts')
     vi.doUnmock('./api-keys.ts')

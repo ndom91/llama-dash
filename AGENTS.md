@@ -160,6 +160,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 - `src/server/llama-swap/client.ts` — typed client over llama-swap's HTTP API, including v229 `/v1/models` capability metadata and v247 inference-host hardware snapshots.
 - `src/server/db/*` — Drizzle schema, SQLite initialization, and request/model-event indexes for common dashboard query paths. Migrations run at server startup; `pnpm db:migrate` remains available for manual operation.
   The request class/ID index supports adjacent inference-request navigation without sorting the request log.
+  A contentless FTS5 trigram index selects request metadata search candidates. Always verify literal matches and include Unicode candidates.
   Global request numeric sorts have class/value/ID indexes; the class/time index covers chart counts and ordering, and the host index covers distinct filter options. An opt-in disk benchmark lives in `src/server/admin/requests.bench.test.ts`.
   The key/time index supports key-detail 30-minute statistics; key and model request lists select summary columns without payloads.
   A partial request timestamp index covers rows retaining headers or bodies, supporting retention selection and clearing.
