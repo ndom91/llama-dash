@@ -64,7 +64,7 @@ export const systemRoutes: Route[] = [
     pattern: /^\/api\/system\/request-logs\/prune$/,
     handler: async () => {
       try {
-        return json(200, pruneRequestLogs())
+        return json(200, await pruneRequestLogs())
       } catch (err) {
         return error(503, errorMessage(err))
       }

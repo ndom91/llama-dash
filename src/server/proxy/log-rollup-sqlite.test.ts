@@ -38,12 +38,12 @@ it('persists late inference and its frozen-day rollup together', async () => {
   vi.doMock('./recent-bodies.ts', () => ({
     storeRecentBodies: vi.fn(),
     deleteRecentBodies: vi.fn(),
-    recentBodyIds: () => [],
+    getRecentBodies: () => null,
   }))
   vi.doMock('../proxy/recent-bodies.ts', () => ({
     storeRecentBodies: vi.fn(),
     deleteRecentBodies: vi.fn(),
-    recentBodyIds: () => [],
+    getRecentBodies: () => null,
   }))
   const { writeRequestLogNow } = await import('./log')
   const row: RequestLogInput = {
@@ -87,7 +87,7 @@ it('persists late inference and its frozen-day rollup together', async () => {
   const { startRequestLogMaintenance, pruneRequestLogs } = await import('../request-log-maintenance')
   startRequestLogMaintenance()
   vi.advanceTimersByTime(1)
-  expect(pruneRequestLogs(now).inferenceDeleted).toBe(1)
+  expect((await pruneRequestLogs(now)).inferenceDeleted).toBe(1)
   const requestBody = 'q'.repeat(400_000)
   const responseBody = 'r'.repeat(300_000)
   writeRequestLogNow({

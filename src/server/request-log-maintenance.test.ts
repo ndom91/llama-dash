@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setImmediate } from 'node:timers/promises'
+import { createMigratedTestDb } from './db/test-db'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -14,19 +16,21 @@ type FakeRequest = {
   response_body: string | null
 }
 
-const settingsMock = vi.hoisted(() => ({
-  privacy: {
-    requestLogRetentionDays: 30,
-    mcpRelaySuccessRetentionDays: 7,
-    mcpRelayErrorRetentionDays: 10,
-    bodyRetentionDays: 3,
-  },
-}))
+const sqlite = createMigratedTestDb()
+function insert(rows: FakeRequest[]) {
+  const add = sqlite.prepare(`insert into requests
+    (id, started_at, duration_ms, request_class, method, endpoint, status_code, error,
+    request_headers, request_body, response_headers, response_body)
+    values (@id, @started_at, 1, @request_class, 'POST', '/v1/test', @status_code, @error,
+    @request_headers, @request_body, @response_headers, @response_body)`)
+  sqlite.transaction(() => {
+    for (const row of rows) add.run(row)
+  })()
+}
 
-const dbMock = vi.hoisted(() => ({
-  rows: [] as FakeRequest[],
-  error: null as Error | null,
-}))
+function stored() {
+  return sqlite.prepare<[], FakeRequest>('select * from requests order by rowid').all()
+}
 
 const recentBodiesMock = vi.hoisted(() => ({
   deleteRecentBodies: vi.fn(),
@@ -46,95 +50,23 @@ vi.mock('./usage-rollup.ts', () => ({
 }))
 
 vi.mock('./admin/settings.ts', () => ({
-  getPrivacySettings: () => settingsMock.privacy,
+  getPrivacySettings: () => ({
+    requestLogRetentionDays: 30,
+    mcpRelaySuccessRetentionDays: 7,
+    mcpRelayErrorRetentionDays: 10,
+    bodyRetentionDays: 3,
+  }),
   getNetworkProxySettings: () => ({ retentionDays: 14 }),
 }))
 
 vi.mock('./proxy/recent-bodies.ts', () => ({
   deleteRecentBodies: recentBodiesMock.deleteRecentBodies,
-  recentBodyIds: () => dbMock.rows.map((row) => row.id),
+  getRecentBodies: () => ({}),
 }))
 
-vi.mock('./db/index.ts', () => ({
-  sqliteDb: {
-    transaction: (fn: () => unknown) => fn,
-    prepare: (sql: string) => ({
-      get: (id: string, ...params: number[]) => {
-        const inferenceAllowed = params.length === 4
-        const [inferenceCutoff, mcpSuccessCutoff, mcpErrorCutoff, bodyCutoff] = inferenceAllowed
-          ? params
-          : [Number.NEGATIVE_INFINITY, ...params]
-        if (dbMock.error) throw dbMock.error
-        if (!sql.includes('select id')) return []
-        return dbMock.rows
-          .filter((row) => row.id === id)
-          .find(
-            (row) =>
-              (row.request_class === 'inference' && row.started_at < inferenceCutoff) ||
-              (row.request_class === 'mcp_relay' &&
-                row.status_code < 400 &&
-                row.error == null &&
-                row.started_at < mcpSuccessCutoff) ||
-              (row.request_class === 'mcp_relay' &&
-                (row.status_code >= 400 || row.error != null) &&
-                row.started_at < mcpErrorCutoff) ||
-              (row.started_at < bodyCutoff && hasBodyText(row)),
-          )
-      },
-      run: (cutoff: number) => {
-        if (sql.includes("request_class = 'inference'")) {
-          return deleteRows((row) => row.request_class === 'inference' && row.started_at < cutoff)
-        }
-        if (sql.includes('status_code < 400')) {
-          return deleteRows(
-            (row) =>
-              row.request_class === 'mcp_relay' &&
-              row.status_code < 400 &&
-              row.error == null &&
-              row.started_at < cutoff,
-          )
-        }
-        if (sql.includes('status_code >= 400')) {
-          return deleteRows(
-            (row) =>
-              row.request_class === 'mcp_relay' &&
-              (row.status_code >= 400 || row.error != null) &&
-              row.started_at < cutoff,
-          )
-        }
-        if (sql.includes('set request_headers = null')) {
-          let changes = 0
-          for (const row of dbMock.rows) {
-            if (row.started_at >= cutoff || !hasBodyText(row)) continue
-            row.request_headers = null
-            row.request_body = null
-            row.response_headers = null
-            row.response_body = null
-            changes++
-          }
-          return { changes }
-        }
-        return { changes: 0 }
-      },
-    }),
-    pragma: vi.fn(),
-    exec: vi.fn(),
-  },
-}))
+vi.mock('./db/index.ts', () => ({ sqliteDb: sqlite }))
 
 let maintenance: typeof import('./request-log-maintenance')
-
-function hasBodyText(row: FakeRequest) {
-  return (
-    row.request_headers != null || row.request_body != null || row.response_headers != null || row.response_body != null
-  )
-}
-
-function deleteRows(predicate: (row: FakeRequest) => boolean) {
-  const before = dbMock.rows.length
-  dbMock.rows = dbMock.rows.filter((row) => !predicate(row))
-  return { changes: before - dbMock.rows.length }
-}
 
 function row(id: string, overrides: Partial<FakeRequest>): FakeRequest {
   return {
@@ -152,21 +84,16 @@ function row(id: string, overrides: Partial<FakeRequest>): FakeRequest {
 }
 
 describe('request log maintenance', () => {
+  afterAll(() => {
+    sqlite.close()
+  })
   beforeEach(async () => {
     vi.resetModules()
     vi.useFakeTimers()
     vi.setSystemTime(100 * DAY_MS)
     vi.clearAllMocks()
     maintenance = await import('./request-log-maintenance')
-    settingsMock.privacy = {
-      requestLogRetentionDays: 30,
-      mcpRelaySuccessRetentionDays: 7,
-      mcpRelayErrorRetentionDays: 10,
-      bodyRetentionDays: 3,
-    }
-    dbMock.rows = []
-    dbMock.error = null
-    recentBodiesMock.deleteRecentBodies.mockClear()
+    sqlite.exec('delete from requests; delete from network_connections')
   })
 
   afterEach(() => {
@@ -174,11 +101,11 @@ describe('request log maintenance', () => {
     vi.useRealTimers()
   })
 
-  it('prunes rows by class and clears old body text from storage and recent cache', () => {
+  it('prunes rows by class and clears old body text from storage and recent cache', async () => {
     const now = 100 * DAY_MS
     maintenance.startRequestLogMaintenance()
     vi.advanceTimersByTime(1)
-    dbMock.rows = [
+    insert([
       row('old-inference', { started_at: now - 31 * DAY_MS, request_body: 'deleted-secret' }),
       row('new-inference', { started_at: now - 29 * DAY_MS }),
       row('old-mcp-success', { request_class: 'mcp_relay', started_at: now - 8 * DAY_MS }),
@@ -186,9 +113,9 @@ describe('request log maintenance', () => {
       row('old-mcp-error', { request_class: 'mcp_relay', status_code: 500, started_at: now - 11 * DAY_MS }),
       row('old-body', { started_at: now - 4 * DAY_MS, request_body: 'secret', response_headers: '{}' }),
       row('new-body', { started_at: now - 2 * DAY_MS, request_body: 'keep' }),
-    ]
+    ])
 
-    expect(maintenance.pruneRequestLogs(now)).toEqual({
+    expect(await maintenance.pruneRequestLogs(now)).toEqual({
       inferenceDeleted: 1,
       mcpRelaySuccessDeleted: 1,
       mcpRelayErrorDeleted: 1,
@@ -196,12 +123,12 @@ describe('request log maintenance', () => {
       networkConnectionsDeleted: 0,
     })
 
-    expect(dbMock.rows.map((r) => r.id)).toEqual(['new-inference', 'new-mcp-success', 'old-body', 'new-body'])
-    expect(dbMock.rows.find((r) => r.id === 'old-body')).toMatchObject({
+    expect(stored().map((r) => r.id)).toEqual(['new-inference', 'new-mcp-success', 'old-body', 'new-body'])
+    expect(stored().find((r) => r.id === 'old-body')).toMatchObject({
       request_body: null,
       response_headers: null,
     })
-    expect(dbMock.rows.find((r) => r.id === 'new-body')?.request_body).toBe('keep')
+    expect(stored().find((r) => r.id === 'new-body')?.request_body).toBe('keep')
     expect(recentBodiesMock.deleteRecentBodies).toHaveBeenCalledWith('old-inference')
     expect(recentBodiesMock.deleteRecentBodies).toHaveBeenCalledWith('old-mcp-success')
     expect(recentBodiesMock.deleteRecentBodies).toHaveBeenCalledWith('old-mcp-error')
@@ -209,35 +136,77 @@ describe('request log maintenance', () => {
     expect(recentBodiesMock.deleteRecentBodies).toHaveBeenCalledTimes(4)
   })
 
-  it('uses one cutoff even if the clock crosses a day boundary during rollup', () => {
+  it('shares an active prune and yields between committed batches across all retention windows', async () => {
+    const now = 100 * DAY_MS
+    maintenance.startRequestLogMaintenance()
+    vi.advanceTimersByTime(1)
+    vi.useRealTimers()
+    insert(Array.from({ length: 501 }, (_, i) => row(`inference-${i}`, {})))
+    insert(
+      Array.from({ length: 501 }, (_, i) =>
+        row(`relay-${i}`, {
+          request_class: 'mcp_relay',
+          started_at: now - 8 * DAY_MS,
+          status_code: i % 2 ? 500 : 200,
+          request_body: 'expired',
+        }),
+      ),
+    )
+    sqlite.exec(`insert into network_connections (id, started_at, duration_ms, target_host, target_port, outcome, status_code)
+      select id, 0, 1, 'example.org', 443, 'ok', 200 from requests where request_class = 'inference'`)
+
+    const first = maintenance.pruneRequestLogs(now)
+    const second = maintenance.pruneRequestLogs(now + 20 * DAY_MS)
+    await setImmediate()
+    expect(sqlite.inTransaction).toBe(false)
+    const remaining = sqlite.prepare("select count(*) from requests where request_class = 'inference'").pluck().get()
+    expect(remaining).toBeGreaterThan(0)
+    expect(remaining).toBeLessThan(501)
+    insert([row('late', { started_at: now - 4 * DAY_MS, request_body: 'expired' })])
+    const result = await first
+    expect(result).toEqual({
+      inferenceDeleted: 501,
+      mcpRelaySuccessDeleted: 251,
+      mcpRelayErrorDeleted: 0,
+      bodiesCleared: 251,
+      networkConnectionsDeleted: 501,
+    })
+    expect(await second).toEqual(result)
+    expect(rollupMock.refreshDailyStats).toHaveBeenCalledOnce()
+    expect(rollupMock.markPrunedBefore).toHaveBeenCalledOnce()
+    expect(recentBodiesMock.deleteRecentBodies).toHaveBeenCalledWith('late')
+    expect(stored().every((r) => r.request_body === null)).toBe(true)
+  })
+
+  it('uses one cutoff even if the clock crosses a day boundary during rollup', async () => {
     maintenance.startRequestLogMaintenance()
     vi.advanceTimersByTime(1)
     const boundary = 70 * DAY_MS
     const now = boundary + 30 * DAY_MS - 1
     vi.setSystemTime(now)
-    dbMock.rows = [row('boundary', { started_at: boundary })]
+    insert([row('boundary', { started_at: boundary })])
     rollupMock.refreshDailyStats.mockImplementationOnce(() => {
       vi.setSystemTime(now + 2)
     })
-    expect(maintenance.pruneRequestLogs().inferenceDeleted).toBe(0)
+    expect((await maintenance.pruneRequestLogs()).inferenceDeleted).toBe(0)
     expect(rollupMock.markPrunedBefore).toHaveBeenCalledWith(expect.anything(), now, 30)
-    expect(dbMock.rows.map((r) => r.id)).toEqual(['boundary'])
+    expect(stored().map((r) => r.id)).toEqual(['boundary'])
   })
 
-  it('logs scheduled counts and timings, and still reports failures', () => {
+  it('logs scheduled counts and timings, and still reports failures', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const now = 100 * DAY_MS
       vi.setSystemTime(now)
-      dbMock.rows = [
+      insert([
         row('old-body', { started_at: now - 4 * DAY_MS, request_body: 'secret' }),
         row('old-inference', { started_at: now - 31 * DAY_MS, request_body: 'secret' }),
         row('old-relay', { request_class: 'mcp_relay', started_at: now - 8 * DAY_MS }),
-      ]
-      expect(() => maintenance.pruneRequestLogs(now)).toThrow('backfill is not complete')
-      expect(dbMock.rows.map((r) => r.id)).toEqual(['old-body', 'old-inference'])
-      expect(dbMock.rows.every((r) => r.request_body === null)).toBe(true)
+      ])
+      await expect(maintenance.pruneRequestLogs(now)).rejects.toThrow('backfill is not complete')
+      expect(stored().map((r) => r.id)).toEqual(['old-body', 'old-inference'])
+      expect(stored().every((r) => r.request_body === null)).toBe(true)
       rollupMock.backfillDays.mockImplementationOnce(() => {
         throw new Error('backfill failure')
       })
@@ -248,10 +217,10 @@ describe('request log maintenance', () => {
         throw new Error('day failure')
       })
       maintenance.startRequestLogMaintenance()
-      vi.advanceTimersByTime(60_000)
+      await vi.advanceTimersByTimeAsync(60_000)
       expect(info).not.toHaveBeenCalled()
-      expect(() => maintenance.pruneRequestLogs(now)).toThrow('backfill is not complete')
-      vi.advanceTimersByTime(60 * 60_000)
+      await expect(maintenance.pruneRequestLogs(now)).rejects.toThrow('backfill is not complete')
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
       expect(info).toHaveBeenCalledWith('[request-log-maintenance] prune complete', {
         durationMs: expect.any(Number),
         selectionMs: expect.any(Number),
@@ -264,10 +233,15 @@ describe('request log maintenance', () => {
       })
       expect(JSON.stringify(info.mock.calls)).not.toContain('secret')
 
-      const error = new Error('database failure')
-      dbMock.error = error
-      vi.advanceTimersByTime(60 * 60_000)
-      expect(warn).toHaveBeenCalledWith('Failed to prune request logs', error)
+      insert([row('failed', {})])
+      sqlite.exec(
+        "create trigger fail_prune before delete on requests begin select raise(abort, 'database failure'); end",
+      )
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(warn).toHaveBeenCalledWith(
+        'Failed to prune request logs',
+        expect.objectContaining({ message: 'database failure' }),
+      )
       expect(info).toHaveBeenCalledTimes(1)
 
       // A failed usage rollup skips pruning, so no unrolled rows are deleted.
@@ -275,9 +249,10 @@ describe('request log maintenance', () => {
       rollupMock.refreshDailyStats.mockImplementationOnce(() => {
         throw rollupError
       })
-      dbMock.error = null
-      vi.advanceTimersByTime(60 * 60_000)
+      sqlite.exec('drop trigger fail_prune')
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
       expect(warn).toHaveBeenCalledWith('Failed to prune request logs', rollupError)
+      expect(stored().map((r) => r.id)).toEqual(['old-body', 'failed'])
       expect(rollupMock.backfillDays).toHaveBeenCalledTimes(3)
       expect(rollupMock.backfillDay.mock.calls.map(([, day]) => day)).toEqual([
         '2026-01-01',

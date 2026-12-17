@@ -41,3 +41,9 @@ At startup the server reads the last 30 minutes of inference timings and token c
 The first viewer of a 15-minute, 1-hour, 6-hour or 24-hour model activity window seeds its 240 buckets from the analytics worker. Other viewers reuse the same buckets. Only those four preset windows are cached. Late requests are assigned by start time, and failed transactions never contribute to the dashboard.
 
 Dashboard disconnects remove pending analytics jobs. Active searches check a shared cancellation flag while matching text. Other jobs can stop between query stages. A native SQLite statement without a callback can finish before the worker sees cancellation. Shared model activity seeds continue if their first viewer disconnects.
+
+## Retention cleanup
+
+Scheduled and manual prunes share one run and use the settings from its start. The server processes up to 250 rows per batch and returns control to the event loop between full batches. Each commit evicts affected bodies from memory. If cleanup stops partway through, the next run can resume from the remaining rows. The usage watermark commits with the first inference batch to protect partially pruned days.
+
+Daily usage refresh and manual SQLite compaction still run synchronously. A batch limits row count, so large payloads and slow disks can still cause delays.

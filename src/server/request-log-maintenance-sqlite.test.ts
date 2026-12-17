@@ -42,13 +42,7 @@ beforeAll(async () => {
   }))
   vi.doMock('./proxy/recent-bodies.ts', () => ({
     deleteRecentBodies: evict,
-    recentBodyIds: () => [
-      'inference-deleted',
-      'mcp-success-deleted',
-      'mcp-error-deleted',
-      'body-cleared',
-      'recent-kept',
-    ],
+    getRecentBodies: () => ({}),
   }))
 })
 
@@ -88,7 +82,7 @@ it('uses the migrated partial index and preserves retention and cache eviction',
   startRequestLogMaintenance()
   vi.advanceTimersByTime(100)
   queries.length = 0
-  expect(pruneRequestLogs(now)).toEqual({
+  expect(await pruneRequestLogs(now)).toEqual({
     inferenceDeleted: 1,
     mcpRelaySuccessDeleted: 1,
     mcpRelayErrorDeleted: 1,
@@ -110,16 +104,14 @@ it('uses the migrated partial index and preserves retention and cache eviction',
   expect(sqlite.prepare('select request_headers from requests where id = ?').get('cutoff-kept')).toEqual({
     request_headers: 'x',
   })
-  const selection = queries.find((query) => query.sql.includes('select id from requests'))
   const clearing = queries.find((query) => query.sql.includes('set request_headers = null'))
-  expect(selection).toBeDefined()
   expect(clearing).toBeDefined()
   for (const query of [clearing!]) {
     const plan = sqlite.prepare(`explain query plan ${query.sql}`).all(...query.params) as { detail: string }[]
     expect(plan.map((row) => row.detail).join(' ')).toContain('idx_requests_payload_started_at')
   }
   evict.mockClear()
-  expect(pruneRequestLogs(now)).toEqual({
+  expect(await pruneRequestLogs(now)).toEqual({
     inferenceDeleted: 0,
     mcpRelaySuccessDeleted: 0,
     mcpRelayErrorDeleted: 0,
@@ -135,11 +127,36 @@ it('uses the migrated partial index and preserves retention and cache eviction',
   sqlite.exec(
     "create trigger reject_inference_delete before delete on requests when old.request_class = 'inference' begin select raise(abort, 'delete failure'); end",
   )
-  expect(() => pruneRequestLogs(now + 40 * day)).toThrow('delete failure')
+  await expect(pruneRequestLogs(now + 40 * day)).rejects.toThrow('delete failure')
   expect(sqlite.prepare('select value from settings where key = ?').get('usage_rollup_pruned_before')).toEqual(
     watermark,
   )
   expect(sqlite.prepare('select count(*) as n from requests').get()).toEqual({ n: 4 })
   vi.clearAllTimers()
   vi.useRealTimers()
+
+  // A failure after a successful batch must preserve both its cache evictions
+  // and its watermark so the next refresh cannot rebuild from partial data.
+  sqlite.exec('drop trigger reject_inference_delete')
+  for (let i = 0; i < 501; i++) {
+    insert.run(`old-${i}`, now - 20 * day, 'inference', 200, null, null, null, null, 'x')
+  }
+  const later = now + 11 * day
+  const partial = pruneRequestLogs(later)
+  sqlite.exec("create trigger fail_next before delete on requests begin select raise(abort, 'later failure'); end")
+  await expect(partial).rejects.toThrow('later failure')
+  const remaining = sqlite.prepare("select id from requests where id like 'old-%'").all() as { id: string }[]
+  expect(remaining.length).toBeGreaterThan(0)
+  expect(remaining.length).toBeLessThan(501)
+  expect(evict).toHaveBeenCalledTimes(501 - remaining.length)
+  const evicted = new Set(evict.mock.calls.map(([id]) => id))
+  expect(remaining.some(({ id }) => evicted.has(id))).toBe(false)
+  expect(sqlite.prepare('select value from settings where key = ?').get('usage_rollup_pruned_before')).toEqual({
+    value: String(later - 30 * day),
+  })
+  sqlite.exec('drop trigger fail_next')
+  expect(await pruneRequestLogs(later)).toMatchObject({ inferenceDeleted: remaining.length, bodiesCleared: 2 })
+  expect(evict.mock.calls.filter(([id]) => id.startsWith('old-'))).toHaveLength(501)
+  expect(evict).toHaveBeenCalledWith('cutoff-kept')
+  expect(evict).toHaveBeenCalledWith('recent-kept')
 })
