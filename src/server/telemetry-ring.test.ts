@@ -61,6 +61,7 @@ describe('llama-swap performance schema', () => {
       ],
     }
     const parsed = v.parse(PerformanceResponseSchema, fixture)
+    if (!('sys_stats' in parsed)) throw new Error('Expected legacy performance format')
     expect(parsed.sys_stats?.[0].cpu_util_per_core).toHaveLength(8)
     expect(Date.parse(parsed.sys_stats![0].timestamp)).not.toBeNaN()
   })

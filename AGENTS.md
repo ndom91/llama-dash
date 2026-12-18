@@ -113,7 +113,7 @@ src/
     auth.ts               — Better Auth dashboard session config + first-user signup guard + passkeys
     config.ts             — env-var loader (INFERENCE_BASE_URL, DATABASE_PATH, …)
     cpu-poller.ts         — samples inference-host CPU counters from procfs
-    gpu-poller.ts         — polls nvidia-smi/rocm-smi/system_profiler and combines hardware telemetry
+    gpu-poller.ts         — caches backend GPU snapshots and provides local fallback probes
     system-telemetry.ts   — 10s telemetry tick: 24h in-memory ring (`telemetry-ring.ts`), backend host performance, SSE samples
     system-events.ts      — in-memory System page event log (startup, threshold crossings, log-queue drops)
     admin/analytics.ts    — bounded queue for the read-only SQLite analytics worker (including session page IDs and model-queries.ts), with dashboard reads prioritized over waiting metrics (native TypeScript in dev, vite.analytics.config.ts for production)
@@ -128,6 +128,7 @@ src/
     proxy/                — /v1/* pass-through: context, handler, auth, body snapshots, transforms, forwarding, usage, queued logging, rate limits
     admin/                — /api/* admin surface: dispatcher plus grouped routes/, requests, model-events, model-detail, key-detail, api-keys, aliases, settings, events
     inference/            — selected inference backend facade plus backend-specific adapters and hints
+    llama-swap/performance.ts — normalizes v272 snapshots and v284 device time series
     llama-swap/client.ts  — typed wrapper over llama-swap's HTTP API
     llama-swap/schemas.ts — valibot schemas for llama-swap API responses
     metrics.ts            — Prometheus text exporter for /metrics
@@ -155,7 +156,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 - `src/server/article-extract.ts` — server-side article URL fetcher for the Speech playground. It validates public HTTP(S) URLs, caps HTML fetch size/time, parses readable article text with Readability, and returns editable text for TTS.
 - `src/server/mcp-relay/*` — configured `/mcp-relays/:slug` reverse proxies for coding-agent MCP HTTP transports. Relays require `x-llama-dash-api-key`, the key must allow the relay, stored upstream credentials are injected into outbound headers, responses stream through, and the exchange is logged without exposing provider secrets. Successful relay requests are metadata-only by default; failures follow the configured capture policy.
 - `src/server/auth.ts` — Better Auth setup for dashboard username/password and passkey sessions; protects UI and `/api/*`, not inference proxy paths (`/v1/*` and `/infill`). Signup is only allowed while no dashboard user exists.
-- `src/server/gpu-poller.ts` — polls inference-host CPU counters plus `nvidia-smi` / `rocm-smi` / `system_profiler` every 10s, caches result in memory, and publishes hardware-change events for live dashboard refresh. AMD APUs use GTT (not VRAM) for actual usable memory; Apple shows unified memory and core count when available.
+- `src/server/gpu-poller.ts` — the System tick supplies backend GPU readings and CPU utilization. Local probes run only as fallback. Never wake a GPU when the backend reports an idle pause. Use device IDs for mixed vendors because monitor indices can overlap.
 - `src/server/model-watcher.ts` — polls the inference backend running-model capability every 15s, diffs state, writes load/unload events to `model_events` table, and publishes model-change events. A lone load schedules a footprint measurement (`model-footprints.ts`). Each poll also records weights size, parameter count, and quantization once per residency for ready models (`model-specs.ts`), read from llama-server's own `/v1/models` `meta` via `/upstream/<id>/`. Only running models are queried, because that path starts a stopped model. The size covers the main GGUF only, not `--mmproj`.
 - `src/server/system-telemetry.ts` — every 10s, records GPU values from the GPU poller plus inference-host CPU/RAM/swap/load from the backend `hostPerformance()` capability (llama-swap `/api/performance`, falling back to local counters) into a 24h columnar `Float32Array` ring (~0.5 MB, reset on restart). On startup it backfills CPU/RAM from llama-swap's own 1h buffer. Each tick evaluates threshold crossings and publishes a `system.telemetry` SSE event.
 - `src/server/inference/*` — selected inference backend facade plus backend-specific adapters and hints.
@@ -170,7 +171,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
   `request_payload_sizes` records each stored capture in the log transaction. Cascading deletes and triggers keep `payload_totals` current. Enforce the configurable 30 GiB payload budget every minute and on prune, oldest successes first.
   Hourly and manual cleanup share a single run with fixed cutoffs. Cleanup yields between batches of 250 rows or 4 MiB of stored captures, allowing one larger capture for progress. It evicts cached bodies after each commit. Scheduled logs include stage durations, the longest measured synchronous batch, stored payload bytes freed, expiry cache hits and aggregate counts. Manual responses retain the same counts. Emit one bounded `requests.pruned` event after committed changes, including preview and budget eviction.
 - `src/server/metrics.ts` — Prometheus text metrics for proxy requests, tokens, latency window gauges, queue depth/drops, upstream reachability, running models, and GPU gauges at `/metrics`. Concurrent scrapes share a SQLite read. Request aggregates are cached for five seconds, and live gauges are sampled per scrape.
-- `Dockerfile`, `prod-server.mjs`, `docker-compose.amd.yaml`, `docker-compose.nvidia.yaml` — production container packaging for llama-dash by itself or bundled with llama-swap. Compose pulls the GHCR image by default; `docker-compose.build.yaml` is the local-build override. On SIGTERM/SIGINT, `prod-server.mjs` closes the HTTP server (open streams are cut after `SERVER_SHUTDOWN_TIMEOUT` seconds, default 5), awaits the `globalThis.__llamaDashShutdown` hook from `src/server.ts` (waits up to 1s for cut proxy streams to queue their rows, then flushes the request-log queue), and exits. srvx's built-in shutdown is off because background pollers would keep Node alive. WebSocket sessions are not logged on shutdown.
+- `Dockerfile`, `prod-server.mjs`, `docker-compose.amd.yaml`, `docker-compose.nvidia.yaml` — production container packaging for llama-dash by itself or bundled with llama-swap. Compose pins verified llama-swap v284 digests (override with `LLAMA_SWAP_IMAGE`). `docker-compose.build.yaml` is the local-build override. On SIGTERM/SIGINT, `prod-server.mjs` closes the HTTP server (open streams are cut after `SERVER_SHUTDOWN_TIMEOUT` seconds, default 5), awaits the `globalThis.__llamaDashShutdown` hook from `src/server.ts` (waits up to 1s for cut proxy streams to queue their rows, then flushes the request-log queue), and exits. srvx's built-in shutdown is off because background pollers would keep Node alive. WebSocket sessions are not logged on shutdown.
 - `.github/workflows/publish-docker.yml` — publishes multi-platform (`linux/amd64`, `linux/arm64`) GHCR images from `main` and version tags. The Dockerfile's `build` stage runs on the runner's native platform (`--platform=$BUILDPLATFORM`) because `dist/` is platform-independent; only the production `deps` install runs per target, under QEMU for arm64.
 - `src/routes/*` — thin TanStack Start route entrypoints for `/`, `/login`, `/models`, `/models/:id`, `/requests`, `/network`, `/logs`, `/system`, `/playground`, `/config`, `/settings`, `/keys`, `/keys/:id`, `/attribution`, `/policies`, `/connect`.
 - `src/features/*` — feature-local page components and helpers grouped by route area (`dashboard`, `requests`, `keys`, `models`, `playground`, etc.).
@@ -248,8 +249,8 @@ paths (proxy will grow middleware; admin will grow CRUD).
     - `/api/model-activity?window=` — per-model inference request counts, error counts, and 240 time-bucketed ticks for the dashboard Models panel
     - `/api/events` — shared encoded dashboard SSE frames with a 1 MiB per-stream high-water mark. Slow readers reconnect and resync.
     - `/api/log-events` — llama-swap log SSE stream used only by the Logs page
-    - `/api/gpu` — cached container CPU and GPU stats (VRAM, utilization, temp, power)
-   - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB pages, reusable space, WAL, payload budget, measured compression savings, proxy, log queue, and poller status with GPU device details
+    - `/api/gpu` — cached CPU utilization and per-device GPU readings with source, paused state, optional IDs, drivers and power limits
+   - `/api/system` — runtime, update status, `models.dev` pricing catalog status, DB pages, reusable space, WAL, payload budget, measured compression savings, proxy, log queue, and poller status with GPU sources, paused state and per-device readings
    - `/api/system/telemetry?range=5m|15m|1h|6h|24h` — telemetry series (≤360 points, mean or max downsampling), latest host sample (per-core CPU, load, memory, page cache, llama-dash process), model-load bands, and last-hour System events
    - `/api/system/database/checkpoint` — truncate the SQLite WAL independently of full compaction. The writer limits retained WAL size to 64 MiB on reuse.
    - `/api/system/request-logs/prune`, `/api/system/database/compact` — manual request-log retention and SQLite compaction actions. Explicit compaction enables incremental vacuum for upgrades. Fresh databases enable it automatically. After backfill, idle maintenance reclaims up to 1 MiB every ten seconds above a 64 MiB free-page reserve
@@ -274,9 +275,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    credential injection success/failure, latency-window, event-loop delay, log queue bytes and drops, upstream,
    running-model, GPU, and process-lifetime network proxy metrics (tunnels by
    outcome, bytes by direction, open tunnels, network log queue).
-7. GPU poller: auto-detects NVIDIA (`nvidia-smi`), AMD (`rocm-smi`), or
-   Apple Silicon (`system_profiler`). Polls every 10s (static-only for
-   Apple), caches snapshots, and publishes GPU-change dashboard events. AMD uses GTT memory (not BIOS-limited VRAM) for APUs.
+7. A single 10s System tick reads llama-swap `/api/performance` for the CPU, RAM and GPUs. It handles v272 RFC3339 snapshots and v284 Unix-millisecond series, falling back locally when unavailable. System shows per-device readings and power limits. History aggregates GPU memory and power, averages utilization and tracks the hottest sensor. Memory thresholds use the highest per-card percentage.
    The System view also shows llama-swap's static `/api/hardware` snapshot for the inference host, including CPU, memory, OS, environment, and accelerator driver inventory.
 8. Model watcher: polls the selected backend's running-model capability every
    15s, diffs against known state, inserts `load`/`unload` events into SQLite,
@@ -719,8 +718,7 @@ sort lexicographically by creation time).
 
 llama-dash fronts Anthropic's Messages API end-to-end. Point any Anthropic
 SDK (including Claude Code) at llama-dash via `ANTHROPIC_BASE_URL` and the
-proxy logs + forwards the call to `api.anthropic.com` through a llama-swap
-`peers:` entry.
+proxy logs and forwards the request directly to `https://api.anthropic.com/v1` when the routing rule below matches.
 
 **Client config** (`~/.claude/settings.json`):
 
@@ -731,18 +729,7 @@ proxy logs + forwards the call to `api.anthropic.com` through a llama-swap
 Do not set `ANTHROPIC_AUTH_TOKEN` when using subscription OAuth — Claude Code
 manages the bearer itself and llama-dash passes it through.
 
-**llama-swap peer** (fragment of `config.yaml`):
-
-```yaml
-peers:
-  anthropic:
-    proxy: https://api.anthropic.com
-    models:
-      - claude-opus-4-7
-      - claude-sonnet-4-6
-      - claude-haiku-4-5-20251001
-    # no apiKey — client Authorization header must pass through unchanged
-```
+**Routing target** — choose `direct` with `https://api.anthropic.com/v1`. Direct routes bypass llama-swap. Only rules targeting llama-swap peers are affected by v284 stripping client credentials by default. Opt in with `enablePassthroughAuth: true` only on trusted peers that require the client's credentials.
 
 **Proxy-layer specifics:**
 
@@ -765,7 +752,7 @@ peers:
 
 - Atomic writes (write to `.tmp`, fsync, rename).
 - Preserve user comments and key order (YAML round-tripper).
-- Validate against llama-swap's `config-schema.json` before writing.
+- Validate against llama-swap's v284 `docs/config-schema.json` before writing. Keep the example schema URL and server validator pinned together.
 - Back up the previous version on every write.
 - Keep `./config:/config` as a directory bind mount in bundled compose files;
   single-file mounts pin an inode and break atomic rename-over saves.

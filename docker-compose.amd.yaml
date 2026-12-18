@@ -1,6 +1,7 @@
 services:
   llama-swap:
-    image: ghcr.io/mostlygeek/llama-swap:unified-vulkan
+    # Verified llama-swap v284. The numbered -284 tags shipped v283.
+    image: ${LLAMA_SWAP_IMAGE:-ghcr.io/mostlygeek/llama-swap:unified-vulkan@sha256:56446873fcb8213bcf85e6f53f09b693af1f289247242fb46804fd498f2f6bab}
     command: ['-config', '/config/config.yaml', '-watch-config']
     volumes:
       # Keep the config directory mounted: llama-dash writes config.yaml via atomic rename.

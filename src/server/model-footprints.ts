@@ -1,7 +1,7 @@
 import { gt } from 'drizzle-orm'
 import { ulid } from 'ulidx'
 import { db, schema } from './db/index.ts'
-import { getTelemetryRing, TELEMETRY_INTERVAL_MS } from './system-telemetry.ts'
+import { gpuMemoryAt, TELEMETRY_INTERVAL_MS } from './system-telemetry.ts'
 
 // Two telemetry ticks after detection, so the GPU sample reflects the fully loaded model.
 const SETTLE_MS = 2.5 * TELEMETRY_INTERVAL_MS
@@ -20,8 +20,7 @@ export function footprintFromDelta(beforeMiB: number | null, afterMiB: number | 
  * `beforeMs` itself (strict `gt` missed it) or shortly before may still be allocating memory.
  */
 export function scheduleFootprintMeasurement(modelId: string, beforeMs: number) {
-  const ring = getTelemetryRing()
-  const beforeMiB = ring.valueAtOrBefore('gpuMemUsedMiB', beforeMs)
+  if (gpuMemoryAt(beforeMs) == null) return
   setTimeout(() => {
     try {
       const otherEvents = db
@@ -30,7 +29,7 @@ export function scheduleFootprintMeasurement(modelId: string, beforeMs: number) 
         .where(gt(schema.modelEvents.timestamp, new Date(beforeMs - SETTLE_MS)))
         .all()
       if (otherEvents.length !== 1) return
-      const footprintMiB = footprintFromDelta(beforeMiB, ring.valueAtOrBefore('gpuMemUsedMiB', Date.now()))
+      const footprintMiB = footprintFromDelta(gpuMemoryAt(beforeMs), gpuMemoryAt(Date.now()))
       if (footprintMiB == null) return
       const measuredAt = new Date()
       db.insert(schema.modelFootprints)

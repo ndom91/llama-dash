@@ -14,6 +14,7 @@ import { type SystemComponentRow, SystemComponentsRail } from './SystemComponent
 import { SystemControlBusPanel } from './SystemControlBusPanel'
 import { SystemDatabasePanel } from './SystemDatabasePanel'
 import { SystemEventsPanel } from './SystemEventsPanel'
+import { SystemGpuDevices } from './SystemGpuDevices'
 import { SystemRangeControls } from './SystemRangeControls'
 import { SystemResourceTiles } from './SystemResourceTiles'
 import { SystemRuntimePanel } from './SystemRuntimePanel'
@@ -52,6 +53,7 @@ function backendTone(reachable: boolean | undefined): Tone {
 }
 
 function gpuTelemetryDetail(status: ApiSystemStatus, temperatureC: number | null): string {
+  if (status.gpu.paused) return 'paused'
   if (temperatureC != null) return `${temperatureC}°C`
   return status.gpu.available ? 'live' : 'offline'
 }
@@ -62,8 +64,8 @@ function componentRows(
   thresholds: SystemThresholds | undefined,
   backendReachable: boolean | undefined,
 ): Array<SystemComponentRow> {
-  const breached = evaluateBreaches(systemReadings(status, telemetry), thresholds)
-  const gpu = status.gpu.available ? (status.gpu.gpus[0] ?? null) : null
+  const readings = systemReadings(status, telemetry)
+  const breached = evaluateBreaches(readings, thresholds)
   const latestAt = telemetry?.latest?.timestamp ?? null
   return [
     {
@@ -88,7 +90,7 @@ function componentRows(
     },
     {
       label: 'gpu telemetry',
-      detail: gpuTelemetryDetail(status, gpu?.temperatureC ?? null),
+      detail: gpuTelemetryDetail(status, readings.gpuTempC),
       tone: status.gpu.available ? breachTone('gpuTempC', breached) : 'idle',
     },
     {
@@ -160,6 +162,7 @@ export function SystemPage() {
                   fromMs={fromMs}
                   toMs={toMs}
                 />
+                <SystemGpuDevices status={status} latest={telemetry.latest} />
                 <div className="grid min-w-0 grid-cols-1 border-t border-border xl:grid-cols-2">
                   <SystemUtilizationChart telemetry={telemetry} fromMs={fromMs} toMs={toMs} />
                   <SystemThermalsChart

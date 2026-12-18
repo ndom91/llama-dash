@@ -1,3 +1,4 @@
+import { summarizeGpus } from '../lib/gpu-summary'
 import type { HotkeySequence } from '@tanstack/react-hotkeys'
 import { useHotkey } from '@tanstack/react-hotkeys'
 import { Link, useNavigate } from '@tanstack/react-router'
@@ -349,7 +350,7 @@ function SidebarLiveStatus({ initialSession }: SidebarProps) {
   }, [slide])
   const resident = runningCount > 0 ? running[visibleIdx % runningCount] : null
 
-  const gpuCard = gpu?.available ? gpu.gpus[0] : null
+  const gpuCard = gpu?.available ? summarizeGpus(gpu.gpus) : null
   const cpuUtilizationPercent = gpu?.cpuUtilizationPercent
   const gpuUtilizationPercent = gpuCard?.utilizationPercent
   const hasVram = gpuCard?.memoryTotalMiB != null && gpuCard.memoryUsedMiB != null

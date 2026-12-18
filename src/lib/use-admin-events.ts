@@ -14,7 +14,7 @@ import {
 import { GpuSnapshotSchema } from './schemas/gpu'
 import { type NetworkConnection, NetworkConnectionSchema } from './schemas/network'
 import { type ApiRequest, ApiRequestSchema } from './schemas/request'
-import { SystemTelemetryEventSchema } from './schemas/system'
+import { type ApiSystemStatus, SystemTelemetryEventSchema } from './schemas/system'
 import { appendSystemTelemetryPoint } from './system-telemetry-cache'
 
 const RequestsPrunedSchema = v.object({ metadata: v.boolean(), ids: v.nullable(v.array(v.string())) })
@@ -121,7 +121,16 @@ export function useAdminEvents() {
 
     const updateGpu = (event: MessageEvent) => {
       const data = parseEventData(GpuSnapshotSchema, event)
-      if (data) queryClient.setQueryData(qk.gpu, data)
+      if (!data) return
+      queryClient.setQueryData(qk.gpu, data)
+      queryClient.setQueryData<ApiSystemStatus>(qk.systemStatus, (old) =>
+        old
+          ? {
+              ...old,
+              gpu: { ...data, gpuCount: data.gpus.length, ageMs: 0 },
+            }
+          : old,
+      )
     }
 
     const updateTelemetry = (event: MessageEvent) => {

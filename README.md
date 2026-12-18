@@ -26,7 +26,7 @@ OpenAI SDK / Claude Code / Continue / Open WebUI
 
 https://github.com/user-attachments/assets/6aea9bf3-704a-4654-b324-319c21de99d0
 
-- Monitor traffic, token usage, cost estimates, and CPU/GPU health.
+- Monitor traffic, token usage, cost estimates, and CPU/GPU health. **System** shows telemetry sources, idle pauses and per-device memory, utilization, temperature and power limits across mixed GPU vendors.
 - Historical request, usage and network queries, session lookups and model analytics use a read-only SQLite worker for file-backed deployments.
 - Track event-loop delay and request log queue pressure with [Prometheus metrics](./docs/2026_12_17_runtime_performance.md) at `/metrics`. Scrapes share database aggregates for five seconds. Queue and hardware gauges are read on every scrape.
 - Check allocated and reusable database space, WAL size, capture storage and compression savings on **System**. Use **checkpoint** there to truncate the WAL without a full database rewrite. New databases reclaim space incrementally. On upgrades, back up first and use **Compact** once during downtime to enable incremental vacuum. Allow free space for the rewrite (up to twice the database size).
@@ -128,6 +128,8 @@ The example enables `logTimeFormat: rfc3339nano` so the Logs viewer can read ori
 
 ### 3. Start the stack
 
+Both Compose files pin llama-swap **v284** by verified image digest. Set `LLAMA_SWAP_IMAGE` in `.env` to override the complete image reference. See the [upgrade and rollback guide](./docs/2026_12_18_llama_swap_v284.md) for verification steps.
+
 #### AMD / Vulkan
 
 ```bash
@@ -146,7 +148,7 @@ docker compose -f docker-compose.nvidia.yaml pull
 docker compose -f docker-compose.nvidia.yaml up -d
 ```
 
-Uses llama-swap's `unified-cuda13` image with `gpus: all`. It supports Turing (RTX 20xx, GTX 16xx) and newer GPUs. For Pascal cards such as the GTX 10xx or P40, change the llama-swap image to `ghcr.io/mostlygeek/llama-swap:unified-cuda`.
+Uses llama-swap's `unified-cuda13` image with `gpus: all`. It supports Turing (RTX 20xx, GTX 16xx) and newer GPUs. For Pascal cards such as the GTX 10xx or P40, set `LLAMA_SWAP_IMAGE=ghcr.io/mostlygeek/llama-swap:unified-cuda` and verify the image version.
 
 ### 4. Open the dashboard
 
@@ -169,6 +171,8 @@ Both setups use llama-swap's [unified containers](https://github.com/mostlygeek/
 
 ## Manual setup
 
+The performance adapter supports both llama-swap v272 and v284. Leave performance monitoring enabled for inference-host CPU, RAM and GPU readings. Local monitoring is the fallback when readings are unavailable. The config editor validates against the v284 schema. [Bare-metal upgrade and rollback steps](./docs/2026_12_18_llama_swap_v284.md#bare-metal).
+
 For an existing llama-swap instance, install **Node 26+** and **pnpm**, then run these commands from the repository:
 
 ```bash
@@ -185,6 +189,8 @@ See the [environment variables reference](https://llama-dash.dev/docs/reference/
 ## Client setup
 
 The **Connect** page has connection examples per request type (text, image, speech, transcribe, realtime, embeddings). Each type card lists the models that support it, based on llama-swap capability metadata. Pick a client (curl, Python, TypeScript, Claude Code, opencode, Home Assistant) and a model, and the snippet fills in your base URL and key. The selection lives in the URL, so links are shareable.
+
+For Claude Code OAuth, match `/v1/messages` and `/v1/messages/count_tokens` in **Policies**. Choose **direct upstream** with `https://api.anthropic.com/v1`, use `continue` and `passthrough`, and preserve client Authorization. Direct routing bypasses llama-swap and needs no peer configuration.
 
 See the [Claude Code & Anthropic passthrough guide](https://llama-dash.dev/docs/clients/claude-code) for proxy setup.
 

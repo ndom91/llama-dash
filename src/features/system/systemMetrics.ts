@@ -1,3 +1,4 @@
+import { peakMemoryPercent, summarizeGpus } from '../../lib/gpu-summary'
 import type { ApiSystemStatus, ApiSystemTelemetry, SystemTelemetrySeries } from '../../lib/schemas/system'
 import {
   breachedThresholds,
@@ -74,12 +75,12 @@ function meanSince(series: SystemTelemetrySeries, field: 'cpu', sinceMs: number)
 export type SystemReadings = Record<ThresholdMetric, number | null>
 
 export function systemReadings(status: ApiSystemStatus, telemetry: ApiSystemTelemetry | undefined): SystemReadings {
-  const gpu = status.gpu.available ? (status.gpu.gpus[0] ?? null) : null
+  const gpu = summarizeGpus(status.gpu.gpus)
   const latest = telemetry?.latest ?? null
   const now = latest?.timestamp ?? Date.now()
   return {
     gpuTempC: gpu?.temperatureC ?? null,
-    gpuMemPercent: percentOf(gpu?.memoryUsedMiB, gpu?.memoryTotalMiB),
+    gpuMemPercent: peakMemoryPercent(status.gpu.gpus),
     ramPercent: latest ? percentOf(latest.memUsedBytes, latest.memTotalBytes) : null,
     cpuPercent: telemetry ? meanSince(telemetry.series, 'cpu', now - CPU_THRESHOLD_WINDOW_MS) : null,
     queueDropped: status.logging.dropped,

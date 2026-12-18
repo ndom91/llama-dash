@@ -31,9 +31,6 @@ void initializeModelPricing()
 const { startModelWatcher } = await import('./server/model-watcher.ts')
 startModelWatcher()
 
-const { startGpuPoller } = await import('./server/gpu-poller.ts')
-startGpuPoller()
-
 const { startSystemTelemetry } = await import('./server/system-telemetry.ts')
 startSystemTelemetry(typeof __GIT_COMMIT__ === 'string' ? __GIT_COMMIT__ : 'unknown')
 

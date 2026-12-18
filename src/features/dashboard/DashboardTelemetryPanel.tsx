@@ -1,3 +1,4 @@
+import { formatGpuPower } from '../../lib/gpu-summary'
 import { StatusDot } from '../../components/StatusDot'
 import type { ApiGpuSnapshot, ApiHealth } from '../../lib/api'
 import { formatVersionLabel } from '../../lib/format'
@@ -45,9 +46,12 @@ export function DashboardTelemetryPanel({ health, gpu }: Props) {
         </div>
       </dl>
 
+      {gpu?.paused && (
+        <p className="mt-4 font-mono text-[11px] text-fg-dim">GPU monitoring paused until a model loads</p>
+      )}
       {gpus.length > 0
         ? gpus.map((gpuEntry, index) => (
-            <div key={`${gpuEntry.index}-${gpuEntry.name}`} className="mt-4">
+            <div key={gpuEntry.id ?? gpuEntry.index} className="mt-4">
               <div className="mb-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-faint">
                 {gpus.length > 1 ? `GPU ${index + 1}` : 'GPU'}
               </div>
@@ -84,11 +88,11 @@ export function DashboardTelemetryPanel({ health, gpu }: Props) {
                     {gpuEntry.temperatureC != null ? ` · ${gpuEntry.temperatureC}°C` : ''}
                   </dd>
                 </div>
-                {gpuEntry.powerW != null ? (
+                {gpuEntry.powerW != null || gpuEntry.powerMaxW != null ? (
                   <div className={metaGrid}>
                     <dt className="font-mono text-[10px] lowercase tracking-[0.04em] text-fg-dim">power</dt>
                     <dd className="m-0 justify-self-end text-right font-mono tabular-nums text-[12px] leading-[1.35] whitespace-nowrap text-fg">
-                      {gpuEntry.powerW} W
+                      {formatGpuPower(gpuEntry)}
                     </dd>
                   </div>
                 ) : null}

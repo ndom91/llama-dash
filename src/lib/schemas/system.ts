@@ -1,5 +1,5 @@
 import * as v from 'valibot'
-import { GpuInfoSchema } from './gpu'
+import { GpuSnapshotSchema } from './gpu'
 import { InferenceHardwareSchema } from './inference-hardware'
 
 export const ModelPricingStatusSchema = v.union([
@@ -67,13 +67,9 @@ export const ApiSystemStatusSchema = v.object({
     dropped: v.number(),
   }),
   gpu: v.object({
-    available: v.boolean(),
-    cpuUtilizationPercent: v.nullable(v.number()),
-    driver: v.nullable(v.union([v.literal('nvidia'), v.literal('amd'), v.literal('apple')])),
+    ...GpuSnapshotSchema.entries,
     gpuCount: v.number(),
-    polledAt: v.number(),
     ageMs: v.nullable(v.number()),
-    gpus: v.array(GpuInfoSchema),
   }),
 })
 

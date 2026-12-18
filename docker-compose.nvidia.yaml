@@ -2,7 +2,8 @@ services:
   llama-swap:
     # unified-cuda13 supports Turing (RTX 20xx, GTX 16xx) and newer GPUs.
     # For Pascal cards (GTX 10xx, P40), use ghcr.io/mostlygeek/llama-swap:unified-cuda.
-    image: ghcr.io/mostlygeek/llama-swap:unified-cuda13
+    # Verified llama-swap v284. The numbered -284 tags shipped v283.
+    image: ${LLAMA_SWAP_IMAGE:-ghcr.io/mostlygeek/llama-swap:unified-cuda13@sha256:1f677459ceccc49468a4ef9a08c98fa06d33bca929da23b6a370030ef90358e6}
     command: ['-config', '/config/config.yaml', '-watch-config']
     volumes:
       # Keep the config directory mounted: llama-dash writes config.yaml via atomic rename.

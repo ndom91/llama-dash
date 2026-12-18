@@ -88,6 +88,7 @@ describe('renderPrometheusMetrics', () => {
     expect(body).toContain('llama_dash_upstream_reachable 1')
     expect(body).toContain('llama_dash_models_running 2')
     expect(body).toContain('llama_dash_cpu_utilization_percent 40')
+    expect(body).toContain('llama_dash_gpu_power_limit_watts{index="0",name="RTX Test",driver="nvidia"} 250')
     expect(body).toContain('llama_dash_gpu_memory_used_bytes{index="0",name="RTX Test",driver="nvidia"} 1073741824')
   })
 })

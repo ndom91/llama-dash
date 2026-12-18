@@ -44,6 +44,11 @@ export function evaluateThresholdEvents(readings: Omit<ThresholdReadings, 'queue
     })
   }
   for (const metric of activeBreaches) {
+    // A paused or unavailable monitor cannot confirm recovery.
+    if (readings[metric] == null) {
+      breached.add(metric)
+      continue
+    }
     if (breached.has(metric)) continue
     recordSystemEvent({ kind: 'threshold', tone: 'ok', message: `${METRIC_LABELS[metric].label} back under threshold` })
   }

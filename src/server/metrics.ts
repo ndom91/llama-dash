@@ -141,7 +141,12 @@ export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<str
   }
 
   for (const gpuEntry of gpu.gpus) {
-    const labels = { index: gpuEntry.index, name: gpuEntry.name, driver: gpu.driver }
+    const labels = {
+      index: gpuEntry.index,
+      name: gpuEntry.name,
+      driver: gpuEntry.driver ?? gpu.driver,
+      device: gpuEntry.id ?? null,
+    }
     if (gpuEntry.memoryUsedMiB != null) {
       lines.push(metricLine('llama_dash_gpu_memory_used_bytes', gpuEntry.memoryUsedMiB * 1024 * 1024, labels))
     }
@@ -156,6 +161,9 @@ export async function renderPrometheusMetrics(signal?: AbortSignal): Promise<str
     }
     if (gpuEntry.temperatureC != null) {
       lines.push(metricLine('llama_dash_gpu_temperature_celsius', gpuEntry.temperatureC, labels))
+    }
+    if (gpuEntry.powerMaxW != null) {
+      lines.push(metricLine('llama_dash_gpu_power_limit_watts', gpuEntry.powerMaxW, labels))
     }
     if (gpuEntry.powerW != null) {
       lines.push(metricLine('llama_dash_gpu_power_watts', gpuEntry.powerW, labels))

@@ -18,11 +18,19 @@ const POLL_TIMEOUT_MS = 5_000
 
 const PauseStateSchema = v.object({ paused: v.boolean() })
 
+class LlamaSwapError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 const callRaw = async (path: string, init?: RequestInit): Promise<Response> => {
   const res = await fetch(`${config.inferenceBaseUrl}${path}`, init)
   if (!res.ok) {
     const body = await res.text().catch(() => '')
-    throw new Error(`llama-swap ${path} -> ${res.status}: ${body.slice(0, 200)}`)
+    throw new LlamaSwapError(res.status, `llama-swap ${path} -> ${res.status}: ${body.slice(0, 200)}`)
   }
   return res
 }
@@ -55,8 +63,17 @@ export const llamaSwap = {
   health: () => callText('/health'),
   version: () => callJson('/api/version', VersionResponseSchema),
   hardware: () => callJson('/api/hardware', InferenceHardwareSchema),
-  performance: (after?: string) =>
-    callJson(`/api/performance${after ? `?after=${encodeURIComponent(after)}` : ''}`, PerformanceResponseSchema, {
-      signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
-    }),
+  async performance(after?: string) {
+    const read = (query: string) =>
+      callJson(`/api/performance${query}`, PerformanceResponseSchema, {
+        signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
+      })
+    try {
+      return await read(after ? `?after=${encodeURIComponent(after)}` : '')
+    } catch (error) {
+      // A live upgrade or rollback can change the cursor format between ticks.
+      if (after && error instanceof LlamaSwapError && error.status === 400) return read('')
+      throw error
+    }
+  },
 }

@@ -1,4 +1,5 @@
 import { config } from '../config.ts'
+import type { GpuInfo } from '../../lib/schemas/gpu.ts'
 import type { InferenceHardware } from '../../lib/schemas/inference-hardware.ts'
 import type { SamplingDefaults } from '../../lib/schemas/playground.ts'
 import { createLlamaSwapBackend } from './backends/llama-swap.ts'
@@ -74,9 +75,16 @@ export type HostPerformanceSample = {
   cpuPerCore: Array<number>
   memTotalBytes: number
   memUsedBytes: number
-  swapTotalBytes: number
-  swapUsedBytes: number
-  loadAvg: [number, number, number]
+  swapTotalBytes: number | null
+  swapUsedBytes: number | null
+  loadAvg: [number, number, number] | null
+}
+
+export type HostPerformance = {
+  now: number
+  samples: HostPerformanceSample[]
+  gpus: GpuInfo[]
+  gpuPaused: boolean
 }
 
 export type InferenceBackend = {
@@ -89,7 +97,7 @@ export type InferenceBackend = {
   listRunning?(): Promise<Array<BackendRunningModel>>
   hardware?(): Promise<InferenceHardware>
   /** Host resource samples newer than `afterMs`, oldest first. */
-  hostPerformance?(afterMs?: number): Promise<Array<HostPerformanceSample>>
+  hostPerformance?(afterMs?: number): Promise<HostPerformance>
   modelLogNames?(modelId: string): Array<string>
   modelConfigSnippet?(modelId: string): string | null
   modelContextLengthHints?(): Map<string, number>

@@ -3,9 +3,9 @@ import { platform } from 'node:os'
 import type { GpuInfo, GpuSnapshot } from '../lib/schemas/gpu'
 
 import { publishAdminEvent } from './admin/events.ts'
+import type { HostPerformance } from './inference/backend.ts'
 import { pollCpuUtilizationPercent } from './cpu-poller.ts'
 
-const POLL_INTERVAL_MS = 10_000
 const EXEC_TIMEOUT_MS = 5_000
 
 type Driver = 'nvidia' | 'amd-top' | 'amd' | 'apple'
@@ -13,8 +13,7 @@ type SchemaDriver = 'nvidia' | 'amd' | 'apple'
 
 let cached: GpuSnapshot = { available: false, cpuUtilizationPercent: null, driver: null, gpus: [], polledAt: 0 }
 let lastPublishedFingerprint = ''
-let detectedDriver: Driver | null = null
-let started = false
+let detectedDriver: Driver | null | undefined
 
 const schemaDriver = (d: Driver): SchemaDriver => (d === 'amd-top' ? 'amd' : d)
 
@@ -27,24 +26,31 @@ function run(bin: string, args: Array<string>): Promise<string> {
   })
 }
 
+function sensor(raw: string): number | null {
+  return raw && Number.isFinite(Number(raw)) ? Number(raw) : null
+}
+
 function parseNvidia(csv: string): Array<GpuInfo> {
   const gpus: Array<GpuInfo> = []
   for (const raw of csv.trim().split('\n')) {
     const parts = raw.split(',').map((s) => s.trim())
     if (parts.length < 7) continue
     const [name, memUsed, memTotal, util, temp, power, powerMax] = parts
-    const memoryUsedMiB = Number(memUsed)
-    const memoryTotalMiB = Number(memTotal)
+    const memoryUsedMiB = sensor(memUsed)
+    const memoryTotalMiB = sensor(memTotal)
     gpus.push({
       index: gpus.length,
       name,
       memoryUsedMiB,
       memoryTotalMiB,
-      memoryPercent: memoryTotalMiB > 0 ? Math.round((memoryUsedMiB / memoryTotalMiB) * 100) : 0,
-      utilizationPercent: Number(util),
-      temperatureC: Number(temp),
-      powerW: Number.isFinite(Number(power)) ? Number(power) : null,
-      powerMaxW: Number.isFinite(Number(powerMax)) ? Number(powerMax) : null,
+      memoryPercent:
+        memoryUsedMiB != null && memoryTotalMiB != null && memoryTotalMiB > 0
+          ? Math.round((memoryUsedMiB / memoryTotalMiB) * 100)
+          : null,
+      utilizationPercent: sensor(util),
+      temperatureC: sensor(temp),
+      powerW: sensor(power),
+      powerMaxW: sensor(powerMax),
       cores: null,
     })
   }
@@ -314,16 +320,13 @@ async function detectDriver(): Promise<Driver | null> {
   return null
 }
 
-async function poll() {
-  const cpuUtilizationPercent = await pollCpuUtilizationPercent()
+async function pollLocal(cpuUtilizationPercent: number | null): Promise<GpuSnapshot> {
+  if (detectedDriver === undefined) detectedDriver = await detectDriver()
   if (!detectedDriver) {
-    cached = { available: false, cpuUtilizationPercent, driver: null, gpus: [], polledAt: Date.now() }
-    publishGpuUpdateIfChanged(cached)
-    return
+    return { available: false, cpuUtilizationPercent, driver: null, gpus: [], source: 'local', polledAt: Date.now() }
   }
 
   let gpus: Array<GpuInfo> = []
-  let available = true
   try {
     switch (detectedDriver) {
       case 'nvidia':
@@ -340,20 +343,45 @@ async function poll() {
         break
     }
   } catch {
-    available = false
+    // Retry on the next telemetry tick.
   }
-  cached = {
-    available,
+  return {
+    source: 'local',
+    available: gpus.length > 0,
     cpuUtilizationPercent,
     driver: schemaDriver(detectedDriver),
     gpus,
     polledAt: Date.now(),
   }
+}
+
+// The System tick owns polling. Respect an intentional upstream pause, since
+// even detecting local drivers can wake a sleeping GPU.
+export async function refreshGpuSnapshot(performance: HostPerformance | null, cpu: number | null) {
+  const cpuUtilizationPercent = cpu == null ? await pollCpuUtilizationPercent() : Math.round(cpu)
+  if (performance && (performance.gpus.length || performance.gpuPaused)) {
+    const { gpus, gpuPaused } = performance
+    const driver = gpus[0]?.driver
+    cached = {
+      source: 'backend',
+      paused: gpuPaused,
+      available: gpus.length > 0,
+      cpuUtilizationPercent,
+      driver: driver && gpus.every((gpu) => gpu.driver === driver) ? driver : null,
+      gpus,
+      polledAt: Date.now(),
+    }
+  } else {
+    cached = await pollLocal(cpuUtilizationPercent)
+  }
   publishGpuUpdateIfChanged(cached)
+  return cached
 }
 
 function publishGpuUpdateIfChanged(snapshot: GpuSnapshot) {
   const fingerprint = JSON.stringify({
+    source: snapshot.source,
+    paused: snapshot.paused,
     available: snapshot.available,
     cpuUtilizationPercent: snapshot.cpuUtilizationPercent,
     driver: snapshot.driver,
@@ -362,15 +390,6 @@ function publishGpuUpdateIfChanged(snapshot: GpuSnapshot) {
   if (fingerprint === lastPublishedFingerprint) return
   lastPublishedFingerprint = fingerprint
   publishAdminEvent('gpu.updated', snapshot)
-}
-
-export async function startGpuPoller() {
-  if (started) return
-  started = true
-
-  detectedDriver = await detectDriver()
-  await poll()
-  setInterval(poll, POLL_INTERVAL_MS)
 }
 
 export function getGpuSnapshot(): GpuSnapshot {

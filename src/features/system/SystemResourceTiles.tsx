@@ -1,3 +1,4 @@
+import { formatGpuPower, summarizeGpus } from '../../lib/gpu-summary'
 import type { ApiSystemStatus, ApiSystemTelemetry } from '../../lib/schemas/system'
 import type { SystemThresholds, ThresholdMetric } from '../../lib/schemas/system-thresholds'
 import { SystemResourceTile } from './SystemResourceTile'
@@ -16,15 +17,13 @@ function formatMiBAsGiB(value: number): string {
   return `${formatGiB(mibToBytes(value))} GiB`
 }
 
-function gpuMemoryKind(driver: ApiSystemStatus['gpu']['driver']): string {
-  switch (driver) {
-    case 'amd':
-      return 'GTT'
-    case 'apple':
-      return 'unified'
-    default:
-      return 'VRAM'
-  }
+function gpuMemoryKind(gpu: ApiSystemStatus['gpu']): string | undefined {
+  if (!gpu.available) return undefined
+  if (gpu.gpuCount > 1) return 'combined'
+  if (gpu.driver === 'apple') return 'unified'
+  // llama-swap reports either dedicated or shared memory on AMD.
+  if (gpu.driver === 'amd') return gpu.source === 'local' ? 'GTT' : undefined
+  return 'VRAM'
 }
 
 export function SystemResourceTiles({
@@ -47,17 +46,17 @@ export function SystemResourceTiles({
   toMs: number
 }) {
   const { series, latest } = telemetry
-  const gpu = status.gpu.available ? (status.gpu.gpus[0] ?? null) : null
-  const cpu = lastValue(series.cpu)
-  const gpuUtil = gpu?.utilizationPercent ?? lastValue(series.gpuUtil)
+  const gpu = summarizeGpus(status.gpu.gpus)
+  const cpu = series.cpu.at(-1) ?? null
+  const gpuUtil = gpu?.utilizationPercent ?? null
   const gpuPeak = peak(series, 'gpuUtil')
-  const gpuMemPercent = readings.gpuMemPercent
+  const gpuMemPercent = gpu?.memoryPercent ?? null
   const ramPercent = readings.ramPercent
   const shared = { t: series.t, fromMs, toMs }
 
   const gpuMeta = [
     gpu?.temperatureC != null ? `${gpu.temperatureC}°C` : null,
-    gpu?.powerW != null ? `${gpu.powerW} W` : null,
+    gpu && (gpu.powerW != null || gpu.powerMaxW != null) ? formatGpuPower(gpu) : null,
     gpuPeak ? `peak ${Math.round(gpuPeak.value)}% @ ${formatClock(gpuPeak.t).slice(0, 5)}` : null,
   ]
     .filter(Boolean)
@@ -82,7 +81,13 @@ export function SystemResourceTiles({
       <SystemResourceTile
         {...shared}
         label="gpu"
-        aside={gpu ? [gpu.name, gpu.cores != null ? `${gpu.cores} CU` : null].filter(Boolean).join(' · ') : 'offline'}
+        aside={
+          gpu
+            ? [gpu.name, gpu.cores != null ? `${gpu.cores} CU` : null].filter(Boolean).join(' · ')
+            : status.gpu.paused
+              ? 'paused'
+              : 'offline'
+        }
         value={gpuUtil == null ? '—' : Math.round(gpuUtil)}
         unit="%"
         meta={gpuMeta}
@@ -96,7 +101,7 @@ export function SystemResourceTiles({
       <SystemResourceTile
         {...shared}
         label="gpu memory"
-        aside={gpuMemoryKind(status.gpu.driver)}
+        aside={gpuMemoryKind(status.gpu)}
         value={gpu?.memoryUsedMiB == null ? '—' : formatGiB(mibToBytes(gpu.memoryUsedMiB))}
         unit={gpu?.memoryTotalMiB == null ? undefined : `/ ${formatGiB(mibToBytes(gpu.memoryTotalMiB))} GiB`}
         meta={
@@ -105,7 +110,7 @@ export function SystemResourceTiles({
             : `${Math.round(gpuMemPercent)}% · ${residentModels} ${residentModels === 1 ? 'model' : 'models'} resident · ${formatGiB(mibToBytes(gpu.memoryTotalMiB - gpu.memoryUsedMiB))} GiB free`
         }
         percent={gpuMemPercent}
-        thresholdPercent={thresholds?.gpuMemPercent}
+        thresholdPercent={status.gpu.gpuCount > 1 ? null : thresholds?.gpuMemPercent}
         tone={gpu ? breachTone('gpuMemPercent', breached) : 'idle'}
         values={series.gpuMemUsedMiB}
         domain={[0, gpu?.memoryTotalMiB ?? lastValue(series.gpuMemTotalMiB) ?? 1]}

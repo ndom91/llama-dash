@@ -1,0 +1,320 @@
+{
+  "enabled": true,
+  "now": 1797622960170,
+  "devices": [
+    { "id": "system", "kind": "system", "index": 0, "name": "system" },
+    { "id": "cpu:0", "kind": "cpu", "index": 0, "name": "core 0" },
+    { "id": "cpu:1", "kind": "cpu", "index": 1, "name": "core 1" },
+    { "id": "cpu:2", "kind": "cpu", "index": 2, "name": "core 2" },
+    { "id": "cpu:3", "kind": "cpu", "index": 3, "name": "core 3" },
+    { "id": "cpu:4", "kind": "cpu", "index": 4, "name": "core 4" },
+    { "id": "cpu:5", "kind": "cpu", "index": 5, "name": "core 5" },
+    { "id": "cpu:6", "kind": "cpu", "index": 6, "name": "core 6" },
+    { "id": "cpu:7", "kind": "cpu", "index": 7, "name": "core 7" },
+    { "id": "cpu:8", "kind": "cpu", "index": 8, "name": "core 8" },
+    { "id": "cpu:9", "kind": "cpu", "index": 9, "name": "core 9" },
+    { "id": "cpu:10", "kind": "cpu", "index": 10, "name": "core 10" },
+    { "id": "cpu:11", "kind": "cpu", "index": 11, "name": "core 11" },
+    { "id": "pci:00ff:01:00.0", "kind": "gpu", "index": 0, "name": "Testdata GPU" },
+    { "id": "pci:00ff:02:00.0", "kind": "gpu", "index": 1, "name": "Testdata GPU" }
+  ],
+  "series": [
+    {
+      "device": "system",
+      "metric": "load.15m",
+      "unit": "",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [3.8525390625, 3.84130859375]
+    },
+    {
+      "device": "system",
+      "metric": "load.1m",
+      "unit": "",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [3.91259765625, 3.75927734375]
+    },
+    {
+      "device": "system",
+      "metric": "load.5m",
+      "unit": "",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [3.755859375, 3.7265625]
+    },
+    {
+      "device": "system",
+      "metric": "mem.available",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [13981941760, 14351024128]
+    },
+    {
+      "device": "system",
+      "metric": "mem.free",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [608174080, 559300608]
+    },
+    {
+      "device": "system",
+      "metric": "mem.total",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [51539607552, 51539607552]
+    },
+    {
+      "device": "system",
+      "metric": "mem.used",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [37557665792, 37188583424]
+    },
+    {
+      "device": "system",
+      "metric": "swap.total",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [10737418240, 10737418240]
+    },
+    {
+      "device": "system",
+      "metric": "swap.used",
+      "unit": "bytes",
+      "source": "sysmon",
+      "t": [1797622947468, 1797622952468],
+      "v": [9305718784, 9305718784]
+    },
+    {
+      "device": "cpu:0",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [52.738336714188726]
+    },
+    {
+      "device": "cpu:1",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [43.3198380566086]
+    },
+    {
+      "device": "cpu:2",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [38.91129032250375]
+    },
+    {
+      "device": "cpu:3",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [30.985915492933003]
+    },
+    {
+      "device": "cpu:4",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [33.667334669261535]
+    },
+    {
+      "device": "cpu:5",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [29.317269076079906]
+    },
+    {
+      "device": "cpu:6",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [30.26052104215079]
+    },
+    {
+      "device": "cpu:7",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [29.718875501745163]
+    },
+    {
+      "device": "cpu:8",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [15.863453815391305]
+    },
+    {
+      "device": "cpu:9",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [13.226452905906298]
+    },
+    {
+      "device": "cpu:10",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [11.4457831326463]
+    },
+    {
+      "device": "cpu:11",
+      "metric": "cpu.util",
+      "unit": "percent",
+      "source": "sysmon",
+      "t": [1797622952468],
+      "v": [12.248995984213867]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.fan",
+      "unit": "percent",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [30, 30]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.mem.temp",
+      "unit": "celsius",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [43.3, 54.1]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.mem.total",
+      "unit": "bytes",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [25769803776, 25769803776]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.mem.used",
+      "unit": "bytes",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [8364490752, 8541700096]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.power",
+      "unit": "watts",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [35.1, 342.1]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.power.limit",
+      "unit": "watts",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [350, 350]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.temp",
+      "unit": "celsius",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [36.6, 41.3]
+    },
+    {
+      "device": "pci:00ff:01:00.0",
+      "metric": "gpu.util",
+      "unit": "percent",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [0, 98.7]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.fan",
+      "unit": "percent",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [30, 30]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.mem.temp",
+      "unit": "celsius",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [43.9, 54.6]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.mem.total",
+      "unit": "bytes",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [25769803776, 25769803776]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.mem.used",
+      "unit": "bytes",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [8567914496, 8676966400]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.power",
+      "unit": "watts",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [39, 343.6]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.power.limit",
+      "unit": "watts",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [350, 350]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.temp",
+      "unit": "celsius",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [37.1, 41.7]
+    },
+    {
+      "device": "pci:00ff:02:00.0",
+      "metric": "gpu.util",
+      "unit": "percent",
+      "source": "testdata-smi",
+      "t": [1797622947468, 1797622952468],
+      "v": [1.1, 95.3]
+    }
+  ],
+  "waitingForModel": []
+}

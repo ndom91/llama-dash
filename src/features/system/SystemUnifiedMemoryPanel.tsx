@@ -23,6 +23,8 @@ export function SystemUnifiedMemoryPanel({
   latest: SystemTelemetryLatest | null
   models: Array<ApiModel>
 }) {
+  // Model allocations cannot be attributed to individual cards.
+  if (status.gpu.gpuCount > 1) return null
   const gpu = status.gpu.available ? (status.gpu.gpus[0] ?? null) : null
   if (!gpu || gpu.memoryUsedMiB == null || gpu.memoryTotalMiB == null) return null
 
@@ -51,8 +53,8 @@ export function SystemUnifiedMemoryPanel({
       color: 'var(--fg-dim)',
     },
   ]
-  // On Apple the GPU reading already is system-wide memory use, so processes would double count.
-  if (unified && status.gpu.driver !== 'apple' && latest) {
+  // Apple monitors can report system-wide use. Avoid double counting it or combining data from different hosts.
+  if (unified && status.gpu.driver !== 'apple' && latest && latest.source === status.gpu.source) {
     segments.push({
       id: 'processes',
       label: 'other processes',
@@ -83,7 +85,9 @@ export function SystemUnifiedMemoryPanel({
           {formatGiB(poolTotal)} GiB {unified ? 'shared between CPU and GPU' : 'dedicated'}
         </span>
         {unified ? (
-          <span className="ml-auto font-mono text-[10px] text-fg-faint">GTT limit {formatGiB(gpuLimit)} GiB</span>
+          <span className="ml-auto font-mono text-[10px] text-fg-faint">
+            {status.gpu.driver === 'apple' ? 'Unified' : 'GPU limit'} {formatGiB(gpuLimit)} GiB
+          </span>
         ) : null}
       </div>
       <div className="px-6 pt-3 pb-4 max-md:px-4">

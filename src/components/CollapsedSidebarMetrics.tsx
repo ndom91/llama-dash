@@ -1,3 +1,4 @@
+import { summarizeGpus } from '../lib/gpu-summary'
 import { Cpu, Gauge, MemoryStick } from 'lucide-react'
 import { useGpu } from '../lib/queries'
 import { Tooltip } from './Tooltip'
@@ -6,7 +7,7 @@ const clampPercent = (value: number | null | undefined) => Math.min(Math.max(val
 
 export function CollapsedSidebarMetrics() {
   const { data: gpu } = useGpu()
-  const gpuCard = gpu?.available ? gpu.gpus[0] : null
+  const gpuCard = gpu?.available ? summarizeGpus(gpu.gpus) : null
   const metrics = [
     {
       label: 'VRAM',

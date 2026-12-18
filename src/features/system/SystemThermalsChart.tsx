@@ -25,7 +25,9 @@ export function SystemThermalsChart({
 }) {
   // Temperature and power share one axis; scale it to fit both plus the threshold line.
   const top = Math.max(100, Math.ceil(Math.max(maxOf(telemetry.series.gpuPower), tempThreshold ?? 0) / 20) * 20 + 20)
-  const hasData = telemetry.series.gpuTemp.some((value) => value != null)
+  const hasData = [telemetry.series.gpuTemp, telemetry.series.gpuPower].some((values) =>
+    values.some((value) => value != null),
+  )
 
   return (
     <SystemChartPanel

@@ -146,13 +146,9 @@ export const systemRoutes: Route[] = [
         modelFootprints: [...getModelFootprints()].map(([modelId, footprintMiB]) => ({ modelId, footprintMiB })),
         logging: getRequestLogQueueStats(),
         gpu: {
-          available: gpu.available,
-          cpuUtilizationPercent: gpu.cpuUtilizationPercent,
-          driver: gpu.driver,
+          ...gpu,
           gpuCount: gpu.gpus.length,
-          polledAt: gpu.polledAt,
           ageMs: gpu.polledAt > 0 ? now - gpu.polledAt : null,
-          gpus: gpu.gpus,
         },
       })
     },

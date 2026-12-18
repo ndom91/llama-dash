@@ -3,8 +3,10 @@ import { availableParallelism, freemem, totalmem } from 'node:os'
 import type { SystemTelemetryLatest } from '../lib/schemas/system.ts'
 import { CPU_THRESHOLD_WINDOW_MS, percentOf } from '../lib/schemas/system-thresholds.ts'
 import { publishAdminEvent } from './admin/events.ts'
-import { getGpuSnapshot } from './gpu-poller.ts'
-import { type HostPerformanceSample, inferenceBackend } from './inference/backend.ts'
+import { peakMemoryPercent, summarizeGpus } from '../lib/gpu-summary.ts'
+import { refreshGpuSnapshot } from './gpu-poller.ts'
+import { type HostPerformance, type HostPerformanceSample, inferenceBackend } from './inference/backend.ts'
+import { config } from './config.ts'
 import { getRequestLogQueueStats } from './proxy/log.ts'
 import { evaluateQueueDrops, evaluateThresholdEvents, recordSystemEvent } from './system-events.ts'
 import { TelemetryRing, type TelemetryValues } from './telemetry-ring.ts'
@@ -16,7 +18,9 @@ const MIB = 1024 * 1024
 
 const ring = new TelemetryRing(RING_CAPACITY)
 let latest: SystemTelemetryLatest | null = null
-let lastHostSampleAt: number | null = null
+let afterMs: number | undefined
+let memoryDevices = ''
+let memoryDevicesSince = 0
 let lastProcessCpu = process.cpuUsage()
 let lastProcessCpuAt = performance.now()
 let started = false
@@ -24,6 +28,12 @@ let ticking = false
 
 export function getTelemetryRing() {
   return ring
+}
+
+/** Avoid comparing memory across idle gaps, device changes or fallback hosts. */
+export function gpuMemoryAt(atMs: number) {
+  if (!memoryDevices || atMs < memoryDevicesSince) return null
+  return ring.valueAtOrBefore('gpuMemUsedMiB', atMs)
 }
 
 export function getLatestTelemetry() {
@@ -34,10 +44,8 @@ export function startSystemTelemetry(commit: string) {
   if (started) return
   started = true
   recordSystemEvent({ kind: 'startup', tone: 'ok', message: `llama-dash started · ${commit.slice(0, 7)}` })
-  void backfill().finally(() => {
-    void tickSafely()
-    setInterval(() => void tickSafely(), TELEMETRY_INTERVAL_MS)
-  })
+  void tickSafely()
+  setInterval(() => void tickSafely(), TELEMETRY_INTERVAL_MS)
 }
 
 async function tickSafely() {
@@ -53,9 +61,8 @@ async function tickSafely() {
 }
 
 /** Seed CPU/RAM history from llama-swap's own 1 h buffer so charts are not empty after a restart. */
-async function backfill() {
-  const samples = await fetchHostSamples()
-  if (!samples || samples.length === 0) return
+function backfill(samples: HostPerformanceSample[]) {
+  if (!samples.length) return
   let bucketStart = Math.floor(samples[0].timestamp / TELEMETRY_INTERVAL_MS) * TELEMETRY_INTERVAL_MS
   let bucket: Array<HostPerformanceSample> = []
   for (const sample of samples) {
@@ -69,13 +76,14 @@ async function backfill() {
   if (bucket.length > 0) ring.push(bucketStart + TELEMETRY_INTERVAL_MS, hostValues(bucket))
 }
 
-async function fetchHostSamples(): Promise<Array<HostPerformanceSample> | null> {
+async function fetchPerformance(): Promise<HostPerformance | null> {
   if (!inferenceBackend.hostPerformance) return null
   try {
-    const samples = await inferenceBackend.hostPerformance(lastHostSampleAt ?? undefined)
-    const last = samples.at(-1)
-    if (last) lastHostSampleAt = last.timestamp
-    return samples
+    const result = await inferenceBackend.hostPerformance(afterMs)
+    // Keep an overlap for monitors that sample at different times. Never
+    // advance a GPU cursor using a CPU collection timestamp, or vice versa.
+    afterMs = result.now - 2 * TELEMETRY_INTERVAL_MS
+    return result
   } catch {
     return null
   }
@@ -87,21 +95,36 @@ function mean(values: Array<number>): number | null {
 
 function hostValues(samples: Array<HostPerformanceSample>): TelemetryValues {
   return {
-    cpu: mean(samples.map((sample) => mean(sample.cpuPerCore) ?? 0)),
+    cpu: mean(samples.map((sample) => mean(sample.cpuPerCore)).filter((value) => value != null)),
     memUsedMiB: mean(samples.map((sample) => sample.memUsedBytes / MIB)),
     memTotalMiB: samples.at(-1)!.memTotalBytes / MIB,
-    swapUsedMiB: mean(samples.map((sample) => sample.swapUsedBytes / MIB)),
-    load1: samples.at(-1)!.loadAvg[0],
+    swapUsedMiB: mean(samples.flatMap((sample) => (sample.swapUsedBytes == null ? [] : [sample.swapUsedBytes / MIB]))),
+    load1: samples.at(-1)!.loadAvg?.[0],
   }
 }
 
 async function tick() {
+  const first = latest == null
+  const performance = await fetchPerformance()
   const now = Date.now()
-  const gpu = getGpuSnapshot()
-  const card = gpu.available ? (gpu.gpus[0] ?? null) : null
-  // Without a backfill cursor the first fetch returns the whole hour; only the newest slot belongs here.
-  const samples = (await fetchHostSamples())?.filter((sample) => sample.timestamp > now - 2 * TELEMETRY_INTERVAL_MS)
-  const host = samples?.at(-1) ?? null
+  const backendNow = performance?.now ?? now
+  const samples = performance?.samples ?? []
+  if (first) {
+    const cutoff = Math.floor(now / TELEMETRY_INTERVAL_MS) * TELEMETRY_INTERVAL_MS
+    const clockOffset = now - backendNow
+    backfill(samples.map((s) => ({ ...s, timestamp: s.timestamp + clockOffset })).filter((s) => s.timestamp < cutoff))
+  }
+  const recent = samples.filter((sample) => sample.timestamp > backendNow - 2 * TELEMETRY_INTERVAL_MS)
+  const host = recent.at(-1)
+  const current = recent.filter((sample) => sample.timestamp > backendNow - TELEMETRY_INTERVAL_MS)
+  const hostStats = host ? hostValues(current.length ? current : [host]) : null
+  const gpu = await refreshGpuSnapshot(performance, hostStats?.cpu ?? null)
+  const card = summarizeGpus(gpu.gpus)
+  const devices = card?.memoryUsedMiB == null ? '' : JSON.stringify([gpu.source, gpu.gpus.map((g) => g.id ?? g.name)])
+  if (devices !== memoryDevices) {
+    memoryDevices = devices
+    memoryDevicesSince = now
+  }
 
   const values: TelemetryValues = {
     gpuUtil: card?.utilizationPercent,
@@ -109,30 +132,30 @@ async function tick() {
     gpuPower: card?.powerW,
     gpuMemUsedMiB: card?.memoryUsedMiB,
     gpuMemTotalMiB: card?.memoryTotalMiB,
-    ...(samples && samples.length > 0 ? hostValues(samples) : localHostValues(gpu.cpuUtilizationPercent)),
+    ...(hostStats ?? localHostValues(gpu.cpuUtilizationPercent)),
   }
   ring.push(now, values)
 
   latest = {
     timestamp: now,
     source: host ? 'backend' : 'local',
-    cpuPerCore: host?.cpuPerCore.map((value) => Math.round(value * 10) / 10) ?? latest?.cpuPerCore ?? [],
-    loadAvg: host?.loadAvg ?? latest?.loadAvg ?? null,
+    cpuPerCore: host?.cpuPerCore.map((value) => Math.round(value * 10) / 10) ?? [],
+    loadAvg: host?.loadAvg ?? null,
     memTotalBytes: host?.memTotalBytes ?? (values.memTotalMiB ?? 0) * MIB,
     memUsedBytes: host?.memUsedBytes ?? (values.memUsedMiB ?? 0) * MIB,
-    swapTotalBytes: host?.swapTotalBytes ?? latest?.swapTotalBytes ?? null,
-    swapUsedBytes: host?.swapUsedBytes ?? latest?.swapUsedBytes ?? null,
-    pageCacheBytes: await readPageCacheBytes(),
+    swapTotalBytes: host?.swapTotalBytes ?? null,
+    swapUsedBytes: host?.swapUsedBytes ?? null,
+    pageCacheBytes: !host || sharesHost ? await readPageCacheBytes() : null,
     process: sampleProcess(),
   }
-  evaluateEvents(now, values)
+  evaluateEvents(now, values, peakMemoryPercent(gpu.gpus))
   publishAdminEvent('system.telemetry', { latest, point: { t: now, ...values } })
 }
 
-function evaluateEvents(now: number, values: TelemetryValues) {
+function evaluateEvents(now: number, values: TelemetryValues, gpuMemPercent: number | null) {
   evaluateThresholdEvents({
     gpuTempC: values.gpuTemp,
-    gpuMemPercent: percentOf(values.gpuMemUsedMiB, values.gpuMemTotalMiB),
+    gpuMemPercent,
     ramPercent: percentOf(values.memUsedMiB, values.memTotalMiB),
     cpuPercent: ring.read(now - CPU_THRESHOLD_WINDOW_MS, 1).cpu[0] ?? null,
   })
@@ -150,6 +173,7 @@ function localHostValues(cpuUtilizationPercent: number | null): TelemetryValues 
 
 // Page cache is only visible from procfs on this machine, so it is accurate only when
 // llama-dash shares a host with the inference backend (the bundled compose setup).
+const sharesHost = ['localhost', '127.0.0.1', '[::1]', 'llama-swap'].includes(new URL(config.inferenceBaseUrl).hostname)
 async function readPageCacheBytes(): Promise<number | null> {
   try {
     const meminfo = await readFile('/proc/meminfo', 'utf8')
