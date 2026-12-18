@@ -177,6 +177,8 @@ pnpm db:migrate        # creates data/dash.db
 pnpm dev               # http://localhost:5173
 ```
 
+For production behind Caddy, see the [example Caddyfile](./config/Caddyfile.example) and [reverse proxy setup](https://llama-dash.dev/docs/getting-started/manual-setup#caddy-reverse-proxy).
+
 See the [environment variables reference](https://llama-dash.dev/docs/reference/environment-variables) for all variables, defaults, and deployment notes.
 
 ## Client setup
