@@ -6,6 +6,7 @@ import { Checkbox } from '../../components/Checkbox'
 import { CopyButton } from '../../components/CopyButton'
 import { RouteError } from '../../components/RouteError'
 import { api } from '../../lib/api'
+import { qk } from '../../lib/query-keys'
 import { cn } from '../../lib/cn'
 import { formatCompactNumber, formatDuration } from '../../lib/format'
 import { useMediaQuery } from '../../lib/use-media-query'
@@ -68,10 +69,17 @@ export function SessionPage({ id }: { id: string }) {
   const lastSheet = useRef<SessionSheetTab>('session')
   if (search.sheet) lastSheet.current = search.sheet
   const [activeId, setActiveId] = useState<string | null>(null)
+  const exportController = useRef<AbortController | null>(null)
+  useEffect(
+    () => () => {
+      exportController.current?.abort()
+    },
+    [],
+  )
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const query = useInfiniteQuery({
-    queryKey: ['request-session', id, order],
+    queryKey: qk.session(id, order),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       api.getRequestSession(id, pageParam, { signal }, order, pageParam ? undefined : 4),
@@ -88,10 +96,14 @@ export function SessionPage({ id }: { id: string }) {
   }, [id, order, mobile, query.data, query.hasNextPage, query.isFetching, query.fetchNextPage])
   const requests = useMemo(() => query.data?.pages.flatMap((page) => page.requests) ?? [], [query.data])
   const boundary = mobile ? query.data?.pages.at(-1)?.olderContext : null
-  const boundaryIsSide = Boolean(boundary && sideRequest(boundary, parseTranscriptInput(boundary.payloads.requestBody)))
-  const boundaryCursor = boundaryIsSide ? query.data?.pages.at(-1)?.nextCursor : null
+  // A page at its byte limit may have no room for an older context row.
+  const needContext = useMemo(
+    () => !boundary || Boolean(sideRequest(boundary, parseTranscriptInput(boundary.payloads.requestBody))),
+    [boundary],
+  )
+  const boundaryCursor = mobile && needContext ? query.data?.pages.at(-1)?.nextCursor : null
   const olderMain = useQuery({
-    queryKey: ['session-older-main', id, boundaryCursor],
+    queryKey: qk.sessionContext(id, boundaryCursor),
     enabled: mobile && Boolean(boundaryCursor),
     queryFn: async ({ signal }) => {
       let cursor = boundaryCursor ?? undefined
@@ -138,7 +150,7 @@ export function SessionPage({ id }: { id: string }) {
       }
       return result
     }
-    const context = boundaryIsSide ? olderMain.data : boundary
+    const context = needContext ? olderMain.data : boundary
     const previousByIndex: Array<(typeof requests)[number] | typeof context> = []
     let last: (typeof requests)[number] | typeof context = context
     for (
@@ -198,13 +210,22 @@ export function SessionPage({ id }: { id: string }) {
               : currentTokens - previousTokens,
       }
     })
-  }, [requests, parsed, responses, diffs, mobile, boundary, boundaryIsSide, olderMain.data])
+  }, [requests, parsed, responses, diffs, mobile, boundary, needContext, olderMain.data])
 
   // Mobile opens at the newest page; fetch the oldest page in the background
   // so an early title-generation request can still name the session.
   const titleQuery = useQuery({
-    queryKey: ['request-session-title', id],
-    queryFn: ({ signal }) => api.getRequestSession(id, undefined, { signal, priority: 'low' }, 'asc'),
+    queryKey: qk.sessionTitle(id),
+    queryFn: async ({ signal }) => {
+      const page = await api.getRequestSession(id, undefined, { signal, priority: 'low' }, 'asc', 4)
+      const title = page.requests.find(
+        (request) => sideRequest(request, parseTranscriptInput(request.payloads.requestBody)) === 'title',
+      )
+      return title
+        ? (parseTranscriptResponse(title.payloads.responseBody, title.streamed).find((part) => part.kind === 'message')
+            ?.text ?? null)
+        : null
+    },
     enabled:
       mobile && Boolean(query.data) && Boolean(query.hasNextPage) && !exchanges.some((item) => item.side === 'title'),
     staleTime: 60_000,
@@ -253,16 +274,7 @@ export function SessionPage({ id }: { id: string }) {
   const loadedTitle = chronological
     .find((item) => item.side === 'title')
     ?.parts.find((part) => part.kind === 'message' && part.role === 'assistant')?.text
-  const oldestTitle = titleQuery.data?.requests.find(
-    (request) => sideRequest(request, parseTranscriptInput(request.payloads.requestBody)) === 'title',
-  )
-  const titleText =
-    loadedTitle ??
-    (oldestTitle
-      ? parseTranscriptResponse(oldestTitle.payloads.responseBody, oldestTitle.streamed).find(
-          (part) => part.kind === 'message',
-        )?.text
-      : undefined)
+  const titleText = loadedTitle ?? titleQuery.data
   const title =
     (titleText
       ? sessionTitle(titleText)
@@ -275,32 +287,35 @@ export function SessionPage({ id }: { id: string }) {
     requests.find((r) => r.clientName)?.clientName ??
     (requests.some((r) => /codex/i.test(r.clientUserAgent ?? '')) ? 'codex' : null)
   const incomplete = Boolean(query.hasNextPage)
-  async function runExport(task: () => Promise<void>): Promise<boolean> {
+  async function runExport(task: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+    const controller = new AbortController()
+    exportController.current = controller
     setExporting(true)
     setExportError(null)
     try {
-      await task()
+      await task(controller.signal)
       return true
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'Export failed')
+      if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : 'Export failed')
       return false
     } finally {
       setExporting(false)
     }
   }
-  async function fetchAllRequests() {
+  async function fetchAllRequests(signal: AbortSignal) {
     const all: CapturedRequest[] = []
     let cursor: string | undefined
     do {
-      const page = await api.getRequestSession(id, cursor, {}, 'asc')
+      const page = await api.getRequestSession(id, cursor, { signal }, 'asc')
+      signal.throwIfAborted()
       all.push(...page.requests)
       cursor = page.nextCursor ?? undefined
     } while (cursor)
     return all
   }
   function exportSession(format: SessionExportFormat) {
-    return runExport(async () => {
-      const output = formatSessionExport(format, await fetchAllRequests())
+    return runExport(async (signal) => {
+      const output = formatSessionExport(format, await fetchAllRequests(signal))
       const url = URL.createObjectURL(new Blob([output], { type: sessionExportMime[format] }))
       const link = document.createElement('a')
       link.href = url
@@ -310,8 +325,8 @@ export function SessionPage({ id }: { id: string }) {
     })
   }
   function copySessionJsonl() {
-    return runExport(async () => {
-      await navigator.clipboard.writeText(formatSessionExport('jsonl', await fetchAllRequests()))
+    return runExport(async (signal) => {
+      await navigator.clipboard.writeText(formatSessionExport('jsonl', await fetchAllRequests(signal)))
     })
   }
   return (

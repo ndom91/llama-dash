@@ -12,5 +12,5 @@ export const Route = createFileRoute('/sessions/$id')({
 
 function SessionRoute() {
   const { id } = Route.useParams()
-  return <SessionPage id={id} />
+  return <SessionPage key={id} id={id} />
 }

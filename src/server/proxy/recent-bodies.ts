@@ -40,6 +40,6 @@ export function clearRecentBodiesForTest() {
   totalBytes = 0
 }
 
-function pairBytes(pair: BodyPair): number {
+export function pairBytes(pair: BodyPair): number {
   return Buffer.byteLength(pair.requestBody ?? '', 'utf8') + Buffer.byteLength(pair.responseBody ?? '', 'utf8')
 }

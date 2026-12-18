@@ -24,6 +24,10 @@ export const qk = {
   modelActivityWindow: (windowMs: number) => ['model-activity', windowMs] as const,
   request: (id: string) => ['requests', id] as const,
   requestPayloadsRoot: ['request-payloads'] as const,
+  session: (id: string, order: 'asc' | 'desc') => ['request-payloads', 'session', id, order] as const,
+  sessionTitle: (id: string) => ['request-payloads', 'title', id] as const,
+  sessionContext: (id: string, cursor: string | null | undefined) =>
+    ['request-payloads', 'context', id, cursor] as const,
   requestPayloads: (id: string) => ['request-payloads', id] as const,
   modelDetail: (id: string) => ['models', id] as const,
   modelReasoningEffort: (id: string, running: boolean) => ['models', id, 'reasoning-effort', running] as const,

@@ -91,3 +91,5 @@ Existing explicit retention settings survive the upgrade. In **Settings → Logg
 ## Session history
 
 Migration 0058 reads retained headers once for inference rows missing session attribution. The legacy lookup expires with the corresponding payload. New requests already store their session ID in metadata. The analytics worker merges the two chronological indexes for each page, with cancellation on disconnect.
+
+Session pages target 4 MiB of decoded capture data, including the optional older context. Estimates include headers and conservatively count full cached bodies in addition to stored data. A larger request or a historical compressed capture with unknown original size travels alone. Mobile can fetch missing context separately. Session pages and request details share a 16 MiB inactive browser cache budget. Visible transcripts and explicit full-session exports can exceed this budget.

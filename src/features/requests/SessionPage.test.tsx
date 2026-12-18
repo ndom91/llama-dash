@@ -374,7 +374,8 @@ it('finds an early generated title while retaining newest-first mobile paging', 
     },
   }
   vi.mocked(api.getRequestSession)
-    .mockResolvedValueOnce({ ...first, requests: [newest], nextCursor: 'newest' })
+    .mockResolvedValueOnce({ ...first, requests: [newest], nextCursor: 'newest', olderContext: null })
+    .mockResolvedValueOnce({ ...first, requests: [base], nextCursor: null })
     .mockResolvedValueOnce({ ...first, requests: [title], nextCursor: null })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
@@ -390,6 +391,7 @@ it('finds an early generated title while retaining newest-first mobile paging', 
     undefined,
     expect.objectContaining({ priority: 'low' }),
     'asc',
+    4,
   )
   view.unmount()
   client.clear()
@@ -415,7 +417,12 @@ it('exports every page as JSONL rather than only the visible page', async () => 
   fireEvent.click(await view.findByRole('button', { name: 'Export' }))
   fireEvent.click(view.getByRole('menuitem', { name: /raw jsonl/i }))
   await waitFor(() => expect(click).toHaveBeenCalled())
-  expect(vi.mocked(api.getRequestSession)).toHaveBeenCalledWith('req_1', 'req_1', {}, 'asc')
+  expect(vi.mocked(api.getRequestSession)).toHaveBeenCalledWith(
+    'req_1',
+    'req_1',
+    expect.objectContaining({ signal: expect.anything() }),
+    'asc',
+  )
   expect(URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'application/x-ndjson' }))
   view.unmount()
   client.clear()

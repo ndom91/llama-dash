@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { InfiniteData, QueryClient, Query } from '@tanstack/react-query'
 import type { InferOutput } from 'valibot'
 import { qk } from './query-keys'
 import { applyRequestFilters, isMcpRelayRequest } from './request-filters'
@@ -6,7 +6,12 @@ import type { RequestListQuery } from './request-query-data'
 import { REQUESTS_PAGE_SIZE, type RequestsList } from './request-query-data'
 import { requestMatchesIntervals, requestMatchesTimeframe } from './request-timeframe'
 import { compareRequests, requestCursor } from './request-sort'
-import type { ApiRequest, RequestFilterOptionsSchema, RequestPayloadsSchema } from './schemas/request'
+import type {
+  ApiRequest,
+  RequestFilterOptionsSchema,
+  RequestPayloadsSchema,
+  RequestSessionSchema,
+} from './schemas/request'
 
 export function trimInactiveRequestPayloads(client: QueryClient) {
   const queries = client
@@ -18,12 +23,31 @@ export function trimInactiveRequestPayloads(client: QueryClient) {
       (bytes, value) => bytes + (value?.length ?? 0) * 2,
       0,
     )
-  let bytes = queries.reduce((total, query) => total + size(query.state.data), 0)
+  type SessionPage = InferOutput<typeof RequestSessionSchema>
+  const queryBytes = (query: Query) => {
+    const data = query.state.data
+    if (!data) return 0
+    switch (query.queryKey[1]) {
+      case 'session':
+        return (data as InfiniteData<SessionPage>).pages.reduce(
+          (total, page) =>
+            total + size(page.olderContext?.payloads) + page.requests.reduce((sum, row) => sum + size(row.payloads), 0),
+          0,
+        )
+      case 'context':
+        return size((data as SessionPage['requests'][number]).payloads)
+      case 'title':
+        return (data as string).length * 2
+      default:
+        return size(data)
+    }
+  }
+  let bytes = queries.reduce((total, query) => total + queryBytes(query), 0)
   let count = queries.length
   for (const query of queries) {
     if (bytes <= 16 * 1024 * 1024 && count <= 8) break
     if (query.getObserversCount() > 0) continue
-    bytes -= size(query.state.data)
+    bytes -= queryBytes(query)
     count--
     client.removeQueries({ queryKey: query.queryKey, exact: true })
   }

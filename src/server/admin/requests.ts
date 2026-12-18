@@ -1,4 +1,3 @@
-import { runAnalytics } from './analytics.ts'
 import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import { histogramBucketMs } from './histogram-buckets.ts'
 import {
@@ -480,7 +479,7 @@ function toRequestMetadata(row: typeof schema.requests.$inferSelect, keyName: st
   }
 }
 
-const bodyColumns = {
+export const bodyColumns = {
   requestBody: schema.requestPayloads.requestBody,
   responseBody: schema.requestPayloads.responseBody,
   requestBodyZstd: schema.requestPayloads.requestBodyZstd,
@@ -558,90 +557,21 @@ export function sessionEntries(id: string, cursor: string | undefined, order: 'a
   const args = [sessionId, ...(cursorId ? [cursorTime!, cursorId] : [])]
   // SQLite merges both ordered indexes and stops after the lookahead row.
   const entries = sqliteDb
-    .prepare(`select id, started_at as startedAt from requests indexed by idx_requests_session_started_id
+    .prepare(`select page.*, s.stored_bytes + s.saved_bytes as bytes, s.saved_bytes is null and s.stored_bytes is not null as unknownSize
+    from (select id, started_at as startedAt from requests indexed by idx_requests_session_started_id
     where session_id = ? and request_class = 'inference' ${cursorClause}
     union all select id, started_at as startedAt from legacy_sessions
     where session_id = ? ${cursorClause}
-    order by startedAt ${direction}, id ${direction} limit ?`)
-    .all(...args, ...args, limit + 1) as Array<{ id: string; startedAt: number }>
+    order by startedAt ${direction}, id ${direction} limit ?) page
+    left join request_payload_sizes s on s.request_id=page.id
+    order by page.startedAt ${direction}, page.id ${direction}`)
+    .all(...args, ...args, limit + 1) as Array<{
+    id: string
+    startedAt: number
+    bytes: number | null
+    unknownSize: number
+  }>
   return { sessionId, entries }
-}
-
-export async function listRequestSession(
-  id: string,
-  cursor?: string,
-  order: 'asc' | 'desc' = 'asc',
-  limit = 20,
-  signal?: AbortSignal,
-) {
-  const match = await runAnalytics('sessionEntries', [id, cursor, order, limit], signal)
-  if (!match) return null
-  const { sessionId, entries } = match
-  const ids = entries.map((entry) => entry.id)
-  const page = ids.slice(0, limit)
-  const contextId = order === 'desc' ? ids[limit] : undefined
-  const fetchedIds = contextId ? [...page, contextId] : page
-  const rows =
-    fetchedIds.length === 0
-      ? []
-      : db
-          .select({
-            ...requestSummaryColumns,
-            keyId: schema.requests.keyId,
-            ...bodyColumns,
-            requestHeaders: schema.requestPayloads.requestHeaders,
-          })
-          .from(schema.requests)
-          .leftJoin(schema.requestPayloads, eq(schema.requestPayloads.requestId, schema.requests.id))
-          .where(inArray(schema.requests.id, fetchedIds))
-          .all()
-  const rowMap = new Map(rows.map((row) => [row.id, row]))
-  const bodies = new Map<string, Awaited<ReturnType<typeof readBodies>>>()
-  for (const row of rows) {
-    signal?.throwIfAborted()
-    bodies.set(row.id, await readBodies(row, getRecentBodies(row.id)))
-  }
-  signal?.throwIfAborted()
-  const keyMap = getApiKeyNameMap()
-  return {
-    sessionId,
-    // Retention can run between the worker snapshot and payload lookup.
-    requests: page
-      .filter((id) => rowMap.has(id))
-      .map((id) => {
-        const row = rowMap.get(id)!
-        let clientUserAgent: string | null = null
-        if (row.requestHeaders) {
-          try {
-            const headers = JSON.parse(row.requestHeaders) as Record<string, unknown>
-            if (typeof headers['user-agent'] === 'string') clientUserAgent = headers['user-agent'].slice(0, 256)
-          } catch {}
-        }
-        return {
-          ...toRequestRow(row, row.keyId ? (keyMap.get(row.keyId) ?? null) : null),
-          clientUserAgent,
-          payloads: bodies.get(row.id)!,
-        }
-      }),
-    nextCursor: ids.length > limit ? `${entries[limit - 1].startedAt}:${entries[limit - 1].id}` : null,
-    olderContext:
-      contextId && rowMap.has(contextId)
-        ? (() => {
-            const row = rowMap.get(contextId)!
-            return {
-              id: row.id,
-              statusCode: row.statusCode,
-              model: row.model,
-              streamed: row.streamed,
-              promptTokens: row.promptTokens,
-              endpoint: row.endpoint,
-              cacheReadTokens: row.cacheReadTokens,
-              cacheCreationTokens: row.cacheCreationTokens,
-              payloads: bodies.get(row.id)!,
-            }
-          })()
-        : null,
-  }
 }
 
 export function getRequestStats() {

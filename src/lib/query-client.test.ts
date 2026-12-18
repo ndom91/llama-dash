@@ -70,3 +70,16 @@ it('creates independent caches while preserving default fetching behavior', () =
     refetchOnReconnect: false,
   })
 })
+
+it('charges paged transcripts and older context to the shared inactive payload budget', async () => {
+  const qc = client()
+  const key = qk.session('req_1', 'desc')
+  const payloads = { requestBody: 'x'.repeat(3 * 1024 * 1024) }
+  await qc.fetchQuery({
+    queryKey: key,
+    queryFn: async () => ({
+      pages: [{ requests: [{ payloads }] }, { requests: [{ payloads }], olderContext: { payloads } }],
+    }),
+  })
+  expect(qc.getQueryData(key)).toBeUndefined()
+})

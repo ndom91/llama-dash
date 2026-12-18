@@ -1,12 +1,7 @@
 import { runAnalytics } from '../analytics.ts'
 import { parseRequestSearch } from '../request-search.ts'
-import {
-  getAdjacentIds,
-  getRequestMetadataById,
-  getRequestPayloadsById,
-  getRequestStats,
-  listRequestSession,
-} from '../requests.ts'
+import { getAdjacentIds, getRequestMetadataById, getRequestPayloadsById, getRequestStats } from '../requests.ts'
+import { listRequestSession } from '../request-session.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
 export const requestRoutes: Route[] = [

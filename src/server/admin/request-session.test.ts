@@ -36,7 +36,7 @@ it('finds retained legacy headers and paginates exact session matches before ret
     drop table legacy_sessions`)
   sqlite.exec(readFileSync('drizzle/0058_legacy_sessions.sql', 'utf8'))
   expect(sqlite.prepare('select count(*) from legacy_sessions').pluck().get()).toBe(3)
-  const { listRequestSession } = await import('./requests')
+  const { listRequestSession } = await import('./request-session')
   const { requestRoutes } = await import('./routes/requests')
   const { storeRecentBodies, clearRecentBodiesForTest } = await import('../proxy/recent-bodies')
   storeRecentBodies('req_000', { requestBody: 'recent', responseBody: null })
@@ -89,6 +89,34 @@ it('finds retained legacy headers and paginates exact session matches before ret
 
     sqlite.exec("delete from request_payloads where request_id='req_010'")
     expect((await listRequestSession('req_000'))!.requests.map((row) => row.id)).not.toContain('req_010')
+    const big = 'x'.repeat(5 * 1024 * 1024)
+    insertTestRequests(
+      sqlite,
+      [1, 2, 3].map((i) => ({ id: `big_${i}`, startedAt: i, sessionId: 'big' })),
+    )
+    const compressed = zstdCompressSync(big)
+    sqlite
+      .prepare("insert into request_payloads(request_id,started_at,request_body_zstd) values('big_2',2,?)")
+      .run(compressed)
+    sqlite
+      .prepare(
+        "insert into request_payload_sizes(request_id,started_at,failed,stored_bytes,saved_bytes) values('big_2',2,0,?,?)",
+      )
+      .run(compressed.length, big.length - compressed.length)
+    for (const order of ['asc', 'desc'] as const) {
+      const first = (await listRequestSession('big_2', undefined, order))!
+      expect(first.requests.map((row) => row.id)).toEqual([order === 'asc' ? 'big_1' : 'big_3'])
+      expect(first.olderContext).toBeNull()
+      const middle = (await listRequestSession('big_2', first.nextCursor!, order))!
+      expect(middle.requests).toHaveLength(1)
+      expect(middle.requests[0].payloads.requestBody).toBe(big)
+      const last = (await listRequestSession('big_2', middle.nextCursor!, order))!
+      expect(last.requests.map((row) => row.id)).toEqual([order === 'asc' ? 'big_3' : 'big_1'])
+      expect(last.nextCursor).toBeNull()
+    }
+    await expect(listRequestSession('big_2', undefined, 'asc', 20, AbortSignal.abort())).rejects.toMatchObject({
+      name: 'AbortError',
+    })
     expect(await listRequestSession('missing')).toBeNull()
     insertTestRequests(
       sqlite,

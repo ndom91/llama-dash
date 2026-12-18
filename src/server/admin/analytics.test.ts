@@ -160,7 +160,7 @@ it('resolves ordered session IDs in the read-only worker', async () => {
     { id: 'one', startedAt: 1, sessionId: 'a' },
     { id: 'two', startedAt: 2, sessionId: 'a' },
   ])
-  expect(await runAnalytics('sessionEntries', ['two', undefined, 'desc', 1])).toEqual({
+  expect(await runAnalytics('sessionEntries', ['two', undefined, 'desc', 1])).toMatchObject({
     sessionId: 'a',
     entries: [
       { id: 'two', startedAt: 2 },
