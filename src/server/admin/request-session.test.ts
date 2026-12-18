@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { zstdCompressSync } from 'node:zlib'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { expect, it, vi } from 'vitest'
@@ -30,6 +31,11 @@ it('finds retained legacy headers and paginates exact session matches before ret
   sqlite
     .prepare('insert into request_payloads (request_id, started_at, response_body_zstd) values (?,?,?)')
     .run('req_001', 1, zstdCompressSync('compressed 🌍'))
+  // Replay the upgrade with historical rows present, including malformed headers.
+  sqlite.exec(`insert into request_payloads(request_id,started_at,request_headers) values ('req_002',2,'bad');
+    drop table legacy_sessions`)
+  sqlite.exec(readFileSync('drizzle/0058_legacy_sessions.sql', 'utf8'))
+  expect(sqlite.prepare('select count(*) from legacy_sessions').pluck().get()).toBe(3)
   const { listRequestSession } = await import('./requests')
   const { requestRoutes } = await import('./routes/requests')
   const { storeRecentBodies, clearRecentBodiesForTest } = await import('../proxy/recent-bodies')
@@ -81,6 +87,8 @@ it('finds retained legacy headers and paginates exact session matches before ret
       400,
     )
 
+    sqlite.exec("delete from request_payloads where request_id='req_010'")
+    expect((await listRequestSession('req_000'))!.requests.map((row) => row.id)).not.toContain('req_010')
     expect(await listRequestSession('missing')).toBeNull()
     insertTestRequests(
       sqlite,

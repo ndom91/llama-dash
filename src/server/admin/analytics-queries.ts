@@ -11,6 +11,7 @@ import {
   getRequestHistogram,
   listRecentRequests,
   requestFilterCounts,
+  sessionEntries,
   requestFilterOptions,
   type RequestSearchOptions,
 } from './requests.ts'
@@ -33,6 +34,7 @@ export const queries = {
   getFilteredRequestHistogram,
   getRequestHistogram,
   requestFilterCounts,
+  sessionEntries,
   requestFilterOptions,
   readRequestMetrics,
   getModelTimeline,

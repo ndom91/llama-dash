@@ -87,3 +87,7 @@ Fresh databases enable incremental vacuum automatically. Existing databases reta
 All ages run from the request start. The default policy keeps the originally captured bodies for three days. Until day seven it keeps a UTF-8 prefix of up to 32 KiB per body including a truncation marker. Headers expire with previews. Inference metadata lasts 30 days by default, then daily usage aggregates remain. Session breakdowns need the original metadata. MCP success and failure rows keep their separate age limits. Earlier deletion of the parent or budget eviction always takes precedence.
 
 Existing explicit retention settings survive the upgrade. In **Settings → Logging & Privacy**, set **Delete bodies and headers** higher than **Full captures** to enable the preview window. The optional capture-time limit still applies first. Shortening replaces only oversized bodies, preserving the original storage format where possible. No historical compression pass runs. Increasing any limit cannot restore discarded content.
+
+## Session history
+
+Migration 0058 reads retained headers once for inference rows missing session attribution. The legacy lookup expires with the corresponding payload. New requests already store their session ID in metadata. The analytics worker merges the two chronological indexes for each page, with cancellation on disconnect.

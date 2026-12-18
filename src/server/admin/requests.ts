@@ -1,3 +1,4 @@
+import { runAnalytics } from './analytics.ts'
 import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import { histogramBucketMs } from './histogram-buckets.ts'
 import {
@@ -506,7 +507,7 @@ export async function getRequestPayloadsById(id: string) {
 }
 
 // Older rows can still be associated when their captured headers survived retention.
-export async function listRequestSession(id: string, cursor?: string, order: 'asc' | 'desc' = 'asc', limit = 20) {
+export function sessionEntries(id: string, cursor: string | undefined, order: 'asc' | 'desc', limit: number) {
   const anchor = db
     .select({ sessionId: schema.requests.sessionId, headers: schema.requestPayloads.requestHeaders })
     .from(schema.requests)
@@ -522,7 +523,7 @@ export async function listRequestSession(id: string, cursor?: string, order: 'as
       if (typeof value === 'string') sessionId = value.trim() || null
     } catch {}
   }
-  if (!sessionId) return { sessionId: null, requests: [], nextCursor: null }
+  if (!sessionId) return { sessionId: null, entries: [] }
   // The log ID is assigned on completion, so order by request start time and
   // use ID only as a tie-breaker. The cursor carries both values so it remains
   // usable if the boundary request is pruned between pages.
@@ -540,31 +541,35 @@ export async function listRequestSession(id: string, cursor?: string, order: 'as
         .from(schema.requests)
         .where(eq(schema.requests.id, cursor))
         .get()
-      if (!row) return { sessionId, requests: [], nextCursor: null, olderContext: null }
+      if (!row) return { sessionId, entries: [] }
       cursorTime = row.startedAt.getTime()
       cursorId = cursor
     }
   }
-  const cursorClause = cursorId ? `and (requests.started_at, id) ${order === 'desc' ? '<' : '>'} (?, ?)` : ''
+  const cursorClause = cursorId ? `and (started_at, id) ${order === 'desc' ? '<' : '>'} (?, ?)` : ''
   const direction = order === 'desc' ? 'desc' : 'asc'
-  const cursorArgs = cursorId ? [cursorTime!, cursorId] : []
-  const current = sqliteDb
+  const args = [sessionId, ...(cursorId ? [cursorTime!, cursorId] : [])]
+  // SQLite merges both ordered indexes and stops after the lookahead row.
+  const entries = sqliteDb
     .prepare(`select id, started_at as startedAt from requests indexed by idx_requests_session_started_id
-    where session_id = ? and request_class = 'inference' ${cursorClause} order by started_at ${direction}, id ${direction} limit ?`)
-    .all(sessionId, ...cursorArgs, limit + 1) as Array<{ id: string; startedAt: number }>
-  const legacy = sqliteDb
-    .prepare(`select id, requests.started_at as startedAt from requests indexed by idx_requests_session_started_id
-    join request_payloads on request_id = requests.id
-    where session_id is null and request_class = 'inference' ${cursorClause}
-      and case when json_valid(request_headers) then
-        (json_extract(request_headers, '$."x-claude-code-session-id"') = ?
-          or json_extract(request_headers, '$."session-id"') = ?) else 0 end
-    order by requests.started_at ${direction}, id ${direction} limit ?`)
-    .all(...cursorArgs, sessionId, sessionId, limit + 1) as Array<{ id: string; startedAt: number }>
-  const entries = [...current, ...legacy].sort(
-    (a, b) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
-  )
-  if (order === 'desc') entries.reverse()
+    where session_id = ? and request_class = 'inference' ${cursorClause}
+    union all select id, started_at as startedAt from legacy_sessions
+    where session_id = ? ${cursorClause}
+    order by startedAt ${direction}, id ${direction} limit ?`)
+    .all(...args, ...args, limit + 1) as Array<{ id: string; startedAt: number }>
+  return { sessionId, entries }
+}
+
+export async function listRequestSession(
+  id: string,
+  cursor?: string,
+  order: 'asc' | 'desc' = 'asc',
+  limit = 20,
+  signal?: AbortSignal,
+) {
+  const match = await runAnalytics('sessionEntries', [id, cursor, order, limit], signal)
+  if (!match) return null
+  const { sessionId, entries } = match
   const ids = entries.map((entry) => entry.id)
   const page = ids.slice(0, limit)
   const contextId = order === 'desc' ? ids[limit] : undefined
@@ -585,42 +590,50 @@ export async function listRequestSession(id: string, cursor?: string, order: 'as
           .all()
   const rowMap = new Map(rows.map((row) => [row.id, row]))
   const bodies = new Map<string, Awaited<ReturnType<typeof readBodies>>>()
-  for (const row of rows) bodies.set(row.id, await readBodies(row, getRecentBodies(row.id)))
+  for (const row of rows) {
+    signal?.throwIfAborted()
+    bodies.set(row.id, await readBodies(row, getRecentBodies(row.id)))
+  }
+  signal?.throwIfAborted()
   const keyMap = getApiKeyNameMap()
   return {
     sessionId,
-    requests: page.map((id) => {
-      const row = rowMap.get(id)!
-      let clientUserAgent: string | null = null
-      if (row.requestHeaders) {
-        try {
-          const headers = JSON.parse(row.requestHeaders) as Record<string, unknown>
-          if (typeof headers['user-agent'] === 'string') clientUserAgent = headers['user-agent'].slice(0, 256)
-        } catch {}
-      }
-      return {
-        ...toRequestRow(row, row.keyId ? (keyMap.get(row.keyId) ?? null) : null),
-        clientUserAgent,
-        payloads: bodies.get(row.id)!,
-      }
-    }),
+    // Retention can run between the worker snapshot and payload lookup.
+    requests: page
+      .filter((id) => rowMap.has(id))
+      .map((id) => {
+        const row = rowMap.get(id)!
+        let clientUserAgent: string | null = null
+        if (row.requestHeaders) {
+          try {
+            const headers = JSON.parse(row.requestHeaders) as Record<string, unknown>
+            if (typeof headers['user-agent'] === 'string') clientUserAgent = headers['user-agent'].slice(0, 256)
+          } catch {}
+        }
+        return {
+          ...toRequestRow(row, row.keyId ? (keyMap.get(row.keyId) ?? null) : null),
+          clientUserAgent,
+          payloads: bodies.get(row.id)!,
+        }
+      }),
     nextCursor: ids.length > limit ? `${entries[limit - 1].startedAt}:${entries[limit - 1].id}` : null,
-    olderContext: contextId
-      ? (() => {
-          const row = rowMap.get(contextId)!
-          return {
-            id: row.id,
-            statusCode: row.statusCode,
-            model: row.model,
-            streamed: row.streamed,
-            promptTokens: row.promptTokens,
-            endpoint: row.endpoint,
-            cacheReadTokens: row.cacheReadTokens,
-            cacheCreationTokens: row.cacheCreationTokens,
-            payloads: bodies.get(row.id)!,
-          }
-        })()
-      : null,
+    olderContext:
+      contextId && rowMap.has(contextId)
+        ? (() => {
+            const row = rowMap.get(contextId)!
+            return {
+              id: row.id,
+              statusCode: row.statusCode,
+              model: row.model,
+              streamed: row.streamed,
+              promptTokens: row.promptTokens,
+              endpoint: row.endpoint,
+              cacheReadTokens: row.cacheReadTokens,
+              cacheCreationTokens: row.cacheCreationTokens,
+              payloads: bodies.get(row.id)!,
+            }
+          })()
+        : null,
   }
 }
 

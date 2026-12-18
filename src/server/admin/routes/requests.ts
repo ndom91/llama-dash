@@ -50,7 +50,13 @@ export const requestRoutes: Route[] = [
       const limit = params.get('limit')
       if (limit !== null && (!/^\d+$/.test(limit) || Number(limit) < 1 || Number(limit) > 20))
         return error(400, 'Invalid session limit')
-      const session = await listRequestSession(match[1], cursor, order, limit === null ? 20 : Number(limit))
+      const session = await listRequestSession(
+        match[1],
+        cursor,
+        order,
+        limit === null ? 20 : Number(limit),
+        request.signal,
+      )
       if (!session) return error(404, `Request ${match[1]} not found`)
       return json(200, session, { noStore: true })
     },
