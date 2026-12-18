@@ -1,11 +1,11 @@
-import type { InfiniteData, QueryClient, Query } from '@tanstack/react-query'
+import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query'
 import type { InferOutput } from 'valibot'
 import { qk } from './query-keys'
 import { applyRequestFilters, isMcpRelayRequest } from './request-filters'
 import type { RequestListQuery } from './request-query-data'
 import { REQUESTS_PAGE_SIZE, type RequestsList } from './request-query-data'
-import { requestMatchesIntervals, requestMatchesTimeframe } from './request-timeframe'
 import { compareRequests, requestCursor } from './request-sort'
+import { requestMatchesIntervals, requestMatchesTimeframe } from './request-timeframe'
 import type {
   ApiRequest,
   RequestFilterOptionsSchema,
@@ -27,6 +27,9 @@ export function refreshPrunedRequests(client: QueryClient, changes?: { metadata:
       if (anchor === undefined) return ids.has(String(kind))
       if (ids.has(String(anchor))) return true
       const data = query.state.data
+      if (kind === 'tool-result') {
+        return ids.has(String(query.queryKey[3])) || (!!data && ids.has((data as { sourceId: string }).sourceId))
+      }
       if (kind === 'title') return true
       if (kind === 'context') return !data || ids.has((data as { id: string }).id)
       if (kind !== 'session') return false
@@ -70,6 +73,8 @@ export function trimInactiveRequestPayloads(client: QueryClient) {
         )
       case 'context':
         return size((data as SessionPage['requests'][number]).payloads)
+      case 'tool-result':
+        return (data as { text: string }).text.length * 2
       case 'title':
         return (data as string).length * 2
       default:

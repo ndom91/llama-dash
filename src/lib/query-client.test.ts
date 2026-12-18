@@ -83,3 +83,13 @@ it('charges paged transcripts and older context to the shared inactive payload b
   })
   expect(qc.getQueryData(key)).toBeUndefined()
 })
+
+it('counts mobile tool results against the same budget as request bodies', async () => {
+  const qc = client()
+  const key = qk.sessionToolResult('anchor', 'call', 'tool')
+  await qc.fetchQuery({
+    queryKey: key,
+    queryFn: async () => ({ sourceId: 'other', text: 'x'.repeat(9 * 1024 * 1024) }),
+  })
+  expect(qc.getQueryData(key)).toBeUndefined()
+})

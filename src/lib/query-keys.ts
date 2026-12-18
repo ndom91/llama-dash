@@ -25,6 +25,8 @@ export const qk = {
   request: (id: string) => ['requests', id] as const,
   requestPayloadsRoot: ['request-payloads'] as const,
   session: (id: string, order: 'asc' | 'desc') => ['request-payloads', 'session', id, order] as const,
+  sessionToolResult: (anchor: string, requestId: string, toolId?: string) =>
+    ['request-payloads', 'tool-result', anchor, requestId, toolId] as const,
   sessionTitle: (id: string) => ['request-payloads', 'title', id] as const,
   sessionContext: (id: string, cursor: string | null | undefined) =>
     ['request-payloads', 'context', id, cursor] as const,

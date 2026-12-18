@@ -66,6 +66,8 @@ it('drops pruned captures and matching transcripts while retaining unrelated his
   try {
     const session = qk.session('anchor', 'desc')
     const other = qk.session('other', 'asc')
+    const result = qk.sessionToolResult('anchor', 'call', 'tool')
+    client.setQueryData(result, { sourceId: 'gone', text: 'expired' })
     client.setQueryData(session, { pages: [{ requests: [], olderContext: { id: 'gone' } }] })
     client.setQueryData(other, { pages: [{ requests: [{ id: 'safe' }] }] })
     client.setQueryData(qk.sessionContext('anchor', 'cursor'), { id: 'gone' })
@@ -76,6 +78,7 @@ it('drops pruned captures and matching transcripts while retaining unrelated his
     const emit = (metadata: boolean, ids: string[] | null) =>
       source?.dispatchEvent(new MessageEvent('requests.pruned', { data: JSON.stringify({ metadata, ids }) }))
     act(() => emit(false, ['gone']))
+    expect(client.getQueryData(result)).toBeUndefined()
     expect(client.getQueryData(session)).toBeUndefined()
     expect(client.getQueryData(qk.sessionContext('anchor', 'cursor'))).toBeUndefined()
     expect(client.getQueryData(qk.sessionTitle('anchor'))).toBeUndefined()

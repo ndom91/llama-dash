@@ -1,10 +1,12 @@
-import { ShimmerText } from '../../components/ShimmerText'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
 import { CopyButton } from '../../components/CopyButton'
+import { ShimmerText } from '../../components/ShimmerText'
 import { api } from '../../lib/api'
 import { formatDuration } from '../../lib/format'
+import { requestQueryOptions, useRequestPayloads } from '../../lib/queries'
+import { qk } from '../../lib/query-keys'
 import { useSlidingIndicator } from '../../lib/use-sliding-indicator'
 import type { TranscriptExchange } from './SessionTranscriptView'
 import { parseTranscriptInput, parseTranscriptResponse } from './sessionTranscript'
@@ -221,29 +223,20 @@ export function SessionMobileDetail({
   const kind = rawKind as DetailKind
   const index = Number(rawIndex)
   const [wrap, setWrap] = useState(false)
-  const captured = useQuery({
-    queryKey: ['session-mobile-detail', requestId],
-    queryFn: async ({ signal }) => {
-      const [metadata, payloads] = await Promise.all([
-        api.getRequestMetadata(requestId, { signal }),
-        api.getRequestPayloads(requestId, { signal }),
-      ])
-      return { request: metadata.request, payloads }
-    },
-    staleTime: 60_000,
-    gcTime: 60_000,
-  })
-  const input = useMemo(() => parseTranscriptInput(captured.data?.payloads.requestBody ?? null), [captured.data])
+  const metadata = useQuery(requestQueryOptions(requestId))
+  const payloads = useRequestPayloads(requestId)
+  const error = metadata.error ?? payloads.error
+  const input = useMemo(() => parseTranscriptInput(payloads.data?.requestBody ?? null), [payloads.data])
+  const streamed = metadata.data?.request.streamed
   const response = useMemo(
-    () =>
-      parseTranscriptResponse(captured.data?.payloads.responseBody ?? null, captured.data?.request.streamed ?? false),
-    [captured.data],
+    () => parseTranscriptResponse(payloads.data?.responseBody ?? null, streamed ?? false),
+    [payloads.data, streamed],
   )
   const allParts = [...input.parts.flat(), ...response]
   const part = kind === 'tool' ? allParts[index] : undefined
   const context = kind === 'context' ? input.contexts[index] : undefined
   const result = useQuery({
-    queryKey: ['session-tool-result', sessionAnchor, part?.id],
+    queryKey: qk.sessionToolResult(sessionAnchor, requestId, part?.id),
     enabled: kind === 'tool' && part?.kind === 'tool' && Boolean(part.id),
     queryFn: async ({ signal }) => {
       let cursor: string | undefined
@@ -253,7 +246,7 @@ export function SessionMobileDetail({
           const match = parseTranscriptInput(request.payloads.requestBody)
             .parts.flat()
             .find((item) => item.kind === 'result' && item.id === part?.id)
-          if (match) return match
+          if (match) return { sourceId: request.id, text: match.text, isError: match.isError }
         }
         cursor = page.nextCursor ?? undefined
       } while (cursor)
@@ -264,9 +257,9 @@ export function SessionMobileDetail({
   })
   const body =
     kind === 'request'
-      ? captured.data?.payloads.requestBody
+      ? payloads.data?.requestBody
       : kind === 'response'
-        ? captured.data?.payloads.responseBody
+        ? payloads.data?.responseBody
         : kind === 'context'
           ? context?.text
           : part?.text
@@ -304,13 +297,13 @@ export function SessionMobileDetail({
         />
       </header>
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain px-3.5 py-4">
-        {captured.isPending ? (
+        {!error && (metadata.isPending || payloads.isPending) ? (
           <p role="status" className="font-mono text-xs text-fg-dim">
             <ShimmerText text="Loading detail…" />
           </p>
-        ) : captured.error ? (
+        ) : error ? (
           <p role="alert" className="text-xs text-err">
-            Could not load detail: {captured.error.message}
+            Could not load detail: {error.message}
           </p>
         ) : body == null ? (
           <p className="text-xs text-fg-dim">Captured content is unavailable.</p>
