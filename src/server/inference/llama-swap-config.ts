@@ -1,15 +1,39 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import type { SamplingDefaults } from '../../lib/schemas/playground.ts'
 import { config } from '../config.ts'
 
-function readParsedConfig(): unknown {
-  if (!config.inferenceConfigFile) return null
+let snapshot: { version: string; hints: ReturnType<typeof configHints> } | undefined
+
+function readConfigHints() {
+  const file = config.inferenceConfigFile
+  if (!file) return null
   try {
-    return parseYaml(readFileSync(config.inferenceConfigFile, 'utf-8'))
+    // Atomic saves replace the inode. In-place edits change the timestamps.
+    const { dev, ino, mtimeNs, ctimeNs, size } = statSync(file, { bigint: true })
+    const version = `${file}:${dev}:${ino}:${mtimeNs}:${ctimeNs}:${size}`
+    if (snapshot?.version === version) return snapshot.hints
+    const hints = configHints(parseYaml(readFileSync(file, 'utf-8')))
+    snapshot = { version, hints }
+    return hints
   } catch {
+    snapshot = undefined
     return null
   }
+}
+
+function configHints(parsed: unknown) {
+  const models = getConfigModels(parsed)
+  const lengths = new Map<string, number>()
+  const defaults = new Map<string, SamplingDefaults>()
+  for (const [id, model] of Object.entries(models ?? {})) {
+    const ctxSize = extractCtxSize(model)
+    if (ctxSize != null) lengths.set(id, ctxSize)
+    if (!model || typeof model !== 'object' || !('cmd' in model) || typeof model.cmd !== 'string') continue
+    const sampling = extractSamplingDefaults(model.cmd)
+    if (Object.keys(sampling).length > 0) defaults.set(id, sampling)
+  }
+  return { models, lengths, defaults, hosts: peerHosts(parsed) }
 }
 
 function getConfigModels(parsed: unknown): Record<string, unknown> | null {
@@ -30,7 +54,7 @@ function basename(path: string): string {
 }
 
 export function getLlamaSwapModelLogNames(modelId: string): Array<string> {
-  const models = getConfigModels(readParsedConfig())
+  const models = readConfigHints()?.models
   const modelConfig = models?.[modelId]
   if (!modelConfig) return [modelId]
 
@@ -44,21 +68,13 @@ export function getLlamaSwapModelLogNames(modelId: string): Array<string> {
 }
 
 export function getLlamaSwapModelConfigSnippet(modelId: string): string | null {
-  const models = getConfigModels(readParsedConfig())
+  const models = readConfigHints()?.models
   if (!models?.[modelId]) return null
   return stringifyYaml({ [modelId]: models[modelId] }, { indent: 2 })
 }
 
 export function getLlamaSwapConfigContextLengths(): Map<string, number> {
-  const models = getConfigModels(readParsedConfig())
-  if (!models) return new Map()
-
-  const lengths = new Map<string, number>()
-  for (const [modelId, modelConfig] of Object.entries(models)) {
-    const ctxSize = extractCtxSize(modelConfig)
-    if (ctxSize != null) lengths.set(modelId, ctxSize)
-  }
-  return lengths
+  return new Map(readConfigHints()?.lengths)
 }
 
 export function extractCtxSize(value: unknown): number | null {
@@ -108,18 +124,15 @@ export function extractSamplingDefaults(cmd: string): SamplingDefaults {
 }
 
 export function getLlamaSwapSamplingDefaults(): Map<string, SamplingDefaults> {
-  const defaults = new Map<string, SamplingDefaults>()
-  for (const [id, model] of Object.entries(getConfigModels(readParsedConfig()) ?? {})) {
-    if (!model || typeof model !== 'object' || !('cmd' in model) || typeof model.cmd !== 'string') continue
-    const sampling = extractSamplingDefaults(model.cmd)
-    if (Object.keys(sampling).length > 0) defaults.set(id, sampling)
-  }
-  return defaults
+  return new Map(readConfigHints()?.defaults)
+}
+
+export function getLlamaSwapPeerHosts(): Map<string, string> {
+  return new Map(readConfigHints()?.hosts)
 }
 
 /** Maps llama-swap `peers:` ids to the host of their `proxy` URL. */
-export function getLlamaSwapPeerHosts(): Map<string, string> {
-  const parsed = readParsedConfig()
+function peerHosts(parsed: unknown) {
   const hosts = new Map<string, string>()
   if (!parsed || typeof parsed !== 'object' || !('peers' in parsed)) return hosts
   const peers = parsed.peers

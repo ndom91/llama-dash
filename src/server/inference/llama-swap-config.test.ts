@@ -1,5 +1,20 @@
-import { expect, it } from 'vitest'
-import { extractSamplingDefaults } from './llama-swap-config'
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { parse } from 'yaml'
+import { config } from '../config'
+
+vi.mock('yaml', { spy: true })
+
+import {
+  extractSamplingDefaults,
+  getLlamaSwapConfigContextLengths,
+  getLlamaSwapModelConfigSnippet,
+  getLlamaSwapModelLogNames,
+  getLlamaSwapPeerHosts,
+  getLlamaSwapSamplingDefaults,
+} from './llama-swap-config'
 
 it('reads sampling flags from a multiline llama-server command', () => {
   expect(
@@ -23,4 +38,39 @@ it('ignores flag-like text in quoted arguments and invalid or missing values', (
       `llama-server --chat-template '{{ "--temp 2 --presence-penalty 1" }}' --top-k 20.5 --top-p --min-p=invalid -n -1`,
     ),
   ).toEqual({ maxTokens: null })
+})
+
+it('shares one parse across model hints and detects edits, atomic saves and removal', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'llama-config-'))
+  const file = join(dir, 'config.yaml')
+  const original = config.inferenceConfigFile
+  const yaml = (ctx: number) => `models:
+  a:
+    cmd: llama-server --model /models/a.gguf --ctx-size ${ctx} --temp 0.4
+peers:
+  p:
+    proxy: http://test:8080`
+  try {
+    config.inferenceConfigFile = file
+    writeFileSync(file, yaml(4096))
+    vi.mocked(parse).mockClear()
+    expect(getLlamaSwapModelLogNames('a')).toContain('a.gguf')
+    expect(getLlamaSwapModelConfigSnippet('a')).toContain('4096')
+    expect(getLlamaSwapConfigContextLengths().get('a')).toBe(4096)
+    expect(getLlamaSwapSamplingDefaults().get('a')).toEqual({ temperature: 0.4 })
+    expect(getLlamaSwapPeerHosts().get('p')).toBe('test:8080')
+    expect(parse).toHaveBeenCalledTimes(1)
+    writeFileSync(`${file}.tmp`, yaml(8192))
+    renameSync(`${file}.tmp`, file)
+    expect(getLlamaSwapConfigContextLengths().get('a')).toBe(8192)
+    writeFileSync(file, 'models: [')
+    expect(getLlamaSwapModelConfigSnippet('a')).toBeNull()
+    writeFileSync(file, yaml(1024))
+    expect(getLlamaSwapConfigContextLengths().get('a')).toBe(1024)
+    rmSync(file)
+    expect(getLlamaSwapModelLogNames('a')).toEqual(['a'])
+  } finally {
+    config.inferenceConfigFile = original
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
