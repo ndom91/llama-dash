@@ -15,7 +15,7 @@ type LoadState =
   | { status: 'unavailable' }
   | { status: 'ready'; original: string; modifiedAt: number }
 
-export function ConfigPage() {
+export function ConfigPage({ model }: { model?: string }) {
   const { data: system } = useSystemStatus()
   const [loadState, setLoadState] = useState<LoadState>({ status: 'loading' })
   const [content, setContent] = useState('')
@@ -237,7 +237,7 @@ export function ConfigPage() {
             ) : null}
 
             <div className="panel flex min-h-0 flex-1 flex-col overflow-hidden !rounded-none !border-x-0 !bg-surface-1 border-border-strong">
-              <YamlEditor value={content} onChange={handleContentChange} />
+              <YamlEditor contextModel={model} value={content} onChange={handleContentChange} />
               <div className="border-t border-border bg-surface-3 px-3.5 py-2 text-xs text-fg-dim">
                 <kbd>Cmd+S</kbd> to save · Tab inserts 2 spaces · llama-swap auto-reloads on file change
               </div>

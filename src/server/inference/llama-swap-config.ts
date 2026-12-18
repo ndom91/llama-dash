@@ -33,7 +33,11 @@ function configHints(parsed: unknown) {
     const sampling = extractSamplingDefaults(model.cmd)
     if (Object.keys(sampling).length > 0) defaults.set(id, sampling)
   }
-  return { models, lengths, defaults, hosts: peerHosts(parsed) }
+  const globalTtl =
+    parsed && typeof parsed === 'object' && 'globalTTL' in parsed && typeof parsed.globalTTL === 'number'
+      ? parsed.globalTTL
+      : 0
+  return { models, lengths, defaults, hosts: peerHosts(parsed), globalTtl }
 }
 
 function getConfigModels(parsed: unknown): Record<string, unknown> | null {
@@ -65,6 +69,14 @@ export function getLlamaSwapModelLogNames(modelId: string): Array<string> {
     candidates.add(basename(modelPath))
   }
   return [...candidates]
+}
+
+export function getModelTtl(modelId: string) {
+  const hints = readConfigHints()
+  const model = hints?.models?.[modelId]
+  if (!model || typeof model !== 'object') return
+  if ('ttl' in model && typeof model.ttl === 'number' && model.ttl >= 0) return model.ttl
+  return hints?.globalTtl
 }
 
 export function getLlamaSwapModelConfigSnippet(modelId: string): string | null {

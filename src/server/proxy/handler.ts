@@ -36,7 +36,9 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
 
   // Optimistically resolve the API key from the header (no body read). A valid
   // key is only attached; enforcement happens after routing is decided.
+  const authStart = performance.now()
   const keyResolution = resolveApiKey(request)
+  ctx.timing.authMs = performance.now() - authStart
   const resolvedKeyId = keyResolution.status === 'valid' ? keyResolution.keyRow.id : null
 
   try {
@@ -48,6 +50,7 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
   const queryModel = queryModelOf(ctx)
 
   // Matched rule's auth mode decides whether a valid key is required.
+  const routeStart = performance.now()
   const routingDecision = resolveProxyRouting(
     ctx.endpoint,
     ctx.body?.parsedBody ?? (queryModel ? { model: queryModel } : null),
@@ -56,7 +59,10 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
   )
   ctx.routingOutcome = routingOutcomeFromDecision(routingDecision, ctx.body?.reqModel ?? queryModel)
 
+  const enforceStart = performance.now()
+  ctx.timing.routeMs = enforceStart - routeStart
   const authResult = enforceAuth(keyResolution, routingDecision.authMode)
+  ctx.timing.authMs += performance.now() - enforceStart
   if (!authResult.ok) {
     const headers = new Headers({ 'content-type': 'application/json' })
     if (authResult.retryAfterMs) {
@@ -82,6 +88,8 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
     return rejectBodyTooLarge(ctx, err)
   }
 
+  const originalModel = requestedModel(ctx)
+  const transformStart = performance.now()
   // Same model checks as a JSON body: rewrite rules, the key's allow-list, aliases.
   if (queryModel) {
     const transformResult = applyTransforms(
@@ -129,6 +137,9 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
   }
 
   finalizeRoutingAndBody(ctx)
+  ctx.timing.routeMs += performance.now() - transformStart
+  const effectiveModel = requestedModel(ctx)
+  if (effectiveModel && effectiveModel !== (ctx.routingOutcome.routedModel ?? originalModel)) ctx.timing.alias = true
 
   if (!shouldPreserveAuthorization(ctx.routingOutcome)) {
     delete ctx.reqHeaders.authorization
@@ -183,6 +194,7 @@ export async function handleProxyRequest(request: Request): Promise<Response> {
     body: forwardBody(ctx),
     hasBody: ctx.body?.hasBody ?? false,
     startedAt: ctx.startedAt,
+    timing: ctx.timing,
     endpoint: ctx.endpoint,
     reqModel: requestedModel(ctx),
     reqHeadersJson,
@@ -229,6 +241,7 @@ function logRejection(
   const reqModel = requestedModel(ctx)
   writeProxyLog({
     startedAt: ctx.startedAt,
+    timing: ctx.timing,
     status: input.status,
     method: ctx.method,
     endpoint: ctx.endpoint,

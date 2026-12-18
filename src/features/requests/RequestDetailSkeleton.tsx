@@ -61,30 +61,13 @@ export function RequestDetailSkeleton() {
           </section>
         </div>
 
-        <aside className="request-detail-sidecar detail-sidecar min-w-0 bg-surface-2">
-          <section className="detail-sidecar-section">
-            <div className="detail-sidecar-title">Response</div>
-            <div className="space-y-2 rounded border border-border bg-surface-1 px-3 py-3">
-              {Array.from({ length: 5 }, (_, index) => `res-${index}`).map((key, index) => (
-                <div key={key} className="flex items-center justify-between gap-3">
-                  <span className="skel skel-text" style={{ width: 62 }} />
-                  <span className="skel skel-text" style={{ width: `${44 - index * 4}%` }} />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section className="detail-sidecar-section">
-            <div className="detail-sidecar-title">Headers</div>
-            <div className="space-y-2.5">
-              {Array.from({ length: 6 }, (_, index) => `hdr-${index}`).map((key, index) => (
-                <div key={key} className="flex items-center justify-between gap-3">
-                  <span className="skel skel-text" style={{ width: 74 }} />
-                  <span className="skel skel-text" style={{ width: `${46 - index * 3}%` }} />
-                </div>
-              ))}
-            </div>
-          </section>
+        <aside className="request-detail-sidecar min-h-0 min-w-0 overflow-hidden border-l border-border bg-surface-1 max-[1280px]:col-span-full max-md:order-3">
+          <div className="border-b border-border px-4 py-3.5">
+            <DetailRailSection title="Lifecycle" rows={6} />
+          </div>
+          <div className="px-4 py-3.5">
+            <DetailRailSection title="Request ID" rows={2} />
+          </div>
         </aside>
       </div>
     </>

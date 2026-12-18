@@ -5,8 +5,7 @@ import { MAX_LOG_QUEUE_BYTES } from './proxy/log-limits.ts'
 
 const compress = promisify(zstdCompress)
 const decompress = promisify(zstdDecompress)
-// No compressed capture can exceed the original log queue budget.
-const limits = { maxOutputLength: MAX_LOG_QUEUE_BYTES }
+
 export type Bodies = Pick<
   typeof requestPayloads.$inferSelect,
   'requestBody' | 'responseBody' | 'requestBodyZstd' | 'responseBodyZstd'
@@ -31,15 +30,18 @@ export async function compressBodies(payload: Bodies, threshold: number) {
   return saved
 }
 
+// No compressed capture can exceed the original log queue budget.
+export async function decodeBody(bytes: Buffer, maxOutputLength = MAX_LOG_QUEUE_BYTES) {
+  return (await decompress(bytes, { maxOutputLength })).toString()
+}
+
 export async function readBodies(row: Bodies, recent: Pick<Bodies, 'requestBody' | 'responseBody'> | null) {
   return {
     requestBody:
-      recent?.requestBody ??
-      row.requestBody ??
-      (row.requestBodyZstd ? (await decompress(row.requestBodyZstd, limits)).toString() : null),
+      recent?.requestBody ?? row.requestBody ?? (row.requestBodyZstd ? await decodeBody(row.requestBodyZstd) : null),
     responseBody:
       recent?.responseBody ??
       row.responseBody ??
-      (row.responseBodyZstd ? (await decompress(row.responseBodyZstd, limits)).toString() : null),
+      (row.responseBodyZstd ? await decodeBody(row.responseBodyZstd) : null),
   }
 }

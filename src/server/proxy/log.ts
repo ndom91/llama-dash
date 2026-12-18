@@ -47,6 +47,7 @@ export type RequestLogInput = {
   requestBody: string | null
   responseHeaders: string | null
   responseBody: string | null
+  proxyTimingJson?: string | null
   streamCloseMs: number | null
   prefillMs?: number | null
   decodeMs?: number | null
@@ -198,6 +199,7 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
     id: `req_${ulid()}`,
     startedAt: new Date(row.startedAt),
     costUsd: computeCostUsd(row.model, row),
+    proxyTimingJson: row.proxyTimingJson ?? null,
     prefillMs: row.prefillMs ?? null,
     decodeMs: row.decodeMs ?? null,
     firstOutputMs: row.firstOutputMs ?? null,

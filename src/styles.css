@@ -1,3 +1,6 @@
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
 @import '@fontsource/geist-sans/400.css';
 @import '@fontsource/geist-sans/500.css';
 @import '@fontsource/geist-sans/600.css';
@@ -9,6 +12,8 @@
 @import 'tailwindcss';
 
 @theme {
+  --font-plex-sans: 'IBM Plex Sans', sans-serif;
+  --font-plex-mono: 'IBM Plex Mono', monospace;
   --font-sans:
     'Geist Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'Funnel Display', 'Geist Sans', ui-sans-serif, system-ui, sans-serif;
@@ -844,7 +849,7 @@
 }
 
 .request-detail-grid {
-  grid-template-columns: clamp(188px, 21vw, 275px) minmax(0, 1fr) clamp(190px, 19vw, 260px);
+  grid-template-columns: clamp(188px, 21vw, 275px) minmax(0, 1fr) 330px;
 }
 
 .detail-main-stack {
@@ -958,11 +963,14 @@
 
 @media (max-width: 1500px) {
   .request-detail-grid {
-    grid-template-columns: clamp(164px, 19vw, 220px) minmax(0, 1fr);
+    grid-template-columns: clamp(164px, 19vw, 220px) minmax(0, 1fr) 330px;
   }
+}
 
-  .request-detail-sidecar {
-    display: none;
+@media (1024px < width < 1280px) {
+  .request-detail-grid {
+    grid-template-columns: clamp(164px, 19vw, 220px) minmax(0, 1fr);
+    grid-template-rows: minmax(600px, 80dvh) auto;
   }
 }
 

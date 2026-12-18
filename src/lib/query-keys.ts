@@ -30,6 +30,7 @@ export const qk = {
   sessionTitle: (id: string) => ['request-payloads', 'title', id] as const,
   sessionContext: (id: string, cursor: string | null | undefined) =>
     ['request-payloads', 'context', id, cursor] as const,
+  requestContext: (id: string) => ['request-payloads', 'rail', id] as const,
   requestPayloads: (id: string) => ['request-payloads', id] as const,
   modelDetail: (id: string) => ['models', id] as const,
   modelReasoningEffort: (id: string, running: boolean) => ['models', id, 'reasoning-effort', running] as const,

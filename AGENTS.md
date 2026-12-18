@@ -49,7 +49,7 @@ src/
     models.index.tsx        · /models list + load/unload actions + llama-swap selector routing
     models.$id.tsx          · /models/:id detail (stats, history, config snippet, selector targets)
     requests.index.tsx      · /requests log with filtering, sorting, histogram
-    requests.$id.tsx        · /requests/:id detail view
+    requests.$id.tsx        · /requests/:id detail view with RequestContextRail
     network.tsx             · /network agent egress tunnels (list, stats, histogram, `?net=` drawer)
     usage.tsx               · /usage rolling 24-hour or 7/30/90 UTC-day usage and three configurable breakdowns
     keys.index.tsx          · /keys list with last use + create/revoke/delete
@@ -98,6 +98,7 @@ src/
     query-keys.ts         — dependency-light shared query keys and cache prefixes
     query-client.ts       — per-root QueryClient factory and payload retention policy wiring
     network-cache-updates.ts — merges completed tunnels into active filtered pages and rebuilds ULID cursors
+    request-diagnosis.ts  — pure context-window and cold-start diagnoses shared with the admin context read
     request-query-data.ts — schema-derived request-list pagination types and page size
     request-filters.ts    — shared request filter types, key conventions, and live-row matching
     use-admin-events.ts   — EventSource bridge that invalidates query caches from /api/events
@@ -120,6 +121,7 @@ src/
     model-activity.ts     — 240 sparse per-model buckets per active dashboard preset, seeded by the analytics reader
     model-footprints.ts   — measures per-model accelerator-memory growth on lone model loads
     model-specs.ts        — records weights size, parameter count, and quantization of ready models
+    inference/load-timing.ts — correlates modelStatus transitions with active proxy requests
     model-watcher.ts      — polls /running every 15s, writes load/unload events
     db/                   — Drizzle schema, SQLite initialization and startup migrations
     network-proxy/        — agent egress forward proxy: CONNECT lifecycle, Proxy-Authorization parsing, target parsing, SSRF guard, transactional log batches
@@ -237,6 +239,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/requests/histogram` — filtered, timeframe-aware request histogram (at most 240 epoch-aligned buckets; interval selections narrow the table)
    - `/api/requests/:id/session` — ordered transcript pages with a composite cursor and optional older context. Clients follow nextCursor even when a page has fewer than 20 rows.
    - `/api/requests/:id/session/export?format=jsonl|md` — chronological, no-store attachment. Downloads stream one request at a time from bounded session pages. Incomplete JSONL rows have optional `captureWarnings` keyed by requestBody and responseBody.
+   - `/api/requests/:id/context` — no-store diagnosis, lifecycle, session/key neighbors, observed swap and same-client network activity. See [timing coverage](./docs/2026_12_18_request_context.md).
    - `/api/requests/:id/metadata`, `/api/requests/:id/payloads` — independently loaded detail metadata (with adjacent navigation) and captured headers/bodies; metadata excludes payload columns at the SQL level. There is no bare `/api/requests/:id` route.
    - `/api/usage?days=1|7|30|90` — rolling 24-hour usage or the last N UTC days vs the preceding window, with totals, per-day series, and configured breakdowns
    - `/api/usage/summary` — generated-token totals for rolling 24h/today/7d/30d with comparison windows and sparkline series
@@ -309,6 +312,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
     Request details reuse list/recent summaries as observer-only placeholders
     while payloads load. Request-list hover and keyboard selection prefetch after
     a short intent delay; prefetch and detail fetching share `requestQueryOptions()`.
+    The independently loaded context rail uses the analytics worker for indexed
+    neighbor and tunnel reads. New HTTP proxy rows retain timing checkpoints
+    and observed nonresident loads. The config link targets `/config?model=`.
     Request detail metadata and payload state remain separate props; feature-local
     `RequestPayloadsPanel` owns loading/error/ready presentation, with shared memoized
     payload analysis for the panel, metadata rail, curl, and export actions.

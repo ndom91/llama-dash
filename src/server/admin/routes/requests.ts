@@ -1,3 +1,4 @@
+import { getRequestContext } from '../request-context.ts'
 import { runAnalytics } from '../analytics.ts'
 import { parseRequestSearch } from '../request-search.ts'
 import { getAdjacentIds, getRequestMetadataById, getRequestPayloadsById, getRequestStats } from '../requests.ts'
@@ -6,6 +7,14 @@ import { listRequestSession } from '../request-session.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
 export const requestRoutes: Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/requests\/([a-zA-Z0-9_]+)\/context$/,
+    handler: async (request, match) => {
+      const context = await getRequestContext(match[1], request.signal)
+      return context ? json(200, context, { noStore: true }) : error(404, `Request ${match[1]} not found`)
+    },
+  },
   {
     method: 'GET',
     pattern: /^\/api\/requests\/([a-zA-Z0-9_]+)\/session\/export$/,

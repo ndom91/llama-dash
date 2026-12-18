@@ -1,3 +1,4 @@
+import { RequestContextSchema } from './schemas/request-context'
 import * as v from 'valibot'
 import { requestApiTimeFilter } from './request-timeframe'
 import { isSetFilterActive, type SetFilter } from './request-filters'
@@ -313,6 +314,8 @@ export const api = {
   },
   getRequestMetadata: (id: string, options: ApiFetchOptions = {}) =>
     getJson(`/api/requests/${id}/metadata`, RequestMetadataResponseSchema, { priority: 'high', ...options }),
+  getRequestContext: (id: string, options: ApiFetchOptions = {}) =>
+    getJson(`/api/requests/${id}/context`, RequestContextSchema, options),
   getRequestPayloads: (id: string, options: ApiFetchOptions = {}) =>
     getJson(`/api/requests/${id}/payloads`, RequestPayloadsSchema, { priority: 'high', ...options }),
   loadModel: (id: string) => sendEmpty(`/api/models/${encodeURIComponent(id)}/load`, OkSchema, 'POST'),

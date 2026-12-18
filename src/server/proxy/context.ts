@@ -1,3 +1,4 @@
+import type { ProxyTiming } from '../../lib/schemas/request-context.ts'
 import type { ApiKey } from '../db/schema.ts'
 import { inferenceBackend } from '../inference/backend.ts'
 import { getAttributionSettings, getPrivacySettings } from '../admin/settings.ts'
@@ -22,6 +23,7 @@ import { REDACTED_INJECTED_CREDENTIAL } from './credential-placeholders.ts'
 export type ProxyContext = {
   request: Request
   startedAt: number
+  timing: ProxyTiming
   method: string
   url: URL
   endpoint: string
@@ -44,6 +46,7 @@ export function createProxyContext(request: Request): ProxyContext {
   return {
     request,
     startedAt: Date.now(),
+    timing: {},
     method,
     url,
     endpoint: canonicalProxyEndpoint(url.pathname),

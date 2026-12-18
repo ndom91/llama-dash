@@ -54,8 +54,8 @@ function pickTimings(body: RawJson): Pick<Usage, 'prefillMs' | 'decodeMs'> {
 }
 
 const readUsageRecord = (rec: RawJson): Partial<Usage> => {
-  const inputTokenDetails = asRecord(rec.input_tokens_details)
-  const cachedTokens = inputTokenDetails ? num(inputTokenDetails.cached_tokens) : null
+  const inputTokenDetails = asRecord(rec.input_tokens_details) ?? asRecord(rec.prompt_tokens_details)
+  const cachedTokens = num(inputTokenDetails?.cached_tokens) ?? num(rec.cached_tokens)
   return {
     promptTokens: num(rec.prompt_tokens) ?? num(rec.input_tokens),
     completionTokens: num(rec.completion_tokens) ?? num(rec.output_tokens),

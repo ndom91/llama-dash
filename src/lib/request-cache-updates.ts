@@ -1,5 +1,6 @@
 import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query'
 import type { InferOutput } from 'valibot'
+import type { RequestContext } from './schemas/request-context'
 import { qk } from './query-keys'
 import { applyRequestFilters, isMcpRelayRequest } from './request-filters'
 import type { RequestListQuery } from './request-query-data'
@@ -30,6 +31,8 @@ export function refreshPrunedRequests(client: QueryClient, changes?: { metadata:
       if (kind === 'tool-result') {
         return ids.has(String(query.queryKey[3])) || (!!data && ids.has((data as { sourceId: string }).sourceId))
       }
+      if (kind === 'rail')
+        return !data || Boolean((data as RequestContext).related?.rows.some((row) => ids.has(row.id)))
       if (kind === 'title') return true
       if (kind === 'context') return !data || ids.has((data as { id: string }).id)
       if (kind !== 'session') return false

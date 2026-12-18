@@ -1,3 +1,4 @@
+import { requestContextSnapshot } from './request-context-queries.ts'
 import { requestCursor } from '../../lib/request-sort.ts'
 import { sqliteDb } from '../db/index.ts'
 import { getApiKeyNameMap } from './api-keys.ts'
@@ -30,6 +31,7 @@ function requestPage(filters: RequestSearchOptions, limit: number, skipMcpCount:
 
 // Only these reads cross the worker boundary. Route parsing and auth stay in the server.
 export const queries = {
+  requestContextSnapshot,
   requestPage,
   modelAnalytics,
   countMatchingRequests,

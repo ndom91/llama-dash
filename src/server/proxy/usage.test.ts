@@ -60,6 +60,14 @@ describe('usageFromJsonBody', () => {
     })
   })
 
+  it('records cached prompt tokens from Chat Completions', () => {
+    expect(
+      usageFromJsonBody(
+        JSON.stringify({ usage: { prompt_tokens: 120, prompt_tokens_details: { cached_tokens: 111 } } }),
+      ),
+    ).toMatchObject({ cacheReadTokens: 111, cacheReadTokensIncludedInPrompt: true })
+  })
+
   it('keeps Anthropic cache reads separate from prompt tokens', () => {
     expect(
       usageFromJsonBody(

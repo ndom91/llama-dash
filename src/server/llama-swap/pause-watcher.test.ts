@@ -7,6 +7,15 @@ describe('parsePauseEvent', () => {
     expect(parsePauseEvent(`event:message\ndata:${data}`)).toBe(true)
   })
 
+  it('passes validated model snapshots through the existing event stream', () => {
+    const seen: unknown[] = []
+    for (const data of [[{ id: 'one', state: 'ready', description: 'demo' }], [{ id: 'one' }]]) {
+      const envelope = JSON.stringify({ type: 'modelStatus', data: JSON.stringify(data) })
+      expect(parsePauseEvent(`data:${envelope}`, (models) => seen.push(models))).toBeNull()
+    }
+    expect(seen).toEqual([[{ id: 'one', state: 'ready' }]])
+  })
+
   it('ignores other event types and malformed data', () => {
     const data = JSON.stringify({ type: 'modelStatus', data: '[]' })
     expect(parsePauseEvent(`event:message\ndata:${data}`)).toBeNull()

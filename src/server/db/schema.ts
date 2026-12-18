@@ -23,6 +23,7 @@ export const requests = sqliteTable(
     costUsd: real('cost_usd'),
     streamed: integer('streamed', { mode: 'boolean' }).notNull().default(false),
     error: text('error'),
+    proxyTimingJson: text('proxy_timing_json'),
     streamCloseMs: integer('stream_close_ms'),
     prefillMs: real('prefill_ms'),
     decodeMs: real('decode_ms'),
@@ -400,6 +401,7 @@ export const networkConnections = sqliteTable(
   (table) => [
     index('idx_network_connections_started_at_id').on(table.startedAt, table.id),
     index('idx_network_connections_key_started_at').on(table.keyId, table.startedAt),
+    index('idx_network_connections_client_started_at').on(table.clientHost, table.startedAt),
     index('idx_network_connections_host_started_at').on(table.targetHost, table.startedAt),
   ],
 )

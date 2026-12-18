@@ -26,7 +26,7 @@ vi.mock('../admin/settings.ts', () => ({
 }))
 
 vi.mock('../admin/model-aliases.ts', () => ({
-  resolveAlias: (model: string) => model,
+  resolveAlias: (model: string) => (model === 'test-alias' ? 'resolved-model' : model),
 }))
 
 const routingRulesMock = vi.hoisted(() => ({
@@ -149,6 +149,15 @@ describe('handleProxyRequest auth/body ordering', () => {
     logsMock.writeRequestLog.mockReset()
     forwardMock.forwardUpstreamAndLog.mockClear()
     forwardMock.forwardUpstreamAndLog.mockResolvedValue(Response.json({ ok: true }))
+  })
+
+  it.each(['model', 'test-alias'])('records a rewrite only when alias resolution changed %s', async (model) => {
+    apiKeysMock.hasAnyUserKeys.mockReturnValue(false)
+    await handleProxyRequest(
+      new Request('http://dash.test/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model }) }),
+    )
+    const input = vi.mocked(forwardUpstreamAndLog).mock.calls[0][0]
+    expect(Boolean(input.timing?.alias)).toBe(model === 'test-alias')
   })
 
   it('does not read the request body before rejecting invalid key-auth requests', async () => {

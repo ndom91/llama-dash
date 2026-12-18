@@ -291,6 +291,15 @@ export function requestPayloadsQueryOptions(id: string) {
   })
 }
 
+export function useRequestContext(id: string) {
+  return useQuery({
+    queryKey: qk.requestContext(id),
+    queryFn: ({ signal }) => api.getRequestContext(id, { signal }),
+    staleTime: 0,
+    gcTime: 60_000,
+  })
+}
+
 export function useRequestPayloads(id: string) {
   return useQuery(requestPayloadsQueryOptions(id))
 }

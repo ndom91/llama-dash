@@ -1,3 +1,5 @@
+import type { ProxyTiming } from '../../lib/schemas/request-context.ts'
+import { modelIsResident, observeModelLoad } from '../inference/load-timing.ts'
 import { Agent, type RequestInit as UndiciRequestInit, fetch as undiciFetch } from 'undici'
 import { getPrivacySettings } from '../admin/settings.ts'
 import { config } from '../config.ts'
@@ -15,6 +17,7 @@ import { SseUsageScanner, type UsageWithClose, usageFromJsonBody } from './usage
 
 export type ProxyLogInput = {
   startedAt: number
+  timing?: ProxyTiming
   status: number
   requestClass?: RequestLogInput['requestClass']
   method: string
@@ -105,6 +108,7 @@ export function writeProxyLog(input: ProxyLogInput) {
   writeRequestLog({
     startedAt: input.startedAt,
     durationMs: Date.now() - input.startedAt,
+    proxyTimingJson: input.timing ? JSON.stringify(input.timing) : null,
     requestClass: input.requestClass ?? 'inference',
     method: input.method,
     endpoint: input.endpoint,
@@ -207,6 +211,7 @@ export async function forwardUpstreamAndLog(input: {
   body: ProxyForwardBody
   hasBody: boolean
   startedAt: number
+  timing?: ProxyTiming
   endpoint: string
   requestClass?: RequestLogInput['requestClass']
   reqModel: string | null
@@ -219,6 +224,14 @@ export async function forwardUpstreamAndLog(input: {
   credentialInjectionJson?: string | null
 }): Promise<Response | { upstreamError: string }> {
   let upstreamResponse: Awaited<ReturnType<typeof undiciFetch>>
+  const sentAt = Date.now()
+  if (input.timing) input.timing.sent = sentAt - input.startedAt
+  if (input.timing && input.routing.targetType !== 'direct' && modelIsResident(input.reqModel))
+    input.timing.resident = true
+  const finishLoad =
+    input.timing && input.routing.targetType !== 'direct'
+      ? observeModelLoad(input.reqModel, input.startedAt, sentAt)
+      : undefined
   pendingUpstream++
   try {
     const init: UndiciRequestInit = {
@@ -231,11 +244,13 @@ export async function forwardUpstreamAndLog(input: {
     }
     upstreamResponse = await undiciFetch(input.upstream, init)
   } catch (err) {
+    finishLoad?.()
     return { upstreamError: formatUpstreamError(err) }
   } finally {
     pendingUpstream--
   }
 
+  if (input.timing) input.timing.headers = Date.now() - input.startedAt
   const resHeadersObj = filterResponseHeaders(upstreamResponse.headers)
   const resHeadersJson = JSON.stringify(redactSensitiveHeaders(headersToRecord(upstreamResponse.headers)))
   const contentType = upstreamResponse.headers.get('content-type') ?? ''
@@ -253,6 +268,7 @@ export async function forwardUpstreamAndLog(input: {
   const log = (usage: UsageWithClose, streamed: boolean, error: string | null, capture: TextCapture | null) =>
     writeProxyLog({
       startedAt: input.startedAt,
+      timing: input.timing ? { ...input.timing, load: finishLoad?.() } : undefined,
       status: upstreamResponse.status,
       requestClass: input.requestClass,
       method: input.method,

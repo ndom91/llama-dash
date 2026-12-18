@@ -31,6 +31,7 @@ https://github.com/user-attachments/assets/6aea9bf3-704a-4654-b324-319c21de99d0
 - Track event-loop delay and request log queue pressure with [Prometheus metrics](./docs/2026_12_17_runtime_performance.md) at `/metrics`. Scrapes share database aggregates for five seconds. Queue and hardware gauges are read on every scrape.
 - Check allocated and reusable database space, WAL size, capture storage and compression savings on **System**. Use **checkpoint** there to truncate the WAL without a full database rewrite. New databases reclaim space incrementally. On upgrades, back up first and use **Compact** once during downtime to enable incremental vacuum. Allow free space for the rewrite (up to twice the database size).
 - Inspect request history with filters (all-selected-by-default multi-selects, so "every key except this one" is one click), sorting, shareable time ranges, payloads, and timing details. SQLite stores captured payloads separately from searchable metadata. New bodies of 4 KiB or more use Zstandard when it saves space (set `PAYLOAD_COMPRESSION_MIN_BYTES=0` to disable). The payload budget defaults to 30 GiB under **Settings → Logging & Privacy**. The default retention policy keeps full captures for three days, then 32 KiB previews per body through day seven and inference metadata for 30 days. Saved limits take precedence. Daily usage totals outlive raw request logs.
+- Open `/requests/:id` to see the [context rail](./docs/2026_12_18_request_context.md). It shows where time went, explains context window errors and cold starts, and links to nearby session turns or requests on the same key. With the network proxy enabled, it also shows connections from the same client within one minute. Older requests show only the timings available in the log.
 - Download a session as JSONL or Markdown from **Export** on the session page. The browser streams the file from `/api/requests/:id/session/export?format=jsonl|md`. Copying JSONL to the clipboard is limited to 4 MiB. The menu checks loaded requests and disables raw export if an input is missing. Markdown marks incomplete captures. Affected JSONL rows include `captureWarnings` for missing or truncated bodies, including those on later pages.
 - Browse session transcripts in pages sized by decoded payload bytes. Open dashboards refresh affected captures after retention runs. An affected transcript reopens at its first page.
 - Load and unload models, inspect capabilities and history, pause inference (llama-swap v268+), and edit validated configuration.
@@ -53,7 +54,7 @@ https://github.com/user-attachments/assets/6aea9bf3-704a-4654-b324-319c21de99d0
       <sub><strong>Playground</strong><br />Chat against local endpoints with request/response inspection</sub>
     </td>
     <td align="center" valign="top">
-      <sub><strong>Request detail</strong><br />Routing, attribution, latency, tokens, and payload metadata</sub>
+      <sub><strong>Request detail</strong><br />Diagnosis, lifecycle, related requests, and payloads</sub>
     </td>
     <td align="center" valign="top">
       <sub><strong>Logs</strong><br />Raw llama-swap, proxy, and upstream streams in one viewer</sub>

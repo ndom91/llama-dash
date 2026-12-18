@@ -1,12 +1,14 @@
+import { isNode, parseDocument } from 'yaml'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { highlightYaml, highlightedToJsx } from './configUtils'
 
 type Props = {
+  contextModel?: string
   value: string
   onChange: (v: string) => void
 }
 
-export function YamlEditor({ value, onChange }: Props) {
+export function YamlEditor({ value, onChange, contextModel }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const preRef = useRef<HTMLPreElement>(null)
   const lineNumbersRef = useRef<HTMLDivElement>(null)
@@ -44,6 +46,25 @@ export function YamlEditor({ value, onChange }: Props) {
     observer.observe(ta)
     return () => observer.disconnect()
   }, [syncScroll])
+
+  // The diagnosis link should land on this model's flag, even with quoted
+  // YAML keys or a multi-line command. Never reposition while editing.
+  const selectedModel = useRef<string>(undefined)
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current
+    if (!textarea || !contextModel || selectedModel.current === contextModel) return
+    selectedModel.current = contextModel
+    const model = parseDocument(value).getIn(['models', contextModel], true)
+    if (!isNode(model) || !model.range) return
+    const [start, end] = model.range
+    const flag = /(?:--ctx-size|--ctx_size|-c)(?:\s+|=)\d+/.exec(value.slice(start, end))
+    const offset = start + (flag?.index ?? 0)
+    textarea.focus({ preventScroll: true })
+    textarea.setSelectionRange(offset, offset + (flag?.[0].length ?? 0))
+    const line = value.slice(0, offset).split('\n').length - 1
+    textarea.scrollTop = Math.max(0, line - 4) * parseFloat(getComputedStyle(textarea).lineHeight)
+    syncScroll()
+  }, [contextModel, value, syncScroll])
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {

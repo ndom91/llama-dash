@@ -1,7 +1,7 @@
 import { ShimmerText } from '../../components/ShimmerText'
 import { useHotkey } from '@tanstack/react-hotkeys'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { ChevronDown, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { type ReactNode, useMemo } from 'react'
 import * as v from 'valibot'
 import { CopyButton } from '../../components/CopyButton'
@@ -21,6 +21,7 @@ import {
   StoredCredentialInjectionAuditSchema,
 } from '../../lib/schemas/credential-injection'
 import type { ApiRequestMetadata } from '../../lib/schemas/request'
+import { RequestContextRail } from './RequestContextRail'
 import { RequestPayloadsPanel } from './RequestPayloadsPanel'
 import { RequestTokenTrace } from './RequestTokenTrace'
 import {
@@ -64,7 +65,6 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
   const isNavigating = useRouterState({
     select: (state) => state.isLoading && state.location.pathname !== state.resolvedLocation?.pathname,
   })
-  const railSectionTitle = 'mb-2.5 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-faint'
   const missingDetailValue = isMetadataLoading || payloads.status === 'loading' ? 'loading…' : '—'
   const railSectionDivider = 'mt-3.5 border-t border-border pt-3.5 max-md:mt-0 max-md:pt-0'
   const endpointMetricLabel = 'font-mono text-[10px] uppercase tracking-[0.12em] text-fg-dim'
@@ -232,7 +232,7 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
         }
       />
 
-      <div className="request-detail-grid grid min-h-0 flex-1 items-stretch gap-0 max-[1024px]:flex-none max-md:flex max-md:flex-col">
+      <div className="request-detail-grid grid min-h-0 flex-1 items-stretch gap-0 max-[1280px]:flex-none max-md:flex max-md:flex-col">
         <aside className="flex min-h-0 min-w-0 flex-col border-r border-border bg-surface-1 max-[1024px]:border-r-0 max-[1024px]:border-b max-md:order-2">
           <div className="border-b border-border px-3.5 py-4 max-[1200px]:px-3 max-md:py-0">
             <DetailSection title="Summary">
@@ -544,61 +544,11 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
           </div>
         </div>
 
-        {/* The sidecar carries only what appears nowhere else on the page. */}
-        <aside className="request-detail-sidecar min-w-0 bg-surface-2 px-3.5 py-3">
-          {hasCostInfo ? (
-            <section>
-              <div className={railSectionTitle}>Cost</div>
-              <dl className="m-0 grid gap-1.5 font-mono text-xs">
-                {req.cacheCreationTokens != null || req.cacheReadTokens != null ? (
-                  <>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-fg-dim">cache write</dt>
-                      <dd className="m-0 text-fg">{req.cacheCreationTokens?.toLocaleString() ?? '—'}</dd>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <dt className="text-fg-dim">cache read</dt>
-                      <dd className="m-0 text-fg">{req.cacheReadTokens?.toLocaleString() ?? '—'}</dd>
-                    </div>
-                  </>
-                ) : null}
-                {req.costUsd != null ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-fg-dim">cost</dt>
-                    <dd className="m-0 text-fg">{formatCostUsd(req.costUsd)}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            </section>
-          ) : null}
-
-          <section className={hasCostInfo ? railSectionDivider : undefined}>
-            <div className={railSectionTitle}>Request ID</div>
-            <div className="mono wrap-anywhere text-xs text-fg">{req.id}</div>
-          </section>
-
-          <section className={cn(railSectionDivider, 'grid gap-2')}>
-            <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-faint">Actions</div>
-            <CopyButton
-              text={getRequestDetailUrl()}
-              label="Copy link"
-              variant="button"
-              icon="link"
-              className="btn btn-ghost btn-sm w-full justify-start"
-            />
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm w-full justify-start"
-              disabled={!hasCompleteDetail}
-              onClick={() => {
-                if (payloadData) downloadRequestJsonl({ ...req, ...payloadData })
-              }}
-            >
-              <Download className="size-3 shrink-0" strokeWidth={2} aria-hidden="true" />
-              Download .jsonl
-            </button>
-          </section>
-        </aside>
+        <RequestContextRail
+          key={req.id}
+          req={req}
+          onDownload={hasCompleteDetail ? () => downloadRequestJsonl({ ...req, ...payloadData }) : undefined}
+        />
       </div>
     </>
   )
@@ -730,10 +680,6 @@ function downloadRequestJsonl(req: ApiRequestDetail) {
   link.download = `llama-dash-${req.id}.jsonl`
   link.click()
   URL.revokeObjectURL(url)
-}
-
-function getRequestDetailUrl() {
-  return typeof window === 'undefined' ? '' : window.location.href
 }
 
 function streamedLabel(req: { streamed: boolean; endpoint: string }): string {
