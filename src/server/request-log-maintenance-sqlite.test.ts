@@ -126,7 +126,9 @@ it('uses the payload timestamp index and preserves retention and cache eviction'
     'cutoff-kept',
     'recent-kept',
   ])
-  const clearing = queries.find((query) => query.sql.includes('delete from request_payloads'))
+  const clearing = queries.find((query) =>
+    query.sql.includes('from request_payloads p left join request_payload_sizes'),
+  )
   expect(clearing).toBeDefined()
   for (const query of [clearing!]) {
     const plan = sqlite.prepare(`explain query plan ${query.sql}`).all(...query.params) as { detail: string }[]

@@ -1,3 +1,4 @@
+import { boundedBatch, MAX_BATCH_ROWS as BATCH_SIZE, type RecordBatch } from './retention-batch.ts'
 import { shortenPayloads } from './payload-previews.ts'
 import { config } from './config.ts'
 import { compactStorage, reclaimFreePages } from './db/storage.ts'
@@ -18,7 +19,7 @@ import {
 
 const MAINTENANCE_INTERVAL_MS = 60 * 60 * 1000
 
-const BATCH_SIZE = 250
+type Candidate = { id: string; bytes: number }
 let started = false
 let backfillComplete = false
 let backfillQueue: string[] | null = null
@@ -81,10 +82,15 @@ function scheduleBackfill() {
 
 const payloadLimit = () => getPrivacySettings().payloadBudgetGiB * GIB
 let trimming: Promise<number> | undefined
-function trimBudget() {
-  trimming ??= enforcePayloadBudget(sqliteDb, payloadLimit, (rows) => {
-    for (const row of rows) deleteRecentBodies(row.id)
-  }).finally(() => {
+function trimBudget(recordBatch?: RecordBatch) {
+  trimming ??= enforcePayloadBudget(
+    sqliteDb,
+    payloadLimit,
+    (rows) => {
+      for (const row of rows) deleteRecentBodies(row.id)
+    },
+    recordBatch,
+  ).finally(() => {
     trimming = undefined
   })
   return trimming
@@ -104,6 +110,8 @@ export async function pruneRequestLogs(now = Date.now()): Promise<RequestLogPrun
 }
 
 async function runRequestLogPrune(now: number) {
+  // A minute-based trim may already be yielding between batches.
+  if (trimming) await trimming
   const settings = getPrivacySettings()
   const inferenceCutoff = now - settings.requestLogRetentionDays * DAY_MS
   const mcpSuccessCutoff = now - settings.mcpRelaySuccessRetentionDays * DAY_MS
@@ -118,14 +126,30 @@ async function runRequestLogPrune(now: number) {
     bodiesCleared: 0,
     networkConnectionsDeleted: 0,
   }
-  let candidateRows = 0
-  let selectionMs = 0
-  function evict(rows: { id: string }[]) {
-    const start = performance.now()
-    const cached = rows.filter(({ id }) => getRecentBodies(id))
-    selectionMs += performance.now() - start
-    candidateRows += cached.length
-    for (const { id } of cached) deleteRecentBodies(id)
+  let payloadBytesFreed = 0
+  let maxSyncBatchMs = 0
+  let expiryCacheHits = 0
+  const recordBatch: RecordBatch = (started, bytes = 0) => {
+    maxSyncBatchMs = Math.max(maxSyncBatchMs, performance.now() - started)
+    payloadBytesFreed += bytes
+  }
+  let stageStart = performance.now()
+  function elapsed() {
+    const now = performance.now()
+    const ms = Math.round(now - stageStart)
+    stageStart = now
+    return ms
+  }
+  function evict(rows: Candidate[], started: number) {
+    let freed = 0
+    for (const row of rows) {
+      freed += row.bytes
+      if (getRecentBodies(row.id)) {
+        expiryCacheHits++
+        deleteRecentBodies(row.id)
+      }
+    }
+    recordBatch(started, freed)
   }
 
   let failed = false
@@ -138,77 +162,99 @@ async function runRequestLogPrune(now: number) {
     rollupError = err
   }
 
+  recordBatch(stageStart)
+  const rollupMs = elapsed()
+  const deleteRequest = sqliteDb.prepare('delete from requests where id = ?')
+  const removeRequests = sqliteDb.transaction((rows: Candidate[], watermark = false) => {
+    if (watermark) markPrunedBefore(sqliteDb, now, settings.requestLogRetentionDays)
+    for (const row of rows) deleteRequest.run(row.id)
+  })
   if (!failed) {
-    const remove = sqliteDb.prepare<[number], { id: string }>(`delete from requests where rowid in (
-      select rowid from requests where request_class = 'inference' and started_at < ? limit ${BATCH_SIZE}
-    ) returning id`)
-    // Once any batch commits, later failures must leave the watermark in place.
-    const first = sqliteDb.transaction(() => {
-      markPrunedBefore(sqliteDb, now, settings.requestLogRetentionDays)
-      return remove.all(inferenceCutoff)
-    })
+    const expired = sqliteDb.prepare<[number], Candidate>(`select r.id,coalesce(s.stored_bytes,0) as bytes
+      from requests r left join request_payload_sizes s on s.request_id=r.id
+      where r.request_class='inference' and r.started_at < ? limit ${BATCH_SIZE}`)
     for (;;) {
-      const rows = result.inferenceDeleted ? remove.all(inferenceCutoff) : first()
+      const start = performance.now()
+      const candidates = expired.all(inferenceCutoff)
+      const rows = boundedBatch(candidates)
+      // Commit the watermark with the first delete, including an empty pass.
+      removeRequests(rows, result.inferenceDeleted === 0)
       result.inferenceDeleted += rows.length
-      evict(rows)
-      if (rows.length < BATCH_SIZE) break
+      evict(rows, start)
+      if (candidates.length < BATCH_SIZE && rows.length === candidates.length) break
       await setImmediate()
     }
   }
+  const inferenceMs = elapsed()
 
-  // Scan both MCP retention windows together. Advance past retained errors
-  // as well as deleted rows so a large retained prefix is only read once.
-  const relays = sqliteDb.prepare<[number, number, string], { id: string; started_at: number; success: number }>(
-    `select id, started_at, (status_code < 400 and error is null) as success from requests
-      where request_class = 'mcp_relay' and started_at < ? and (started_at, id) > (?, ?)
-      order by started_at, id limit ${BATCH_SIZE}`,
+  // Advance over retained errors too, without skipping byte-limited candidates.
+  const relays = sqliteDb.prepare<[number, number, string], Candidate & { started_at: number; success: number }>(
+    `select r.id,r.started_at,(r.status_code < 400 and r.error is null) as success,coalesce(s.stored_bytes,0) as bytes
+     from requests r left join request_payload_sizes s on s.request_id=r.id
+     where r.request_class = 'mcp_relay' and r.started_at < ? and (r.started_at,r.id) > (?,?)
+     order by r.started_at,r.id limit ${BATCH_SIZE}`,
   )
-  const deleteRelay = sqliteDb.prepare('delete from requests where id = ?')
-  const removeRelays = sqliteDb.transaction((rows: { id: string }[]) => {
-    for (const { id } of rows) deleteRelay.run(id)
-  })
   let cursor = { started_at: Number.MIN_SAFE_INTEGER, id: '' }
   for (;;) {
-    const rows = relays.all(Math.max(mcpSuccessCutoff, mcpErrorCutoff), cursor.started_at, cursor.id)
+    const start = performance.now()
+    const candidates = relays.all(Math.max(mcpSuccessCutoff, mcpErrorCutoff), cursor.started_at, cursor.id)
+    const rows = boundedBatch(candidates)
     const expired = rows.filter((row) => row.started_at < (row.success ? mcpSuccessCutoff : mcpErrorCutoff))
-    if (expired.length) {
-      removeRelays(expired)
-      evict(expired)
-      for (const row of expired) {
-        if (row.success) result.mcpRelaySuccessDeleted++
-        else result.mcpRelayErrorDeleted++
-      }
+    if (expired.length) removeRequests(expired)
+    evict(expired, start)
+    for (const row of expired) {
+      if (row.success) result.mcpRelaySuccessDeleted++
+      else result.mcpRelayErrorDeleted++
     }
-    if (rows.length < BATCH_SIZE) break
+    if (candidates.length < BATCH_SIZE && rows.length === candidates.length) break
     cursor = rows[rows.length - 1]
     await setImmediate()
   }
+  const relayMs = elapsed()
 
-  const clear = sqliteDb.prepare<[number], { id: string }>(
-    `delete from request_payloads where rowid in (
-      select rowid from request_payloads where started_at < ? limit ${BATCH_SIZE}
-    ) returning request_id as id`,
-  )
+  const expiredBodies = sqliteDb.prepare<
+    [number],
+    Candidate
+  >(`select p.request_id as id,coalesce(s.stored_bytes,0) as bytes
+    from request_payloads p left join request_payload_sizes s on s.request_id=p.request_id
+    where p.started_at < ? limit ${BATCH_SIZE}`)
+  const clear = sqliteDb.prepare('delete from request_payloads where request_id=?')
+  const clearBodies = sqliteDb.transaction((rows: Candidate[]) => {
+    for (const row of rows) clear.run(row.id)
+  })
   for (;;) {
-    const rows = clear.all(bodyCutoff)
+    const start = performance.now()
+    const candidates = expiredBodies.all(bodyCutoff)
+    const rows = boundedBatch(candidates)
+    if (rows.length) clearBodies(rows)
     result.bodiesCleared += rows.length
-    evict(rows)
-    if (rows.length < BATCH_SIZE) break
+    evict(rows, start)
+    if (candidates.length < BATCH_SIZE && rows.length === candidates.length) break
     await setImmediate()
   }
-
+  const bodyMs = elapsed()
   const previews =
     previewCutoff > bodyCutoff
-      ? await shortenPayloads(sqliteDb, previewCutoff, settings.previewKiB * 1024, config.payloadCompressionMinBytes)
+      ? await shortenPayloads(
+          sqliteDb,
+          previewCutoff,
+          settings.previewKiB * 1024,
+          config.payloadCompressionMinBytes,
+          recordBatch,
+        )
       : 0
-  result.bodiesCleared += await trimBudget()
+  const previewMs = elapsed()
+  result.bodiesCleared += await trimBudget(recordBatch)
+  const budgetMs = elapsed()
 
   const tunnels = sqliteDb.prepare(`delete from network_connections where rowid in (
     select rowid from network_connections where started_at < ? limit ${BATCH_SIZE}
   )`)
   try {
     for (;;) {
+      const start = performance.now()
       const { changes } = tunnels.run(networkCutoff)
+      recordBatch(start)
       result.networkConnectionsDeleted += changes
       if (changes < BATCH_SIZE) break
       await setImmediate()
@@ -217,7 +263,22 @@ async function runRequestLogPrune(now: number) {
     if (result.networkConnectionsDeleted) publishAdminEvent('network.pruned')
   }
   if (failed) throw rollupError
-  return { result, candidateRows, selectionMs, previews }
+  return {
+    result,
+    stats: {
+      rollupMs,
+      inferenceMs,
+      relayMs,
+      bodyMs,
+      previewMs,
+      budgetMs,
+      networkMs: elapsed(),
+      maxSyncBatchMs: Math.round(maxSyncBatchMs * 100) / 100,
+      payloadBytesFreed,
+      expiryCacheHits,
+      previews,
+    },
+  }
 }
 
 export function compactDatabase(): { ok: true } {
@@ -228,12 +289,10 @@ export function compactDatabase(): { ok: true } {
 async function pruneRequestLogsSafely() {
   const started = performance.now()
   try {
-    const { result, candidateRows, selectionMs, previews } = await pruneWithTiming(Date.now())
+    const { result, stats } = await pruneWithTiming(Date.now())
     console.info('[request-log-maintenance] prune complete', {
       durationMs: Math.round(performance.now() - started),
-      selectionMs: Math.round(selectionMs),
-      candidateRows,
-      previews,
+      ...stats,
       ...result,
     })
   } catch (err) {

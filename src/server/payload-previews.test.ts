@@ -40,7 +40,13 @@ it('shortens mixed formats at the cutoff without retroactively compressing text,
   seed('older', 4)
   seed('boundary', 5)
   const before = payloadTotals(db).storedBytes
-  expect(await shortenPayloads(db, 5, 32768, 4096)).toBe(1)
+  let freed = 0
+  expect(
+    await shortenPayloads(db, 5, 32768, 4096, (_start, bytes = 0) => {
+      freed += bytes
+    }),
+  ).toBe(1)
+  expect(freed).toBe(before - payloadTotals(db).storedBytes)
   expect(getRecentBodies('older')).toBeNull()
   expect(getRecentBodies('boundary')).not.toBeNull()
   expect(capture('boundary').requestBody).toBe(text)
@@ -76,6 +82,11 @@ it('preserves originals and cached bodies on an accounting failure', async () =>
 
 it('advances across equal timestamps and skips small captures on later runs', async () => {
   for (let i = 0; i < 34; i++) seed(String(i), 1, 'small', 'small')
+  db.exec('update request_payload_sizes set saved_bytes=0')
+  expect(await shortenPayloads(db, 2, 2048, 4096)).toBe(0)
+  db.exec(
+    "create trigger already_processed before update on request_payload_sizes begin select raise(abort,'unexpected update'); end",
+  )
   expect(await shortenPayloads(db, 2, 2048, 4096)).toBe(0)
   expect(db.prepare('select count(*) from request_payload_sizes where preview_limit=2048').pluck().get()).toBe(34)
   expect(getRecentBodies('9')).toBeNull()

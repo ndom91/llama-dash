@@ -190,6 +190,32 @@ describe('request log maintenance', () => {
     expect(stored().every((r) => r.request_body === null)).toBe(true)
   })
 
+  it('yields before a second large capture and resumes across all three age cutoffs', async () => {
+    maintenance.startRequestLogMaintenance()
+    vi.advanceTimersByTime(1)
+    vi.useRealTimers()
+    const now = 100 * DAY_MS
+    for (const [kind, days] of [
+      ['inference', 31],
+      ['mcp_relay', 9],
+      ['inference', 5],
+    ] as const) {
+      insert(
+        [1, 2, 3].map((i) =>
+          row(`large_${i}`, { started_at: now - days * DAY_MS, request_class: kind, request_body: 'test' }),
+        ),
+      )
+      sqlite.exec(
+        'insert into request_payload_sizes select request_id,started_at,0,3145728,0,null from request_payloads',
+      )
+      const pending = maintenance.pruneRequestLogs(now)
+      expect(sqlite.inTransaction).toBe(false)
+      expect(sqlite.prepare('select count(*) from request_payloads').pluck().get()).toBe(2)
+      await pending
+      expect(sqlite.prepare('select count(*) from request_payloads').pluck().get()).toBe(0)
+    }
+  })
+
   it('uses one cutoff even if the clock crosses a day boundary during rollup', async () => {
     maintenance.startRequestLogMaintenance()
     vi.advanceTimersByTime(1)
@@ -235,8 +261,16 @@ describe('request log maintenance', () => {
       await vi.advanceTimersByTimeAsync(60 * 60_000)
       expect(info).toHaveBeenCalledWith('[request-log-maintenance] prune complete', {
         durationMs: expect.any(Number),
-        selectionMs: expect.any(Number),
-        candidateRows: 1,
+        rollupMs: expect.any(Number),
+        inferenceMs: expect.any(Number),
+        relayMs: expect.any(Number),
+        bodyMs: expect.any(Number),
+        previewMs: expect.any(Number),
+        budgetMs: expect.any(Number),
+        networkMs: expect.any(Number),
+        maxSyncBatchMs: expect.any(Number),
+        payloadBytesFreed: 0,
+        expiryCacheHits: 1,
         previews: 0,
         inferenceDeleted: 1,
         mcpRelaySuccessDeleted: 0,

@@ -50,9 +50,9 @@ Dashboard disconnects remove pending analytics jobs. Active searches check a sha
 
 ## Retention cleanup
 
-Scheduled and manual prunes share one run and use the settings from its start. The server processes up to 250 rows per batch and returns control to the event loop between full batches. Each commit evicts affected bodies from memory. If cleanup stops partway through, the next run can resume from the remaining rows. The usage watermark commits with the first inference batch to protect partially pruned days.
+Scheduled and manual prunes share one run and use the settings from its start. Age and budget cleanup yield between batches of up to 250 rows or 4 MiB of stored captures. A larger capture is deleted alone. Small captures are marked in groups so future preview passes can skip them. Each commit evicts affected bodies from memory. If cleanup stops partway through, the next run can resume from the remaining rows. The usage watermark commits with the first inference batch to protect partially pruned days.
 
-Usage count checks, repairs and manual SQLite compaction still run synchronously. A batch limits row count, so large payloads and slow disks can still cause delays.
+Usage count checks, repairs and manual SQLite compaction still run synchronously. Scheduled logs separate elapsed time for rollup, inference, relay, body, preview, budget and network stages. `maxSyncBatchMs` measures the longest timed synchronous operation, including individual preview reads, truncations and writes. Use the event-loop delay metrics to assess actual stalls. `payloadBytesFreed` measures the change in stored capture bytes from committed batches. SQLite may reuse this space before releasing pages to disk.
 
 ## Searching retained requests
 
