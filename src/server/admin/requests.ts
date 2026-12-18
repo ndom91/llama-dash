@@ -1,3 +1,4 @@
+import { inferenceEfficiency } from '../../lib/inference-timings.ts'
 import { checkAnalyticsCancellation } from '../db/analytics-cancel.ts'
 import { histogramBucketMs } from './histogram-buckets.ts'
 import {
@@ -120,7 +121,7 @@ export function summarizeRecentRequests(where: SQL | undefined): ApiKeyStats {
   return summarizeRows(recentRequests(where, now), now)
 }
 
-export function recentRequests(where: SQL | undefined, now: number) {
+export function recentRequests(where: SQL | undefined, now: number, includeEfficiency = false) {
   const thirtyMinAgo = new Date(now - 30 * 60_000)
   return db
     .select({
@@ -130,6 +131,14 @@ export function recentRequests(where: SQL | undefined, now: number) {
       statusCode: schema.requests.statusCode,
       totalTokens: schema.requests.totalTokens,
       completionTokens: schema.requests.completionTokens,
+      ...(includeEfficiency && {
+        hasError: sql<number>`${schema.requests.error} is not null`,
+        decodeMs: schema.requests.decodeMs,
+        freshPromptTokens: schema.requests.freshPromptTokens,
+        reusedPromptTokens: schema.requests.reusedPromptTokens,
+        draftTokens: schema.requests.draftTokens,
+        acceptedDraftTokens: schema.requests.acceptedDraftTokens,
+      }),
     })
     .from(schema.requests)
     .where(and(where, gte(schema.requests.startedAt, thirtyMinAgo)))
@@ -485,6 +494,7 @@ function toRequestMetadata(row: typeof schema.requests.$inferSelect, keyName: st
     streamCloseMs: row.streamCloseMs,
     prefillMs: row.prefillMs,
     decodeMs: row.decodeMs,
+    efficiency: inferenceEfficiency([row]),
     firstOutputMs: row.firstOutputMs,
     outputSpanMs: row.outputSpanMs,
     routingRuleId: row.routingRuleId,

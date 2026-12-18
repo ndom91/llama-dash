@@ -1,19 +1,19 @@
 import { useEffect } from 'react'
 import { useModelReasoningEffort } from '../../lib/queries'
+import type { ApiModel } from '../../lib/schemas/model'
 import type { SamplingParams } from '../../lib/schemas/playground'
 import { PlaygroundSessionSection } from './PlaygroundSessionSection'
 
 type Props = {
-  model: string
-  running: boolean
-  supportsMode: boolean
+  model: ApiModel | undefined
   mode: SamplingParams['reasoningMode']
   effort: SamplingParams['reasoningEffort']
   onChange: (value: Partial<SamplingParams>) => void
 }
 
-export function PlaygroundReasoning({ model, running, supportsMode, mode, effort, onChange }: Props) {
-  const { data: levels } = useModelReasoningEffort(model, running)
+export function PlaygroundReasoning({ model, mode, effort, onChange }: Props) {
+  const supportsMode = model?.kind === 'local'
+  const levels = useModelReasoningEffort(model)
   const effortLevels = (levels ?? (supportsMode && effort ? [effort] : [])).filter(
     (level) => !supportsMode || (level !== 'off' && level !== 'none'),
   )

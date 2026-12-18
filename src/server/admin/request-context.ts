@@ -158,6 +158,7 @@ export async function getRequestContext(id: string, signal: AbortSignal): Promis
     const scanner = new SseUsageScanner()
     if (row.streamed) scanner.feed(responseBody, 0)
     const usage = row.streamed ? scanner.done(0) : usageFromJsonBody(responseBody)
+    row.freshPromptTokens ??= usage.freshPromptTokens ?? null
     row.prefillMs = usage.prefillMs ?? null
     row.decodeMs = usage.decodeMs ?? null
   }

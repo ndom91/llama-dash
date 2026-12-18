@@ -168,3 +168,9 @@ it('only calls follow-ups warm with a positive residency observation', async () 
   timing('two', { resident: true })
   expect((await context('cold')).related?.footer).toEqual({ kind: 'warm', averageMs: 2000 })
 })
+
+it('labels prefill with fresh tokens when the prompt includes cached input', async () => {
+  insertTestRequests(sqliteDb, [{ id: 'local', startedAt: now, promptTokens: 1024 }])
+  sqliteDb.exec("update requests set fresh_prompt_tokens=256,reused_prompt_tokens=768,prefill_ms=10 where id='local'")
+  expect((await context('local')).lifecycle.find((p) => p.name === 'prefill')?.detail).toBe('256 fresh')
+})

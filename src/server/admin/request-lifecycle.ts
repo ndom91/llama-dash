@@ -41,11 +41,13 @@ export function requestLifecycle(row: Row, timing: ProxyTiming, contextError: bo
     'prefill',
     prefillEnd - (row.prefillMs ?? 0),
     row.prefillMs,
-    row.cacheReadTokens
-      ? `${tokenCount(row.cacheReadTokens)} cached`
-      : row.promptTokens != null
-        ? `${tokenCount(row.promptTokens)} tok`
-        : undefined,
+    row.freshPromptTokens != null
+      ? `${tokenCount(row.freshPromptTokens)} fresh`
+      : row.cacheReadTokens
+        ? `${tokenCount(row.cacheReadTokens)} cached`
+        : row.promptTokens != null
+          ? `${tokenCount(row.promptTokens)} tok`
+          : undefined,
   )
   add(
     'decode',

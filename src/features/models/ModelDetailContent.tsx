@@ -1,3 +1,4 @@
+import { EfficiencyMetrics } from '../../components/EfficiencyMetrics'
 import { Link } from '@tanstack/react-router'
 import { Play, Power } from 'lucide-react'
 import { useMemo } from 'react'
@@ -33,7 +34,7 @@ export function ModelDetailContent({ data }: Props) {
   const contextLabel = formatContextLength(model.contextLength) ?? configMeta.ctxSize
   const capabilityBadges = getModelCapabilityBadges(model)
   const isSelector = model.kind === 'selector'
-  const { data: reasoningEffortLevels } = useModelReasoningEffort(model.id, model.running)
+  const reasoningEffortLevels = useModelReasoningEffort(model)
 
   return (
     <>
@@ -169,7 +170,7 @@ export function ModelDetailContent({ data }: Props) {
             </div>
           ) : null}
 
-          {hasModelCapabilities(model) ? (
+          {hasModelCapabilities(model) || reasoningEffortLevels?.length ? (
             <div className="detail-meta-section">
               <div className="detail-meta-kicker">Capabilities</div>
               {capabilityBadges.length > 0 ? (
@@ -215,6 +216,12 @@ export function ModelDetailContent({ data }: Props) {
         </div>
 
         <aside className="detail-sidecar bg-surface-2 border-l border-border">
+          {stats.efficiency || stats.decodeTokPerSec != null ? (
+            <section className="detail-sidecar-section">
+              <div className="detail-sidecar-title">Efficiency · 30m</div>
+              <EfficiencyMetrics efficiency={stats.efficiency} decodeTokPerSec={stats.decodeTokPerSec} />
+            </section>
+          ) : null}
           {configSnippet ? (
             <section className="detail-sidecar-section">
               <div className="detail-sidecar-title">Command</div>

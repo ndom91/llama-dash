@@ -1,3 +1,4 @@
+import { type InferenceTimings, readInferenceTimings } from './inference-timings'
 import type { SamplingParams } from './schemas/playground'
 
 export type StreamEvent =
@@ -5,7 +6,7 @@ export type StreamEvent =
   | { kind: 'first-byte'; at: number }
   | { kind: 'reasoning-start'; at: number }
   | { kind: 'content-start'; at: number }
-  | { kind: 'timings'; promptMs?: number; predictedMs?: number; at: number }
+  | { kind: 'timings'; timings: InferenceTimings; at: number }
   | { kind: 'chunk'; content: string; reasoningContent?: string; at: number }
   | { kind: 'usage'; promptTokens?: number; completionTokens?: number; at: number }
   | { kind: 'done'; finishReason?: string; at: number }
@@ -19,14 +20,14 @@ export type StreamChunk = {
   finishReason?: string
   promptTokens?: number
   completionTokens?: number
-  promptMs?: number
-  predictedMs?: number
+  timings?: InferenceTimings
 }
 
 export type StreamRequestOptions = {
   messages: Array<{ role: string; content: string }>
   model: string
   sampling: SamplingParams
+  reasoningEffortLevels?: string[]
   includeTimings?: boolean
   signal?: AbortSignal
   apiKey?: string
@@ -55,7 +56,9 @@ function buildBody(opts: StreamRequestOptions): Record<string, unknown> {
   if (s.logprobs) body.logprobs = true
   if (s.reasoningMode === 'off') {
     body.chat_template_kwargs = { enable_thinking: false }
-    body.reasoning_effort = 'off'
+    const levels = opts.reasoningEffortLevels
+    if (!levels?.length || levels.includes('off')) body.reasoning_effort = 'off'
+    else if (levels.includes('none')) body.reasoning_effort = 'none'
   } else {
     if (s.reasoningMode === 'on') body.chat_template_kwargs = { enable_thinking: true }
     if (s.reasoningEffort) body.reasoning_effort = s.reasoningEffort
@@ -91,7 +94,6 @@ export async function* streamChatCompletion(opts: StreamRequestOptions): AsyncGe
     throw new Error(msg)
   }
 
-  const reader = res.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
   let sawFirstByte = false
@@ -99,12 +101,13 @@ export async function* streamChatCompletion(opts: StreamRequestOptions): AsyncGe
   let sawFirstReasoning = false
   let sawDone = false
 
+  const json = res.headers.get('content-type')?.includes('application/json')
   const emitChunkEvents = (chunk: StreamChunk) => {
     if (chunk.reasoningContent && !sawFirstReasoning) {
       sawFirstReasoning = true
       opts.onEvent?.({ kind: 'reasoning-start', at: Date.now() })
     }
-    if (chunk.content && !sawFirstContent) {
+    if (!json && chunk.content && !sawFirstContent) {
       sawFirstContent = true
       opts.onEvent?.({ kind: 'content-start', at: Date.now() })
     }
@@ -124,20 +127,25 @@ export async function* streamChatCompletion(opts: StreamRequestOptions): AsyncGe
         at: Date.now(),
       })
     }
-    if (chunk.promptMs != null || chunk.predictedMs != null) {
-      opts.onEvent?.({
-        kind: 'timings',
-        promptMs: chunk.promptMs,
-        predictedMs: chunk.predictedMs,
-        at: Date.now(),
-      })
-    }
+    if (chunk.timings) opts.onEvent?.({ kind: 'timings', timings: chunk.timings, at: Date.now() })
     if (chunk.done && !sawDone) {
       sawDone = true
       opts.onEvent?.({ kind: 'done', finishReason: chunk.finishReason, at: Date.now() })
     }
   }
 
+  if (json) {
+    const chunk = parseChatResponse(await res.json())
+    if (chunk) {
+      emitChunkEvents(chunk)
+      yield chunk
+    }
+    opts.onEvent?.({ kind: 'done', finishReason: chunk?.finishReason, at: Date.now() })
+    opts.onEvent?.({ kind: 'closed', at: Date.now() })
+    return
+  }
+
+  const reader = res.body.getReader()
   try {
     for (;;) {
       const { value, done } = await reader.read()
@@ -177,28 +185,38 @@ export async function* streamChatCompletion(opts: StreamRequestOptions): AsyncGe
 
 function parseSseLine(line: string): StreamChunk | null {
   const trimmed = line.trim()
-  if (!trimmed?.startsWith('data: ')) return null
+  if (!trimmed.startsWith('data:')) return null
 
-  const data = trimmed.slice(6)
+  const data = trimmed.slice(5).trim()
   if (data === '[DONE]') return { content: '', done: true }
 
   try {
-    const parsed = JSON.parse(data)
-    const delta = parsed.choices?.[0]?.delta
-    const finishReason = parsed.choices?.[0]?.finish_reason
-    const usage = parsed.usage
-    if (!delta && !usage && !finishReason) return null
-    return {
-      content: delta?.content ?? '',
-      reasoningContent: delta?.reasoning_content,
-      done: false,
-      finishReason: finishReason ?? undefined,
-      promptTokens: usage?.prompt_tokens ?? parsed.timings?.prompt_n,
-      completionTokens: usage?.completion_tokens ?? parsed.timings?.predicted_n,
-      promptMs: parsed.timings?.prompt_ms,
-      predictedMs: parsed.timings?.predicted_ms,
-    }
+    return parseChatResponse(JSON.parse(data))
   } catch {
     return null
+  }
+}
+
+type ChatResponse = Record<string, unknown> & {
+  choices?: Array<{ delta?: Record<string, string>; message?: Record<string, string>; finish_reason?: string }>
+  usage?: { prompt_tokens?: number; completion_tokens?: number }
+}
+
+function parseChatResponse(parsed: ChatResponse): StreamChunk | null {
+  const choice = parsed.choices?.[0]
+  const delta = choice?.delta ?? choice?.message
+  const usage = parsed.usage
+  const timings: InferenceTimings = {}
+  readInferenceTimings(parsed, timings)
+  const hasTimings = Object.keys(timings).length > 0
+  if (!delta && !usage && !choice?.finish_reason && !hasTimings) return null
+  return {
+    content: delta?.content ?? '',
+    reasoningContent: delta?.reasoning_content,
+    done: false,
+    finishReason: choice?.finish_reason,
+    promptTokens: usage?.prompt_tokens,
+    completionTokens: usage?.completion_tokens,
+    timings: hasTimings ? timings : undefined,
   }
 }

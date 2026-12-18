@@ -1,3 +1,4 @@
+import { EfficiencyMetrics } from '../../components/EfficiencyMetrics'
 import { Link } from '@tanstack/react-router'
 import { ArrowDown } from 'lucide-react'
 import { CopyButton } from '../../components/CopyButton'
@@ -56,6 +57,11 @@ export function RequestContextRail({
           anatomy={anatomy}
           promptTokens={diagnosis?.kind === 'exceed_context_size_error' ? diagnosis.prompt : sessionInputTokens(req)}
         />
+      )}
+      {req.efficiency && (
+        <ContextSection title="Efficiency">
+          <EfficiencyMetrics efficiency={req.efficiency} />
+        </ContextSection>
       )}
       {related && <RequestContextRows req={req} related={related} />}
       {swap && (

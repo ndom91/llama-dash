@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { InferenceEfficiencySchema } from './inference-efficiency.ts'
 
 export const ApiRequestSchema = v.object({
   id: v.string(),
@@ -44,6 +45,7 @@ export const ApiRequestDetailSchema = v.object({
   streamCloseMs: v.nullable(v.number()),
   prefillMs: v.nullable(v.number()),
   decodeMs: v.nullable(v.number()),
+  efficiency: v.optional(InferenceEfficiencySchema),
   firstOutputMs: v.nullable(v.number()),
   outputSpanMs: v.nullable(v.number()),
   clientName: v.nullable(v.string()),

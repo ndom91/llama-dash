@@ -180,3 +180,20 @@ it('merges literal model IDs, configured names and historical peer names once in
   expect(result.stats.totalRequests).toBe(3)
   expect(result.keyBreakdown[0].requestCount).toBe(3)
 })
+
+it('weights 30m model efficiency by complete token pairs and decode time on successful calls', async () => {
+  const now = Date.now()
+  const insert = sqlite.prepare(`insert into requests
+    (id,started_at,duration_ms,method,endpoint,model,status_code,fresh_prompt_tokens,reused_prompt_tokens,draft_tokens,accepted_draft_tokens,completion_tokens,decode_ms,error)
+    values (?,?,5000,'POST','/v1/chat/completions','m',?,?,?,?,?,?,?,?)`)
+  insert.run('a', now, 200, 75, 25, 10, 0, 10, 500, null)
+  insert.run('b', now, 200, 0, 900, 90, 80, 90, 1500, null)
+  insert.run('c', now, 200, 100, null, 5, 6, null, 1000, null)
+  insert.run('d', now, 200, null, 90, null, 2, 100, null, null)
+  insert.run('e', now, 500, 40, 40, 3, 3, 20, 1, null)
+  insert.run('f', now, 200, 40, 40, 3, 3, 20, 1, 'Client disconnected')
+  insert.run('g', now - 31 * 60_000, 200, 40, 40, 3, 3, 20, 1, null)
+  const { stats } = await runAnalytics('modelAnalytics', ['m', []])
+  expect(stats.efficiency).toEqual({ cache: { fresh: 75, reused: 925 }, draft: { proposed: 100, accepted: 80 } })
+  expect(stats.decodeTokPerSec).toBe(50)
+})

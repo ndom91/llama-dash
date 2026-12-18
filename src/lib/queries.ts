@@ -195,14 +195,18 @@ export function useModelDetail(id: string): UseQueryResult<ApiModelDetail> {
   })
 }
 
-// Keyed on `running` so the levels load once the model starts.
-export function useModelReasoningEffort(id: string, running: boolean): UseQueryResult<Array<string> | null> {
-  return useQuery({
-    queryKey: qk.modelReasoningEffort(id, running),
+// Use the latest catalog directly, even with a cached template from a previous load.
+export function useModelReasoningEffort(model: ApiModel | undefined) {
+  const id = model?.id ?? ''
+  const levels = model?.capabilities.reasoningEffortLevels
+  const probe = model?.kind === 'local' && model.state === 'ready' && !levels?.length
+  const fallback = useQuery({
+    queryKey: qk.modelReasoningEffort(id),
     queryFn: async () => (await api.getModelReasoningEffort(id)).levels,
-    enabled: id !== '' && running,
-    staleTime: Number.POSITIVE_INFINITY,
+    enabled: probe,
+    staleTime: FALLBACK_POLL_MS,
   })
+  return probe ? fallback.data : levels
 }
 
 export function useRecentRequests(limit = 10, includeMcp = false): UseQueryResult<Array<ApiRequest>> {

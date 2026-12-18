@@ -54,6 +54,7 @@ export type BackendModelCapabilities = {
   outputModalities: Array<string>
   flags: Array<string>
   supportedParameters: Array<string>
+  reasoningEffortLevels?: Array<string>
 }
 
 export type BackendModelSpecs = {

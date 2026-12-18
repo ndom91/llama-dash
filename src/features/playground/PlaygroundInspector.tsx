@@ -1,3 +1,4 @@
+import { EfficiencyMetrics } from '../../components/EfficiencyMetrics'
 import { CopyButton } from '../../components/CopyButton'
 import { useMemo, useState } from 'react'
 import { Tabs } from '../../components/Tabs'
@@ -151,6 +152,12 @@ export function PlaygroundInspector({ model, inspector, apiKey }: Props) {
             </div>
           </PlaygroundInspectorSection>
         ) : null}
+
+        {tab === 'timing' && inspector.efficiency && (
+          <PlaygroundInspectorSection label="efficiency">
+            <EfficiencyMetrics efficiency={inspector.efficiency} />
+          </PlaygroundInspectorSection>
+        )}
 
         {tab === 'events' ? (
           <PlaygroundInspectorSection label="event tape">

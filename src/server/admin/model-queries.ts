@@ -1,3 +1,4 @@
+import { inferenceEfficiency } from '../../lib/inference-timings.ts'
 import { and, desc, eq, gte, inArray, lt } from 'drizzle-orm'
 import { db, schema, sqliteDb } from '../db/index.ts'
 import { getApiKeyName } from './api-keys.ts'
@@ -21,10 +22,22 @@ export function modelLogNames(id: string, configured: string[]) {
 export function modelAnalytics(id: string, configured: string[]) {
   const names = modelLogNames(id, configured)
   const now = Date.now()
-  const recent = recentRequests(inArray(schema.requests.model, names), now)
+  const recent = recentRequests(inArray(schema.requests.model, names), now, true)
+  const successful = recent.filter((r) => r.statusCode >= 200 && r.statusCode < 300 && !r.hasError)
+  let tokens = 0
+  let decodeMs = 0
+  for (const row of successful) {
+    if (row.decodeMs == null || row.decodeMs <= 0 || row.completionTokens == null || row.completionTokens <= 0) continue
+    tokens += row.completionTokens
+    decodeMs += row.decodeMs
+  }
   return {
     events: getModelEvents(id),
-    stats: summarizeRows(recent, now),
+    stats: {
+      ...summarizeRows(recent, now),
+      efficiency: inferenceEfficiency(successful),
+      decodeTokPerSec: decodeMs > 0 ? (tokens * 1000) / decodeMs : undefined,
+    },
     requests: getModelRequests(names, 20),
     keyBreakdown: modelKeyBreakdown(recent),
   }

@@ -29,6 +29,7 @@ describe('usageFromJsonBody', () => {
     expect(usageFromJsonBody(nativeInfillResponse)).toEqual({
       model: null,
       promptTokens: 775,
+      freshPromptTokens: 775,
       completionTokens: 1,
       totalTokens: 776,
       cacheCreationTokens: null,
@@ -131,6 +132,7 @@ describe('SseUsageScanner', () => {
     expect(scanner.done(110)).toEqual({
       model: null,
       promptTokens: 775,
+      freshPromptTokens: 775,
       completionTokens: 1,
       totalTokens: 776,
       cacheCreationTokens: null,
@@ -175,4 +177,53 @@ describe('SseUsageScanner', () => {
 
     expect(scanner.done(110).streamCloseMs).toBe(10)
   })
+})
+
+it('counts fresh plus reused input once for timing-only infill arrays', () => {
+  const result = usageFromJsonBody(
+    JSON.stringify([
+      {
+        'timings/prompt_n': 10,
+        'timings/cache_n': 90,
+        'timings/predicted_n': 3,
+        'timings/draft_n': 8,
+        'timings/draft_n_accepted': 2,
+      },
+    ]),
+  )
+  expect(result).toMatchObject({
+    promptTokens: 100,
+    completionTokens: 3,
+    totalTokens: 103,
+    freshPromptTokens: 10,
+    reusedPromptTokens: 90,
+    draftTokens: 8,
+    acceptedDraftTokens: 2,
+  })
+})
+
+it('preserves explicit provider usage across cumulative, partial and split timings events', () => {
+  const scanner = new SseUsageScanner()
+  scanner.feed('data: {"usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":2}}\n\n', 1)
+  scanner.feed('data: {"timings":{"cache_n":90,"prompt_n":10,"predicted_n":1,"draft_n":4,"draft_n_accepted":1}}\n\n', 2)
+  scanner.feed('data: {"timings":{"draft_n":7,"draft_n_accep', 3)
+  scanner.feed('ted":2,"predicted_n":6}}\n\ndata: [DONE]\n\n', 4)
+  expect(scanner.done()).toMatchObject({
+    promptTokens: 10,
+    cacheReadTokens: 90,
+    completionTokens: 2,
+    totalTokens: 12,
+    freshPromptTokens: 10,
+    reusedPromptTokens: 90,
+    draftTokens: 7,
+    acceptedDraftTokens: 2,
+  })
+})
+
+it('ignores invalid counters and preserves explicit zero', () => {
+  const result = usageFromJsonBody('{"timings":{"prompt_n":-1,"cache_n":0,"draft_n":3.2,"draft_n_accepted":"1"}}')
+  expect(result.reusedPromptTokens).toBe(0)
+  expect(result.freshPromptTokens).toBeUndefined()
+  expect(result.draftTokens).toBeUndefined()
+  expect(result.acceptedDraftTokens).toBeUndefined()
 })

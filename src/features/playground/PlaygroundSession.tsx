@@ -1,6 +1,7 @@
 import { Plus, RotateCcw, Square } from 'lucide-react'
 import { NumberInput } from '../../components/NumberInput'
 import { Tooltip } from '../../components/Tooltip'
+import type { ApiModel } from '../../lib/schemas/model'
 import type { SamplingParams } from '../../lib/schemas/playground'
 import { PlaygroundKVRow } from './PlaygroundKVRow'
 import { PlaygroundReasoning } from './PlaygroundReasoning'
@@ -11,7 +12,7 @@ import { PlaygroundToggle } from './PlaygroundToggle'
 type Props = {
   model: string
   setModel: (v: string) => void
-  models: Array<{ id: string; kind: 'local' | 'peer' | 'selector'; running: boolean; contextLength: number | null }>
+  models: Array<ApiModel>
   systemPrompt: string
   setSystemPrompt: (v: string) => void
   sampling: SamplingParams
@@ -107,9 +108,7 @@ export function PlaygroundSession({
       </PlaygroundSessionSection>
 
       <PlaygroundReasoning
-        model={model}
-        running={activeModel?.running ?? false}
-        supportsMode={activeModel?.kind === 'local'}
+        model={activeModel}
         mode={sampling.reasoningMode}
         effort={sampling.reasoningEffort}
         onChange={setSampling}

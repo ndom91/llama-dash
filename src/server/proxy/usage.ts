@@ -1,4 +1,11 @@
-export type Usage = {
+import {
+  type InferenceCounters,
+  type InferenceTimings,
+  readInferenceTimings,
+  timedPromptTokens,
+} from '../../lib/inference-timings.ts'
+
+export type Usage = InferenceCounters & {
   model: string | null
   promptTokens: number | null
   completionTokens: number | null
@@ -43,16 +50,6 @@ const pickModel = (body: RawJson): string | null => {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-function pickTimings(body: RawJson): Pick<Usage, 'prefillMs' | 'decodeMs'> {
-  const timings = asRecord(body.timings)
-  const prompt = num(timings?.prompt_ms) ?? num(body['timings/prompt_ms'])
-  const decode = num(timings?.predicted_ms) ?? num(body['timings/predicted_ms'])
-  return {
-    ...(prompt != null && prompt >= 0 ? { prefillMs: prompt } : {}),
-    ...(decode != null && decode >= 0 ? { decodeMs: decode } : {}),
-  }
-}
-
 const readUsageRecord = (rec: RawJson): Partial<Usage> => {
   const inputTokenDetails = asRecord(rec.input_tokens_details) ?? asRecord(rec.prompt_tokens_details)
   const cachedTokens = num(inputTokenDetails?.cached_tokens) ?? num(rec.cached_tokens)
@@ -82,42 +79,40 @@ const pickUsage = (body: RawJson): Partial<Usage> => {
     const ru = asRecord(response.usage)
     if (ru) return readUsageRecord(ru)
   }
-  const t = asRecord(body.timings)
-  if (t) {
-    return {
-      promptTokens: num(t.prompt_n),
-      completionTokens: num(t.predicted_n),
-    }
-  }
-  if ('timings/prompt_n' in body || 'timings/predicted_n' in body) {
-    return {
-      promptTokens: num(body['timings/prompt_n']),
-      completionTokens: num(body['timings/predicted_n']),
-    }
-  }
   return {}
+}
+
+// Usage is authoritative even when a later SSE event only contains timings.
+// llama-server prompt_n counts fresh tokens. Providers differ on cache billing.
+function finishUsage(usage: Usage, timings: InferenceTimings): Usage {
+  const { predictedTokens, ...counters } = timings
+  const promptTokens = usage.promptTokens ?? timedPromptTokens(timings) ?? null
+  const completionTokens = usage.completionTokens ?? predictedTokens ?? null
+  const totalTokens =
+    usage.totalTokens ?? (promptTokens != null && completionTokens != null ? promptTokens + completionTokens : null)
+  return { ...usage, ...counters, promptTokens, completionTokens, totalTokens }
 }
 
 export function usageFromJsonBody(text: string): Usage {
   const out = emptyUsage()
+  const timings: InferenceTimings = {}
   try {
-    const body = JSON.parse(text) as RawJson
+    const parsed = JSON.parse(text)
+    const body = Array.isArray(parsed) ? parsed.at(-1) : parsed
     out.model = pickModel(body)
     Object.assign(out, pickUsage(body))
-    Object.assign(out, pickTimings(body))
-    if (out.totalTokens == null && out.promptTokens != null && out.completionTokens != null) {
-      out.totalTokens = out.promptTokens + out.completionTokens
-    }
+    readInferenceTimings(body, timings)
   } catch {
     // non-JSON or truncated body — leave usage null
   }
-  return out
+  return finishUsage(out, timings)
 }
 
 /** Accumulates SSE chunks and pulls `model` / `usage` out of the stream. */
 export class SseUsageScanner {
   private buf = ''
   private usage: Usage = emptyUsage()
+  private timings: InferenceTimings = {}
   private doneAtMs: number | null = null
   private firstOutputAt: number | null = null
   private lastOutputAt: number | null = null
@@ -147,7 +142,7 @@ export class SseUsageScanner {
       this.buf = ''
     }
     return {
-      ...this.usage,
+      ...finishUsage(this.usage, this.timings),
       streamCloseMs: this.doneAtMs != null && closeAtMs != null ? Math.max(0, closeAtMs - this.doneAtMs) : null,
       ...(this.firstOutputAt != null && this.startedAt != null
         ? {
@@ -168,7 +163,8 @@ export class SseUsageScanner {
         continue
       }
       try {
-        const body = JSON.parse(payload) as RawJson
+        const parsed = JSON.parse(payload)
+        const body = Array.isArray(parsed) ? parsed.at(-1) : parsed
         if (hasOutputDelta(body)) {
           this.firstOutputAt ??= at
           this.lastOutputAt = at
@@ -176,7 +172,7 @@ export class SseUsageScanner {
         const model = pickModel(body)
         if (model && !this.usage.model) this.usage.model = model
         const u = pickUsage(body)
-        Object.assign(this.usage, pickTimings(body))
+        readInferenceTimings(body, this.timings)
         if (u.promptTokens != null) this.usage.promptTokens = u.promptTokens
         if (u.completionTokens != null) this.usage.completionTokens = u.completionTokens
         if (u.totalTokens != null) this.usage.totalTokens = u.totalTokens
@@ -195,9 +191,6 @@ export class SseUsageScanner {
       } catch {
         // ignore malformed chunks
       }
-    }
-    if (this.usage.totalTokens == null && this.usage.promptTokens != null && this.usage.completionTokens != null) {
-      this.usage.totalTokens = this.usage.promptTokens + this.usage.completionTokens
     }
   }
 }

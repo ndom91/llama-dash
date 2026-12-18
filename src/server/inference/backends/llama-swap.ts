@@ -49,6 +49,7 @@ function pickLlamaSwapModelCapabilities(model: OpenAiModel): BackendModelCapabil
     outputModalities,
     flags,
     supportedParameters: model.supported_parameters ?? [],
+    reasoningEffortLevels: model.reasoning?.supported_efforts ?? model.meta?.llamaswap?.reasoning?.efforts,
   }
 }
 

@@ -88,14 +88,14 @@ export const modelRoutes: Route[] = [
     method: 'GET',
     pattern: /^\/api\/models\/([^/]+)\/reasoning-effort$/,
     handler: async (_request, match) => {
-      if (!inferenceBackend.reasoningEffortLevels) return json(200, { levels: null })
       const id = decodeURIComponent(match[1])
-      const running = (await inferenceBackend.listRunning?.()) ?? []
-      // Asking a stopped model would load it, so its levels stay unknown until it runs.
-      if (!running.some((model) => model.model === id && model.state === 'ready')) {
-        return json(200, { levels: null })
-      }
       try {
+        const model = (await inferenceBackend.listModels()).find((m) => m.id === id)
+        const levels = model?.capabilities.reasoningEffortLevels
+        if (levels?.length) return json(200, { levels })
+        if (model?.kind !== 'local' || !inferenceBackend.reasoningEffortLevels) return json(200, { levels: null })
+        const running = await inferenceBackend.listRunning?.()
+        if (!running?.some((m) => m.model === id && m.state === 'ready')) return json(200, { levels: null })
         return json(200, { levels: await inferenceBackend.reasoningEffortLevels(id) })
       } catch {
         return json(200, { levels: null })

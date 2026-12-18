@@ -67,3 +67,28 @@ Individual estimates can be inaccurate, especially for media and tool schemas.
   up to 512 KiB per session response or selected response, 32 KiB per
   neighboring key error and 10 MiB of the selected prompt for tool share.
   A missing capture falls back to available metadata.
+
+## Inference efficiency
+
+Request details and Playground → Timing display the counters llama-server
+reports in `timings`. Cache reuse is `cache_n / (cache_n + prompt_n)`. The
+first count is reused input and the second is fresh prefill work. Draft
+acceptance is `draft_n_accepted / draft_n`. A high acceptance rate alone
+doesn't prove a speedup. Compare decode speed on similar workloads with
+and without speculative decoding.
+
+Model details use successful, uninterrupted requests from the last 30 minutes.
+Each ratio uses summed counts from requests reporting both fields. An absent
+counter, a zero denominator or more acceptances than proposals gives no ratio.
+Zero hits or zero acceptances with a positive denominator display as 0%.
+Decode speed divides total output tokens by total reported decode seconds for
+calls with both values. The existing average tok/s includes the full request
+duration, including load and prefill.
+
+Migration 0060 adds nullable counters to new request logs. No historical
+payload scan is performed. The counters survive disabled body capture and
+payload eviction. SSE snapshots replace earlier readings field by field.
+Non-streaming proxy extraction uses the existing 256 KiB JSON scan limit.
+Provider usage and billing cache counts take precedence. When usage omits
+a prompt count, llama-dash sums fresh and reused tokens if both are known.
+Draft proposals never count toward output usage.

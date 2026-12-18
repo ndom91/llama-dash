@@ -1,3 +1,5 @@
+import { inferenceEfficiency, type InferenceTimings, timedPromptTokens } from './inference-timings'
+import type { InferenceEfficiency } from './schemas/inference-efficiency'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, MessageMetrics } from './schemas/playground'
 import { type StreamEvent, streamChatCompletion } from './stream-chat'
@@ -10,6 +12,7 @@ export type InspectorState = {
   lastRequestUrl: string | null
   lastResponseText: string
   lastMetrics: MessageMetrics
+  efficiency?: InferenceEfficiency
   events: Array<InspectorEvent>
   timing: InspectorTiming
 }
@@ -109,9 +112,8 @@ export function usePlaygroundChat() {
         firstContentAt: 0,
         doneAt: 0,
         closeAt: 0,
-        promptMs: 0,
-        predictedMs: 0,
       }
+      const upstream: InferenceTimings = {}
       const events: Array<InspectorEvent> = []
       const usage: { prompt?: number; completion?: number } = {}
 
@@ -129,15 +131,16 @@ export function usePlaygroundChat() {
         const ttftMs = timings.firstContentAt ? timings.firstContentAt - timings.requestAt : undefined
         const totalMs = timings.doneAt ? timings.doneAt - timings.requestAt : undefined
         const decodeMs =
-          timings.predictedMs ||
+          upstream.decodeMs ??
           (timings.doneAt && timings.firstContentAt ? timings.doneAt - timings.firstContentAt : undefined)
-        const streamCloseMs = closeAt && timings.doneAt ? Math.max(0, closeAt - timings.doneAt) : undefined
-        const tokOut = usage.completion
+        const streamCloseMs =
+          sampling.stream && closeAt && timings.doneAt ? Math.max(0, closeAt - timings.doneAt) : undefined
+        const tokOut = usage.completion ?? upstream.predictedTokens
         const tokPerSec = tokOut != null && decodeMs ? (tokOut / decodeMs) * 1000 : undefined
         const metrics: MessageMetrics = {
           ttftMs,
           totalMs,
-          tokIn: usage.prompt ?? estimatedPromptTokens,
+          tokIn: usage.prompt ?? timedPromptTokens(upstream) ?? estimatedPromptTokens,
           tokOut,
           tokPerSec,
         }
@@ -148,10 +151,11 @@ export function usePlaygroundChat() {
           ...prev,
           lastResponseText: assistantMsg.content,
           lastMetrics: metrics,
+          efficiency: inferenceEfficiency([upstream]),
           timing: {
             queueMs: null,
             swapMs: null,
-            prefillMs: timings.promptMs || ttftMs || null,
+            prefillMs: upstream.prefillMs ?? ttftMs ?? null,
             decodeMs: decodeMs ?? null,
             streamCloseMs: streamCloseMs ?? prev.timing.streamCloseMs,
           },
@@ -168,6 +172,7 @@ export function usePlaygroundChat() {
           messages: apiMsgs,
           model,
           sampling,
+          reasoningEffortLevels: activeModel?.capabilities.reasoningEffortLevels,
           includeTimings,
           signal: abort.signal,
           apiKey: requestApiKey ?? undefined,
@@ -181,6 +186,7 @@ export function usePlaygroundChat() {
                   lastRequestUrl: ev.url,
                   lastResponseText: '',
                   lastMetrics: {},
+                  efficiency: undefined,
                   events: [],
                   timing: { queueMs: null, swapMs: null, prefillMs: null, decodeMs: null, streamCloseMs: null },
                 }))
@@ -203,8 +209,7 @@ export function usePlaygroundChat() {
                 if (ev.completionTokens != null) usage.completion = ev.completionTokens
                 break
               case 'timings':
-                if (ev.promptMs != null) timings.promptMs = ev.promptMs
-                if (ev.predictedMs != null) timings.predictedMs = ev.predictedMs
+                Object.assign(upstream, ev.timings)
                 break
               case 'done':
                 timings.doneAt = ev.at
@@ -213,7 +218,7 @@ export function usePlaygroundChat() {
                   finalized = true
                   pushEvent(
                     'RES',
-                    `200 OK · ${usage.completion ?? '?'} tok · ${timings.doneAt && timings.requestAt ? `${((timings.doneAt - timings.requestAt) / 1000).toFixed(2)}s` : '—'}`,
+                    `200 OK · ${usage.completion ?? upstream.predictedTokens ?? '?'} tok · ${timings.doneAt && timings.requestAt ? `${((timings.doneAt - timings.requestAt) / 1000).toFixed(2)}s` : '—'}`,
                   )
                   applyFinalMetrics()
                   if (isCurrentRun()) setIsStreaming(false)

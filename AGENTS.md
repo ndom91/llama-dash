@@ -79,6 +79,7 @@ src/
     LogFilterSidebar.tsx, LogFilterField.tsx, LogHeader.tsx · shared Requests and Network filters, search shortcut and log header
     Sidebar.tsx             · nav + `g`-leader shortcuts + VRAM-resident readout in footer
     Sparkline.tsx           · SVG sparkline with above-line glow; dim hairline when no activity
+    EfficiencyMetrics.tsx   · prompt cache reuse, draft acceptance, optional decode speed
     DurationBar.tsx         · inline latency bar for request tables
     StatusDot.tsx           · animated status indicator (ok/warn/err/idle)
     StatusCell.tsx          · status code + stream badge
@@ -98,6 +99,7 @@ src/
     query-keys.ts         — dependency-light shared query keys and cache prefixes
     query-client.ts       — per-root QueryClient factory and payload retention policy wiring
     network-cache-updates.ts — merges completed tunnels into active filtered pages and rebuilds ULID cursors
+    inference-timings.ts  — shared llama-server timing counters and token-weighted efficiency for request details, models and Playground
     request-diagnosis.ts  — pure context-window and cold-start diagnoses shared with the admin context read
     request-query-data.ts — schema-derived request-list pagination types and page size
     request-filters.ts    — shared request filter types, key conventions, and live-row matching
@@ -160,7 +162,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 - `src/server/model-watcher.ts` — polls the inference backend running-model capability every 15s, diffs state, writes load/unload events to `model_events` table, and publishes model-change events. A lone load schedules a footprint measurement (`model-footprints.ts`). Each poll also records weights size, parameter count, and quantization once per residency for ready models (`model-specs.ts`), read from llama-server's own `/v1/models` `meta` via `/upstream/<id>/`. Only running models are queried, because that path starts a stopped model. The size covers the main GGUF only, not `--mmproj`.
 - `src/server/system-telemetry.ts` — every 10s, records GPU values from the GPU poller plus inference-host CPU/RAM/swap/load from the backend `hostPerformance()` capability (llama-swap `/api/performance`, falling back to local counters) into a 24h columnar `Float32Array` ring (~0.5 MB, reset on restart). On startup it backfills CPU/RAM from llama-swap's own 1h buffer. Each tick evaluates threshold crossings and publishes a `system.telemetry` SSE event.
 - `src/server/inference/*` — selected inference backend facade plus backend-specific adapters and hints.
-- `src/server/llama-swap/client.ts` — typed client over llama-swap's HTTP API, including v229 `/v1/models` capability metadata and v247 inference-host hardware snapshots.
+- `src/server/llama-swap/client.ts` — typed client over llama-swap's HTTP API, including v284 `/v1/models` reasoning levels and inference-host hardware telemetry.
 - `src/server/db/*` — Drizzle schema, SQLite initialization, and request/model-event indexes for common dashboard query paths. Migrations run at server startup; `pnpm db:migrate` remains available for manual operation.
   The request class/ID index supports adjacent inference-request navigation without sorting the request log.
   A contentless FTS5 trigram index selects request metadata search candidates. Always verify literal matches and include Unicode candidates.
@@ -215,6 +217,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
    and complete bounded non-streaming JSON responses and stored separately from
    captured bodies. Legacy rows fall back to parsing retained response bodies.
    Non-streaming JSON exceeding the 256 KiB scan limit cannot supply timings.
+   Migration 0060 stores fresh and reused prompt tokens plus proposed and accepted
+   draft tokens separately from provider billing fields. Merge cumulative timings
+   by latest valid field, preserve explicit usage and compute ratios from paired totals.
    Streaming inference requests also store proxy-observed time to first meaningful
    output and the span between first and last output deltas as nullable integers,
    independent of body capture. These are not upstream prefill/decode timings.
@@ -229,11 +234,11 @@ paths (proxy will grow middleware; admin will grow CRUD).
 5. Admin API:
    Dashboard auth, when enabled, gates all `/api/*` routes below except `/api/auth/*`, `/api/login-meta`, and `/api/gpu` (public so Home Assistant can poll it).
    `/api/auth/*` is handled by Better Auth for first-user signup, username/password and passkey sign-in, session lookup, and sign-out.
-    - `/api/models` — list models (merged with running state, peer info, and local `cmd` sampling defaults)
-   - `/api/models/:id` — model detail (stats, events, recent requests, config snippet, key breakdown, last recorded weights specs)
+    - `/api/models` — list models (merged with running state, peer info, advertised `capabilities.reasoningEffortLevels`, and local `cmd` sampling defaults)
+   - `/api/models/:id` — model detail (stats, events, recent requests, config snippet, key breakdown, last recorded weights specs, 30m cache reuse, draft acceptance and decode speed)
    - `/api/models/:id/load`, `/api/models/:id/unload`, `/api/models/unload`
    - `/api/models/pause`, `/api/models/resume` — llama-swap v268+ pause (unload all, reject inference); state follows llama-swap's `/api/events` `pauseChanged` messages and is reported as `paused` on `/api/health`
-   - `/api/models/:id/reasoning-effort` — llama-server `/props` reasoning effort levels; `null` unless the model is running, so it never triggers a load
+   - `/api/models/:id/reasoning-effort` — catalog levels first, then `/props?model=…&autoload=false` for ready local models only. Returns `null` if unknown.
    - `/api/requests` — cursor-paginated list with server-side filters, global sorting with sort-value/ID cursors, URL-backed timeframe presets and fixed local-time custom ranges, and matching MCP hidden count (omitted when skipped); `/api/requests/filter-options` supplies model, key, host, and system-key choices; `/api/requests/filter-counts` returns per-option request counts for the current time range. Model, key, host, and routing filters take inclusions as `name` and exclusions as `name_not`; a lone empty `name` selects nothing
    - `/api/requests/count` — separate count of all matches for the active filters/timeframe, excluding pagination and sorting
    - `/api/requests/stats` — req/s, tok/s, p50, error rate + sparklines
@@ -241,7 +246,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/requests/:id/session` — ordered transcript pages with a composite cursor and optional older context. Clients follow nextCursor even when a page has fewer than 20 rows.
    - `/api/requests/:id/session/export?format=jsonl|md` — chronological, no-store attachment. Downloads stream one request at a time from bounded session pages. Incomplete JSONL rows have optional `captureWarnings` keyed by requestBody and responseBody.
    - `/api/requests/:id/context` — no-store diagnosis, lifecycle, session/key neighbors, observed swap and same-client network activity. See [timing coverage](./docs/2026_12_18_request_context.md).
-   - `/api/requests/:id/metadata`, `/api/requests/:id/payloads` — independently loaded detail metadata (with adjacent navigation) and captured headers/bodies; metadata excludes payload columns at the SQL level. There is no bare `/api/requests/:id` route.
+   - `/api/requests/:id/metadata`, `/api/requests/:id/payloads` — independently loaded detail metadata (with adjacent navigation) and captured headers/bodies; metadata includes optional efficiency counters and excludes payload columns at the SQL level. There is no bare `/api/requests/:id` route.
    - `/api/usage?days=1|7|30|90` — rolling 24-hour usage or the last N UTC days vs the preceding window, with totals, per-day series, and configured breakdowns
    - `/api/usage/summary` — generated-token totals for rolling 24h/today/7d/30d with comparison windows and sparkline series
    - `/api/health` — upstream reachability, version, latency
@@ -296,7 +301,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     image generation with a size chip and a bottom-anchored feed; transcription with lang/output chips,
     a drop-anywhere file slot and microphone recording; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
      config-derived sampling defaults and one Reasoning select for mode and effort on local chat models;
-     effort levels are available when the running model reports them. The timing sidebar shows TTFT, prefill,
+     model detail and Playground prefer advertised efforts even for stopped models and peers. The timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit
     validate action plus pre-save schema validation, Settings (appearance controls
     and global proxy/privacy/retention defaults), API Keys (list with last use +
@@ -707,10 +712,10 @@ sort lexicographically by creation time).
 - `GET /upstream/:model_id/*` — proxy directly to a specific llama-server (useful for `/metrics`)
 - `GET /logs/stream`, `/logs/stream/proxy`, `/logs/stream/upstream`, `/logs/stream/{model_id}` — SSE log streams
 - `GET /health`
-- `GET /upstream/:model_id/props` — only for running models; read for `chat_template_caps.reasoning_effort_levels`
+- `GET /props?model=…&autoload=false` — read `chat_template_caps.reasoning_effort_levels` only for ready local models without catalog levels
 - `POST /api/models/pause`, `POST /api/models/resume`, `GET /api/events` (`pauseChanged`) — inference pause (v268+)
 - `/v1/realtime` — WebSocket; llama-swap routes by `?model=` or the first `session.update` (v270+)
-- `GET /v1/models` — OpenAI-format list including peers and v229 capability metadata
+- `GET /v1/models` — OpenAI-format list including peers, capability metadata and v284 reasoning efforts
 - Hot reload: editing `config.yaml` when llama-swap runs with `-watch-config` triggers the stat-poll watcher; SIGHUP reload is also supported by llama-swap.
 
 **CLI flags**: `-config <path>`, `-listen <addr>` (default `:8080`), `-watch-config`, `-tls-cert-file`, `-tls-key-file`, `-version`.

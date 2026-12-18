@@ -108,6 +108,7 @@ export function requestContextSnapshot(id: string, networkEnabled: boolean) {
       clientHost: r.clientHost,
       requestClass: r.requestClass,
       cacheReadTokens: r.cacheReadTokens,
+      freshPromptTokens: r.freshPromptTokens,
       prefillMs: r.prefillMs,
       decodeMs: r.decodeMs,
       streamCloseMs: r.streamCloseMs,

@@ -33,7 +33,7 @@ export const qk = {
   requestContext: (id: string) => ['request-payloads', 'rail', id] as const,
   requestPayloads: (id: string) => ['request-payloads', id] as const,
   modelDetail: (id: string) => ['models', id] as const,
-  modelReasoningEffort: (id: string, running: boolean) => ['models', id, 'reasoning-effort', running] as const,
+  modelReasoningEffort: (id: string) => ['models', id, 'reasoning-effort'] as const,
   keys: ['keys'] as const,
   keyDetail: (id: string) => ['keys', id] as const,
   routingRules: ['routing-rules'] as const,

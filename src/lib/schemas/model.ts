@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { InferenceEfficiencySchema } from './inference-efficiency.ts'
 import { SamplingDefaultsSchema } from './playground'
 import { ApiRequestSchema } from './request'
 
@@ -7,6 +8,7 @@ export const ApiModelCapabilitiesSchema = v.object({
   outputModalities: v.array(v.string()),
   flags: v.array(v.string()),
   supportedParameters: v.array(v.string()),
+  reasoningEffortLevels: v.optional(v.array(v.string())),
 })
 
 export type ApiModelCapabilities = v.InferOutput<typeof ApiModelCapabilitiesSchema>
@@ -87,6 +89,8 @@ export const ModelStatsSchema = v.object({
   errorRate: v.number(),
   avgDurationMs: v.number(),
   avgTokPerSec: v.number(),
+  efficiency: v.optional(InferenceEfficiencySchema),
+  decodeTokPerSec: v.optional(v.number()),
   totalPromptTokens: v.number(),
   totalCompletionTokens: v.number(),
   sparklines: v.object({
@@ -131,5 +135,5 @@ export const ModelDetailResponseSchema = v.object({
 
 export type ApiModelDetail = v.InferOutput<typeof ModelDetailResponseSchema>
 
-/** Levels the model's chat template accepts. Null until the model is running. */
+/** Advertised or observed effort levels. Null when unknown. */
 export const ModelReasoningEffortSchema = v.object({ levels: v.nullable(v.array(v.string())) })

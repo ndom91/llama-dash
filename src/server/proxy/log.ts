@@ -1,3 +1,4 @@
+import type { InferenceCounters } from '../../lib/inference-timings.ts'
 import { getTableColumns, type Placeholder, sql } from 'drizzle-orm'
 import { ulid } from 'ulidx'
 import { getApiKeyName } from '../admin/api-keys.ts'
@@ -26,7 +27,7 @@ let droppedLogs = 0
 let queuedBytes = 0
 let droppedPayloads = 0
 
-export type RequestLogInput = {
+export type RequestLogInput = InferenceCounters & {
   startedAt: number
   durationMs: number
   requestClass: 'inference' | 'mcp_relay'
@@ -202,6 +203,10 @@ function prepareLog(row: RequestLogInput, maxBytes: number | null, persistMcp: b
     proxyTimingJson: row.proxyTimingJson ?? null,
     prefillMs: row.prefillMs ?? null,
     decodeMs: row.decodeMs ?? null,
+    freshPromptTokens: row.freshPromptTokens ?? null,
+    reusedPromptTokens: row.reusedPromptTokens ?? null,
+    draftTokens: row.draftTokens ?? null,
+    acceptedDraftTokens: row.acceptedDraftTokens ?? null,
     firstOutputMs: row.firstOutputMs ?? null,
     outputSpanMs: row.outputSpanMs ?? null,
     credentialInjectionJson: row.credentialInjectionJson ?? null,

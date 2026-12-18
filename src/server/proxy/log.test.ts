@@ -21,6 +21,7 @@ vi.mock('../db/index.ts', async () => {
 })
 
 import { eq, getTableColumns } from 'drizzle-orm'
+import { getRequestMetadataById } from '../admin/requests'
 import { subscribeAdminEvents } from '../admin/events'
 import { db, schema, sqliteDb } from '../db/index'
 import { getRequestStats, seedRequestStats } from '../request-stats'
@@ -309,6 +310,10 @@ describe('request log queue', () => {
       row({
         prefillMs: 2307.982,
         decodeMs: 1847.728,
+        freshPromptTokens: 100,
+        reusedPromptTokens: 300,
+        draftTokens: 16,
+        acceptedDraftTokens: 0,
         firstOutputMs: 300,
         outputSpanMs: 500,
         responseBody: '{"private":true}',
@@ -319,11 +324,19 @@ describe('request log queue', () => {
       expect.objectContaining({
         prefillMs: 2307.982,
         decodeMs: 1847.728,
+        freshPromptTokens: 100,
+        reusedPromptTokens: 300,
+        draftTokens: 16,
+        acceptedDraftTokens: 0,
         firstOutputMs: 300,
         outputSpanMs: 500,
         responseBody: null,
       }),
     )
+    expect(getRequestMetadataById(persisted()[0].id)?.efficiency).toEqual({
+      cache: { fresh: 100, reused: 300 },
+      draft: { proposed: 16, accepted: 0 },
+    })
     expect(storeRecentBodies).not.toHaveBeenCalled()
   })
 

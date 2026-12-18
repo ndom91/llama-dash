@@ -46,10 +46,16 @@ so the proxy can read it. Proxied 503s while paused are logged with an
 
 ## Reasoning effort levels
 
-llama-server reports `chat_template_caps.reasoning_effort_levels` in `/props`.
-llama-swap v272 does not forward them in `/v1/models`, so llama-dash reads
-`/upstream/<id>/props`. That path starts a stopped model, so the route only
-asks running models and otherwise returns `null`.
+Model details and Playground use the ordered levels in `/v1/models` from
+`reasoning.supported_efforts` or `meta.llamaswap.reasoning.efforts` on v284.
+Configured or previously discovered levels can be available while stopped.
+A newly configured model may need one load before automatic discovery.
+Peer levels come from the catalog only.
+
+When levels are absent (including on v272), llama-dash checks `/running`
+and reads `chat_template_caps.reasoning_effort_levels` from
+`/props?model=<id>&autoload=false` for ready local models only. This also
+guards against a model unloading between those calls.
 
 ## Native speech replaces /v1/audio/llama-tts
 

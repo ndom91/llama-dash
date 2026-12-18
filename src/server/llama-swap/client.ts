@@ -51,11 +51,12 @@ export const llamaSwap = {
   unloadAll: () => callJson('/api/models/unload', v.object({ msg: v.string() }), { method: 'POST' }),
   pause: () => callJson('/api/models/pause', PauseStateSchema, { method: 'POST' }),
   resume: () => callJson('/api/models/resume', PauseStateSchema, { method: 'POST' }),
-  // Only call for running models: /upstream/<id>/ starts a stopped model.
+  // The model can stop between checking /running and reading its template.
   props: (id: string) =>
-    callJson(`/upstream/${encodeURIComponent(id)}/props`, LlamaServerPropsSchema, {
+    callJson(`/props?model=${encodeURIComponent(id)}&autoload=false`, LlamaServerPropsSchema, {
       signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
     }),
+  // Only call for running models: /upstream/<id>/ starts a stopped model.
   upstreamModels: (id: string) =>
     callJson(`/upstream/${encodeURIComponent(id)}/v1/models`, LlamaServerModelsSchema, {
       signal: AbortSignal.timeout(POLL_TIMEOUT_MS),

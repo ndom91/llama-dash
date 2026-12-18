@@ -179,7 +179,7 @@ describe('writeProxyLog', () => {
   })
 
   it('captures complete large streams and extracts final streaming timings', async () => {
-    const stream = `data: ${JSON.stringify({ choices: [{ delta: { content: 'x'.repeat(270_000) } }] })}\n\ndata: ${JSON.stringify({ timings: { prompt_ms: 101.293, predicted_ms: 4780 }, usage: { completion_tokens: 548 } })}\n\ndata: [DONE]\n\n`
+    const stream = `data: ${JSON.stringify({ choices: [{ delta: { content: 'x'.repeat(270_000) } }] })}\n\ndata: ${JSON.stringify({ timings: { prompt_ms: 101.293, predicted_ms: 4780, prompt_n: 25, cache_n: 75, draft_n: 20, draft_n_accepted: 13 }, usage: { completion_tokens: 548 } })}\n\ndata: [DONE]\n\n`
     undiciFetch.mockResolvedValue(new Response(stream, { headers: { 'content-type': 'text/event-stream' } }))
     const response = await forwardUpstreamAndLog({
       upstream: 'http://upstream.test/v1/chat/completions',
@@ -203,6 +203,13 @@ describe('writeProxyLog', () => {
         streamed: true,
         prefillMs: 101.293,
         decodeMs: 4780,
+        freshPromptTokens: 25,
+        reusedPromptTokens: 75,
+        draftTokens: 20,
+        acceptedDraftTokens: 13,
+        promptTokens: 100,
+        completionTokens: 548,
+        totalTokens: 648,
         firstOutputMs: expect.any(Number),
         outputSpanMs: 0,
         responseBody: stream,

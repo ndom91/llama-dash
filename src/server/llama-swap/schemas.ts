@@ -1,5 +1,13 @@
 import * as v from 'valibot'
 
+// Peers and custom metadata can contain unrelated reasoning fields. Ignore
+// incompatible shapes without losing the rest of the model catalog.
+const EffortsSchema = v.pipe(
+  v.array(v.pipe(v.string(), v.trim(), v.nonEmpty())),
+  v.nonEmpty(),
+  v.transform((values) => [...new Set(values)]),
+)
+
 export const OpenAiModelSchema = v.object({
   id: v.string(),
   object: v.literal('model'),
@@ -16,6 +24,7 @@ export const OpenAiModelSchema = v.object({
   ),
   capabilities: v.optional(v.record(v.string(), v.unknown())),
   supported_parameters: v.optional(v.array(v.string())),
+  reasoning: v.fallback(v.optional(v.object({ supported_efforts: EffortsSchema })), undefined),
   context_length: v.optional(v.number()),
   contextLength: v.optional(v.number()),
   n_ctx: v.optional(v.number()),
@@ -33,6 +42,10 @@ export const OpenAiModelSchema = v.object({
         v.object({
           type: v.optional(v.string()),
           peerID: v.optional(v.string()),
+          reasoning: v.fallback(
+            v.optional(v.object({ supported: v.literal(true), efforts: EffortsSchema })),
+            undefined,
+          ),
           strategy: v.optional(v.string()),
           targets: v.optional(v.array(v.string())),
           spillover: v.optional(v.number()),
