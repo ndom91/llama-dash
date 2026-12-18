@@ -1,3 +1,5 @@
+import { type Anatomy, requestAnatomy } from './analyzeRequestAnatomy'
+
 /**
  * Phase timings scraped from the upstream response.
  *
@@ -13,6 +15,7 @@ export type RequestTiming = {
 }
 
 export type RequestPayloadSummary = {
+  anatomy: Anatomy | null
   model: string | null
   messagesCount: number
   toolsCount: number
@@ -20,17 +23,19 @@ export type RequestPayloadSummary = {
   eventsCount: number | null
 }
 
-export function parseRequestPayload(body: string | null): RequestPayloadSummary {
-  const empty: RequestPayloadSummary = { model: null, messagesCount: 0, toolsCount: 0, eventsCount: null }
+export function parseRequestPayload(body: string | null, endpoint = ''): RequestPayloadSummary {
+  const empty: RequestPayloadSummary = {
+    anatomy: null,
+    model: null,
+    messagesCount: 0,
+    toolsCount: 0,
+    eventsCount: null,
+  }
   if (!body) return empty
   try {
-    const parsed = JSON.parse(body) as {
-      model?: string
-      messages?: Array<unknown>
-      tools?: Array<unknown>
-      events?: unknown
-    }
+    const parsed = JSON.parse(body) as Record<string, unknown>
     return {
+      anatomy: requestAnatomy(body, parsed, endpoint),
       model: typeof parsed.model === 'string' ? parsed.model : null,
       messagesCount: Array.isArray(parsed.messages) ? parsed.messages.length : 0,
       toolsCount: Array.isArray(parsed.tools) ? parsed.tools.length : 0,

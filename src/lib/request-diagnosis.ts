@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import { jsonChildren } from './json-source.ts'
 import type { ProxyTiming, RequestDiagnosis } from './schemas/request-context.ts'
 
 type Input = {
@@ -27,37 +28,12 @@ export function upstreamError(body: string | null | undefined) {
   }
 }
 
-// Measure the captured array itself. Re-serializing it changes whitespace
-// and escapes, especially for clients that escape all non-ASCII text.
-function toolArraySource(body: string) {
-  let depth = 0
-  let start = -1
-  for (let i = 0; i < body.length; i++) {
-    const c = body[i]
-    if (c === '"') {
-      const keyStart = i++
-      while (i < body.length && body[i] !== '"') {
-        if (body[i] === '\\') i++
-        i++
-      }
-      if (depth === 1 && body.slice(keyStart, i + 1) === '"tools"') {
-        const match = /^\s*:\s*\[/.exec(body.slice(i + 1))
-        if (match) start = i + match[0].length
-      }
-    } else if (c === '[' || c === '{') depth++
-    else if (c === ']' || c === '}') {
-      depth--
-      if (start >= 0 && depth === 1) return body.slice(start, i + 1)
-    }
-  }
-}
-
 function toolShare(body: string | null | undefined) {
   if (!body) return
   try {
     const tools = JSON.parse(body)?.tools
     if (!Array.isArray(tools) || !tools.length) return
-    const source = toolArraySource(body)
+    const source = new Map(jsonChildren(body)).get('tools')
     if (!source) return
     const encoder = new TextEncoder()
     const share = encoder.encode(source).length / encoder.encode(body).length

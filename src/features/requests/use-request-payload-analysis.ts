@@ -15,10 +15,14 @@ export function useRequestPayloadAnalysis(
   streamCloseMs: number | null,
   persistedPrefillMs: number | null = null,
   persistedDecodeMs: number | null = null,
+  endpoint = '',
 ) {
   const reqHeaders = useMemo(() => parseHeaderMap(payloads?.requestHeaders ?? null), [payloads?.requestHeaders])
   const resHeaders = useMemo(() => parseHeaderMap(payloads?.responseHeaders ?? null), [payloads?.responseHeaders])
-  const requestPayload = useMemo(() => parseRequestPayload(payloads?.requestBody ?? null), [payloads?.requestBody])
+  const requestPayload = useMemo(
+    () => parseRequestPayload(payloads?.requestBody ?? null, endpoint),
+    [payloads?.requestBody, endpoint],
+  )
   const responseAnalysis = useMemo(
     () => analyzeResponse(payloads?.responseBody ?? null, streamed),
     [payloads?.responseBody, streamed],

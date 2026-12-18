@@ -97,6 +97,7 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
     req.streamCloseMs,
     req.prefillMs,
     req.decodeMs,
+    req.endpoint,
   )
   const { reqHeaders, resHeaders, requestPayload, timing } = payloadAnalysis
   const credentialInjection = useMemo(
@@ -547,6 +548,7 @@ export function RequestDetailContent({ req, prevId, nextId, payloads, isMetadata
         <RequestContextRail
           key={req.id}
           req={req}
+          anatomy={payloads.status === 'ready' && req.requestClass === 'inference' ? requestPayload.anatomy : null}
           onDownload={hasCompleteDetail ? () => downloadRequestJsonl({ ...req, ...payloadData }) : undefined}
         />
       </div>

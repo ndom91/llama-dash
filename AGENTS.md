@@ -49,7 +49,7 @@ src/
     models.index.tsx        · /models list + load/unload actions + llama-swap selector routing
     models.$id.tsx          · /models/:id detail (stats, history, config snippet, selector targets)
     requests.index.tsx      · /requests log with filtering, sorting, histogram
-    requests.$id.tsx        · /requests/:id detail view with RequestContextRail
+    requests.$id.tsx        · /requests/:id detail view with RequestContextRail and RequestAnatomy
     network.tsx             · /network agent egress tunnels (list, stats, histogram, `?net=` drawer)
     usage.tsx               · /usage rolling 24-hour or 7/30/90 UTC-day usage and three configurable breakdowns
     keys.index.tsx          · /keys list with last use + create/revoke/delete
@@ -317,6 +317,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
     Request detail metadata and payload state remain separate props; feature-local
     `RequestPayloadsPanel` owns loading/error/ready presentation, with shared memoized
     payload analysis for the panel, metadata rail, curl, and export actions.
+    Request Anatomy below Lifecycle uses that same client-side analysis for
+    complete chat and Responses bodies. It shares the JSON source scanner
+    with tool-share diagnosis and requires no additional API read.
     Browser navigation reuses authenticated shell context for at most 30 seconds
     (never beyond session expiry), with immediate pending feedback on authenticated pathname changes.
     The mounted shell uses the destination route's pending component while root

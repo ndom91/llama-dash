@@ -5,6 +5,9 @@ import { ShimmerText } from '../../components/ShimmerText'
 import { useRequestContext } from '../../lib/queries'
 import type { ApiRequestMetadata } from '../../lib/schemas/request'
 import { ContextSection } from './ContextSection'
+import { RequestAnatomy } from './RequestAnatomy'
+import type { Anatomy } from './analyzeRequestAnatomy'
+import { sessionInputTokens } from './sessionTranscript'
 import { RequestDiagnosisPanel } from './RequestDiagnosisPanel'
 import { RequestLifecycle } from './RequestLifecycle'
 import { RequestContextRows, RequestNetworkRows } from './RequestContextRows'
@@ -12,7 +15,15 @@ import { RequestContextRows, RequestNetworkRows } from './RequestContextRows'
 const button =
   'inline-flex h-[26px] items-center gap-1.5 rounded-[2px] border border-border-strong px-2 text-[11px] hover:bg-surface-3 hover:text-fg disabled:opacity-50'
 
-export function RequestContextRail({ req, onDownload }: { req: ApiRequestMetadata; onDownload?: () => void }) {
+export function RequestContextRail({
+  req,
+  anatomy,
+  onDownload,
+}: {
+  req: ApiRequestMetadata
+  anatomy: Anatomy | null
+  onDownload?: () => void
+}) {
   const { data, error, refetch } = useRequestContext(req.id)
   const { diagnosis, related, swap, network } = data ?? {}
   return (
@@ -39,6 +50,12 @@ export function RequestContextRail({ req, onDownload }: { req: ApiRequestMetadat
             <ShimmerText text="loading context…" />
           )}
         </ContextSection>
+      )}
+      {anatomy && (
+        <RequestAnatomy
+          anatomy={anatomy}
+          promptTokens={diagnosis?.kind === 'exceed_context_size_error' ? diagnosis.prompt : sessionInputTokens(req)}
+        />
       )}
       {related && <RequestContextRows req={req} related={related} />}
       {swap && (

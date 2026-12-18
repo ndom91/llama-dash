@@ -1,6 +1,6 @@
 # Request detail context
 
-`GET /api/requests/:id/context` is an authenticated, no-store read. The rail
+`GET /api/requests/:id/context` is an authenticated, no-store read. The context endpoint
 loads independently of metadata and payloads. Its response contains phase
 durations and offsets, optional diagnosis data, and compact summaries. It
 does not return request bodies, response text, tool arguments, or headers.
@@ -19,6 +19,22 @@ within 60 seconds of the request start appear. The Network link uses
 `client` for the originating address and disables default destination
 exclusions. The upper time bound is exclusive, so it includes one extra
 millisecond to cover exactly +60 seconds.
+
+## Request anatomy
+
+Below Lifecycle, the browser uses the existing payload read to measure
+complete chat and Responses request bodies. Missing, truncated and invalid
+captures have no anatomy section. Sizes use the original UTF-8 JSON, including
+escapes and whitespace. Tools covers the full tools array. System includes
+top-level system blocks or instructions and system or developer messages.
+Messages covers the remaining turns or Responses input items. Params includes
+all remaining fields, outer keys, separators and framing.
+
+The token column apportions reported input tokens by each part's share of
+prompt bytes, excluding params. It includes separately reported Anthropic
+cache tokens and uses the upstream prompt count for context window errors.
+Without a positive count, the estimate assumes four bytes per token.
+Individual estimates can be inaccurate, especially for media and tool schemas.
 
 ## Timing coverage
 
