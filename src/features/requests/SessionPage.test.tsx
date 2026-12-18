@@ -507,3 +507,25 @@ it('puts the back link in the breadcrumb and keeps two header actions', async ()
   view.unmount()
   client.clear()
 })
+
+it('warns about partial captures and refuses to copy when a later input has expired', async () => {
+  const first = await api.getRequestSession('req_1')
+  const client = new QueryClient()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SessionPage id="req_1" />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await view.findByRole('button', { name: 'Export' }))
+  expect(view.getByText('1 input truncated')).toBeTruthy()
+  vi.mocked(api.getRequestSession)
+    .mockResolvedValueOnce({ ...first, nextCursor: 'next' })
+    .mockResolvedValueOnce({
+      ...first,
+      requests: [{ ...first.requests[0], payloads: { requestBody: null, responseBody: null } }],
+    })
+  fireEvent.click(view.getByRole('menuitem', { name: /jsonl to clipboard/i }))
+  expect(await view.findByText(/An input is unavailable/)).toBeTruthy()
+  view.unmount()
+  client.clear()
+})

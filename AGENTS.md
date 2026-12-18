@@ -236,7 +236,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
    - `/api/requests/stats` — req/s, tok/s, p50, error rate + sparklines
    - `/api/requests/histogram` — filtered, timeframe-aware request histogram (at most 240 epoch-aligned buckets; interval selections narrow the table)
    - `/api/requests/:id/session` — ordered transcript pages with a composite cursor and optional older context. Clients follow nextCursor even when a page has fewer than 20 rows.
-   - `/api/requests/:id/session/export?format=jsonl|md` — chronological, no-store attachment. Downloads stream one request at a time from bounded session pages.
+   - `/api/requests/:id/session/export?format=jsonl|md` — chronological, no-store attachment. Downloads stream one request at a time from bounded session pages. Incomplete JSONL rows have optional `captureWarnings` keyed by requestBody and responseBody.
    - `/api/requests/:id/metadata`, `/api/requests/:id/payloads` — independently loaded detail metadata (with adjacent navigation) and captured headers/bodies; metadata excludes payload columns at the SQL level. There is no bare `/api/requests/:id` route.
    - `/api/usage?days=1|7|30|90` — rolling 24-hour usage or the last N UTC days vs the preceding window, with totals, per-day series, and configured breakdowns
    - `/api/usage/summary` — generated-token totals for rolling 24h/today/7d/30d with comparison windows and sparkline series

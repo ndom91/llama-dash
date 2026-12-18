@@ -94,7 +94,8 @@ it('finds retained legacy headers and paginates exact session matches before ret
       .trim()
       .split('\n')
       .map((line) => JSON.parse(line))
-    expect(rows).toEqual([...first.requests, ...second.requests])
+    expect(rows).toMatchObject([...first.requests, ...second.requests])
+    expect(rows[21].captureWarnings).toEqual({ requestBody: 'unavailable', responseBody: 'unavailable' })
 
     sqlite.exec("delete from request_payloads where request_id='req_010'")
     expect((await listRequestSession('req_000'))!.requests.map((row) => row.id)).not.toContain('req_010')

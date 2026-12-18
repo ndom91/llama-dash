@@ -7,7 +7,7 @@ import { Tooltip } from '../../components/Tooltip'
 import { cn } from '../../lib/cn'
 import { formatDuration } from '../../lib/format'
 import { SessionExportMenu } from './SessionExportMenu'
-import type { SessionExportFormat } from './sessionExport'
+import type { SessionExportFormat, SessionCaptureSummary } from './sessionExport'
 
 /** Header width below which the toolbar collapses and the session ID is shortened. */
 const NARROW_PX = 900
@@ -47,7 +47,7 @@ export function SessionHeader({
   end,
   requestCount,
   incomplete,
-  missingBodies,
+  captures,
   busy,
   onDownload,
   onCopyJsonl,
@@ -62,7 +62,7 @@ export function SessionHeader({
   end: number | null
   requestCount: number
   incomplete: boolean
-  missingBodies: number
+  captures: SessionCaptureSummary
   busy: boolean
   onDownload: (format: SessionExportFormat) => void
   onCopyJsonl: () => Promise<boolean>
@@ -146,7 +146,7 @@ export function SessionHeader({
               sessionId={sessionId}
               requestCount={requestCount}
               incomplete={incomplete}
-              missingBodies={missingBodies}
+              captures={captures}
               busy={busy}
               focusRing={focusRing}
               onDownload={onDownload}

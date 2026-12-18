@@ -82,3 +82,28 @@ it('aborts page reads when the download is cancelled or the request disconnects'
   await expect(response.text()).rejects.toMatchObject({ name: 'AbortError' })
   expect(read).toHaveBeenCalledTimes(2)
 })
+
+it('flags missing and truncated captures on later pages without adding synthetic JSONL rows', async () => {
+  const partial = page('b', [], null)
+  partial.requests[0].payloads = { requestBody: null, responseBody: 'partial\r\n...[truncated 123 bytes]' }
+  for (const format of ['jsonl', 'md']) {
+    read.mockResolvedValueOnce(page('a', ['hello'], '1:a')).mockResolvedValueOnce(partial)
+    const text = await (await download(format)).text()
+    if (format === 'jsonl') {
+      const rows = text
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+      expect(rows).toHaveLength(2)
+      expect(rows[0]).not.toHaveProperty('captureWarnings')
+      expect(rows[1]).toMatchObject({
+        id: 'b',
+        captureWarnings: { requestBody: 'unavailable', responseBody: 'truncated' },
+        payloads: partial.requests[0].payloads,
+      })
+    } else {
+      expect(text).toContain('> Input unavailable.')
+      expect(text).toContain('> Response truncated.')
+    }
+  }
+})

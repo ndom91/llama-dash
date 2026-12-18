@@ -1,7 +1,7 @@
 import { Braces, Check, ChevronDown, Copy, Download, FileText } from 'lucide-react'
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { cn } from '../../lib/cn'
-import type { SessionExportFormat } from './sessionExport'
+import type { SessionExportFormat, SessionCaptureSummary } from './sessionExport'
 
 const COPIED_MS = 1200
 
@@ -13,7 +13,6 @@ type Item = {
   label: string
   copiedLabel?: string
   subtitle?: string
-  warning?: boolean
   shortcut?: string
   icon: ReactNode
   disabled?: boolean
@@ -23,7 +22,7 @@ export function SessionExportMenu({
   sessionId,
   requestCount,
   incomplete,
-  missingBodies,
+  captures,
   busy,
   focusRing,
   onDownload,
@@ -32,8 +31,7 @@ export function SessionExportMenu({
   sessionId: string
   requestCount: number
   incomplete: boolean
-  /** Loaded requests whose request body was not captured. */
-  missingBodies: number
+  captures: SessionCaptureSummary
   busy: boolean
   focusRing: string
   onDownload: (format: SessionExportFormat) => void
@@ -52,16 +50,15 @@ export function SessionExportMenu({
   const [copied, setCopied] = useState<ItemId | null>(null)
   const [copying, setCopying] = useState<ItemId | null>(null)
 
-  const rawBlocked = missingBodies > 0
+  const { rawBlocked, warning } = captures
   const items: Item[] = [
     {
       id: 'jsonl',
       group: 'Download',
       label: 'Raw JSONL',
       subtitle: rawBlocked
-        ? `Input capture is off for ${missingBodies} of ${requestCount}${incomplete ? ' loaded' : ''} requests`
+        ? 'Requires captured inputs'
         : `${requestCount}${incomplete ? '+' : ''} ${requestCount === 1 && !incomplete ? 'request' : 'requests'}, as captured`,
-      warning: rawBlocked,
       shortcut: 'j',
       icon: <Braces />,
       disabled: rawBlocked,
@@ -79,6 +76,7 @@ export function SessionExportMenu({
       id: 'copy-jsonl',
       group: 'Copy',
       label: 'JSONL to clipboard',
+      subtitle: 'Up to 4 MiB',
       copiedLabel: 'Copied JSONL',
       icon: <Braces />,
       disabled: rawBlocked,
@@ -202,6 +200,11 @@ export function SessionExportMenu({
           onKeyDown={onMenuKeyDown}
           className="absolute top-full right-0 z-40 mt-2 w-[17rem] overflow-hidden rounded border border-border-strong bg-surface-2 py-1 font-mono text-xs shadow-lg outline-none"
         >
+          {warning ? (
+            <p role="note" className="px-3 py-1.5 text-[11px] leading-snug text-warn">
+              {warning}
+            </p>
+          ) : null}
           {(['Download', 'Copy'] as const).map((group, groupIndex) => (
             // biome-ignore lint/a11y/useSemanticElements: a <fieldset> is not valid inside role="menu"
             <div
@@ -293,11 +296,7 @@ function MenuRow({
         >
           {copied ? item.copiedLabel : item.label}
         </span>
-        {subtitle ? (
-          <span className={cn('block text-[10px] leading-snug', item.warning ? 'text-warn' : 'text-fg-dim')}>
-            {subtitle}
-          </span>
-        ) : null}
+        {subtitle ? <span className="block text-[10px] leading-snug text-fg-dim">{subtitle}</span> : null}
       </span>
       {item.shortcut ? (
         <kbd

@@ -16,7 +16,7 @@ import { SessionMobileDetail, SessionMobileSheet, SessionScrubber, type SessionS
 import { SessionExchangeSkeleton, SessionPagePending } from './SessionPagePending'
 import { SessionSplitTimeline } from './SessionSplitTimeline'
 import { SessionTranscriptView, type TranscriptExchange, type TranscriptFilters } from './SessionTranscriptView'
-import { countMissingBodies, jsonlRow, type SessionExportFormat } from './sessionExport'
+import { sessionCaptureSummary, jsonlRow, type SessionExportFormat } from './sessionExport'
 import {
   type CapturedRequest,
   diffTranscript,
@@ -95,6 +95,8 @@ export function SessionPage({ id }: { id: string }) {
     void query.fetchNextPage()
   }, [id, order, mobile, query.data, query.hasNextPage, query.isFetching, query.fetchNextPage])
   const requests = useMemo(() => query.data?.pages.flatMap((page) => page.requests) ?? [], [query.data])
+  const incomplete = Boolean(query.hasNextPage)
+  const captures = useMemo(() => sessionCaptureSummary(requests, incomplete), [requests, incomplete])
   const boundary = mobile ? query.data?.pages.at(-1)?.olderContext : null
   // A page at its byte limit may have no room for an older context row.
   const needContext = useMemo(
@@ -286,7 +288,6 @@ export function SessionPage({ id }: { id: string }) {
   const client =
     requests.find((r) => r.clientName)?.clientName ??
     (requests.some((r) => /codex/i.test(r.clientUserAgent ?? '')) ? 'codex' : null)
-  const incomplete = Boolean(query.hasNextPage)
   function exportSession(format: SessionExportFormat) {
     setExportError(null)
     const link = document.createElement('a')
@@ -309,6 +310,8 @@ export function SessionPage({ id }: { id: string }) {
         const page = await api.getRequestSession(id, cursor, { signal }, 'asc')
         signal.throwIfAborted()
         for (const row of page.requests) {
+          if (!row.payloads.requestBody)
+            throw new Error('An input is unavailable. Download Markdown to see the retained content.')
           const line = jsonlRow(row)
           remaining -= line.length > remaining ? line.length : encoder.encode(line).length
           if (remaining < 0) {
@@ -346,7 +349,7 @@ export function SessionPage({ id }: { id: string }) {
             end={end}
             requestCount={requests.length}
             incomplete={incomplete}
-            missingBodies={countMissingBodies(requests)}
+            captures={captures}
             busy={exporting}
             onDownload={exportSession}
             onCopyJsonl={copySessionJsonl}
@@ -497,10 +500,15 @@ export function SessionPage({ id }: { id: string }) {
                 onClose={() => updateView({ sheet: undefined }, true)}
                 actions={
                   <div className="flex flex-col gap-1">
+                    {captures.warning ? (
+                      <p role="note" className="text-xs text-warn">
+                        {captures.warning}
+                      </p>
+                    ) : null}
                     <button
                       type="button"
                       className="btn min-h-9"
-                      disabled={exporting}
+                      disabled={exporting || captures.rawBlocked}
                       onClick={() => exportSession('jsonl')}
                     >
                       raw JSONL

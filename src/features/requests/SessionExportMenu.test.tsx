@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { sessionCaptureSummary } from './sessionExport'
 import { SessionExportMenu } from './SessionExportMenu'
 
 const writeText = vi.fn(async (_text: string) => {})
@@ -25,7 +26,7 @@ function setup(props: Partial<React.ComponentProps<typeof SessionExportMenu>> = 
         sessionId="session-1"
         requestCount={11}
         incomplete={false}
-        missingBodies={0}
+        captures={{ rawBlocked: false, warning: '' }}
         busy={false}
         focusRing=""
         onDownload={onDownload}
@@ -85,14 +86,14 @@ it('closes on an outside click', () => {
 })
 
 it('disables raw exports when bodies are missing and skips them with the arrow keys', () => {
-  const { trigger, onDownload } = setup({ missingBodies: 2 })
+  const { trigger, onDownload } = setup({ captures: { rawBlocked: true, warning: '2 inputs unavailable' } })
   fireEvent.click(trigger)
   const raw = screen.getByRole('menuitem', { name: /raw jsonl/i })
   const jsonlCopy = screen.getByRole('menuitem', { name: /jsonl to clipboard/i })
   expect(raw.getAttribute('aria-disabled')).toBe('true')
   expect(jsonlCopy.getAttribute('aria-disabled')).toBe('true')
-  expect(raw.textContent).toContain('Input capture is off for 2 of 11 requests')
-  expect(raw.querySelector('.text-warn')).toBeTruthy()
+  expect(screen.getByRole('note').textContent).toContain('2 inputs unavailable')
+  expect(screen.getByRole('note').classList.contains('text-warn')).toBe(true)
   // First enabled item is Markdown; ArrowDown goes Markdown -> Session ID -> Markdown (wraps past disabled items).
   expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /markdown/i }))
   fireEvent.keyDown(screen.getByRole('menu'), { key: 'ArrowDown' })
@@ -137,4 +138,22 @@ it('shows copied JSONL only after the clipboard write resolves true', async () =
     fireEvent.click(screen.getByRole('menuitem', { name: /jsonl to clipboard/i }))
   })
   expect(screen.getByRole('menuitem', { name: /copied jsonl/i })).toBeTruthy()
+})
+
+it('reports unchecked pages and partial responses while keeping captured input downloadable', () => {
+  const captures = sessionCaptureSummary(
+    [
+      { payloads: { requestBody: '{}', responseBody: 'text\n...[truncated 100 bytes]' } },
+      { payloads: { requestBody: '{}', responseBody: null } },
+    ],
+    true,
+  )
+  const { trigger, onDownload } = setup({ captures, incomplete: true })
+  fireEvent.click(trigger)
+  const warning = screen.getByRole('note').textContent
+  expect(warning).toContain('1 response truncated')
+  expect(warning).toContain('1 response unavailable')
+  expect(warning).toContain('Only loaded requests have been checked')
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'j' })
+  expect(onDownload).toHaveBeenCalledWith('jsonl')
 })
