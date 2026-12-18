@@ -28,6 +28,9 @@ export function useRequestPayloadAnalysis(
     [responseAnalysis],
   )
   const timing = useMemo(() => {
+    if (persistedPrefillMs != null && persistedDecodeMs != null) {
+      return { prefillMs: persistedPrefillMs, decodeMs: persistedDecodeMs, streamCloseMs }
+    }
     const fallback = streamed
       ? analyzeTiming(parsedSse, streamCloseMs)
       : analyzeJsonTiming(payloads?.responseBody ?? null, streamCloseMs)

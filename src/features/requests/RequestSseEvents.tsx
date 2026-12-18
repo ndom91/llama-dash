@@ -3,7 +3,7 @@ import { useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { CopyButton } from '../../components/CopyButton'
 import { useStickyToggle } from '../../lib/use-sticky-toggle'
-import { assembleSseText, type ParsedSseStream, parseSseStream } from './requestDetailUtils'
+import { assembleSseText, type ParsedSseStream, parseSseStream, sseTextLength } from './requestDetailUtils'
 import { RequestSseEvent } from './RequestSseEvent'
 import { RequestTextView } from './RequestTextView'
 import { MAX_TEXT_ROW_CHARS } from './textRows'
@@ -16,8 +16,9 @@ type Props = {
 export function RequestSseEvents({ body, stream }: Props) {
   const parsed = useMemo(() => stream ?? parseSseStream(body), [body, stream])
   const events = parsed.events
-  const assembled = useMemo(() => assembleSseText(parsed), [parsed])
   const [open, toggleOpen] = useStickyToggle('requests-assembled-text-open', false)
+  const assembled = useMemo(() => (open ? assembleSseText(parsed) : null), [open, parsed])
+  const length = useMemo(() => assembled?.length ?? sseTextLength(parsed), [assembled, parsed])
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtualized = events.length > 100
   const virtualizer = useVirtualizer({
@@ -34,7 +35,7 @@ export function RequestSseEvents({ body, stream }: Props) {
   }
   return (
     <div className="flex min-h-[50%] min-w-0 flex-1 flex-col">
-      {assembled ? (
+      {length > 0 ? (
         <div className="t-acc m-2 shrink-0 overflow-hidden rounded-sm border border-border text-xs" data-open={open}>
           <div className="flex w-full items-center bg-surface-0">
             <button
@@ -48,13 +49,17 @@ export function RequestSseEvents({ body, stream }: Props) {
                 <ChevronDown className="size-3 shrink-0" strokeWidth={2} />
               </span>
               <span>assembled text</span>
-              <span className="dim normal-case tracking-normal">{assembled.length.toLocaleString()} chars</span>
+              <span className="dim normal-case tracking-normal">{length.toLocaleString()} chars</span>
             </button>
-            <CopyButton text={assembled} variant="icon" ariaLabel="Copy assembled text" />
+            <CopyButton
+              text={assembled ?? (() => assembleSseText(parsed))}
+              variant="icon"
+              ariaLabel="Copy assembled text"
+            />
           </div>
           <div id="request-sse-assembled" className="t-acc-panel" aria-hidden={!open}>
             <div className="t-acc-panel-inner">
-              {open ? (
+              {assembled ? (
                 <RequestTextView
                   text={assembled}
                   className="max-h-[300px] border-t border-border px-3 py-2.5 text-[11px]"

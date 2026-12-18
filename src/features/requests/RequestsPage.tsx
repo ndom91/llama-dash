@@ -13,6 +13,7 @@ import { isTypingTarget } from '../../lib/is-typing-target'
 import { DEFAULT_REQUEST_TIMEFRAME, type RequestInterval } from '../../lib/request-timeframe'
 import { isLeaderPending } from '../../lib/nav-leader'
 import {
+  requestPayloadsQueryOptions,
   requestQueryOptions,
   useAttributionSettings,
   useRequestFilterCounts,
@@ -271,6 +272,7 @@ export function RequestsPage() {
   const openRequest = useCallback(
     (id: string) => {
       void qc.prefetchQuery(requestQueryOptions(id))
+      void qc.prefetchQuery(requestPayloadsQueryOptions(id))
       void navigate({ to: '/requests/$id', params: { id } })
     },
     [navigate, qc],
@@ -664,7 +666,9 @@ export function RequestsPage() {
                                 onPointerLeave={() => setHoveredRequestId(null)}
                                 onClick={() => openRequest(r.id)}
                                 onKeyDown={(e) => {
-                                  if (e.key === 'Enter') openRequest(r.id)
+                                  if (e.key !== 'Enter') return
+                                  e.preventDefault()
+                                  openRequest(r.id)
                                 }}
                               >
                                 <table className="dtable dtable-virtual">

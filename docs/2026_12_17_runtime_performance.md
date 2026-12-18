@@ -62,6 +62,8 @@ A contentless FTS5 trigram index narrows metadata searches before the existing l
 
 ## Captured payloads
 
+Hover and keyboard selection prefetch only metadata. Clicking a request or pressing Enter starts the payload fetch before navigation. Request detail uses both stored phase timings when available, falling back to the capture for missing measurements. The collapsed stream panel counts characters and assembles the full text only when opened or copied.
+
 Request metadata and optional captures are committed together. The `request_payloads` table holds headers and bodies, with one row per captured request. Body retention deletes the payload row independently. Request deletion cascades to its payload.
 
 The first upgrade indexes retained metadata and moves existing captures into the new table before dropping the old columns. Back up the database before upgrading and allow extra startup time and free disk space for the copy, search index and SQLite write-ahead log. Compaction remains a separate manual operation.

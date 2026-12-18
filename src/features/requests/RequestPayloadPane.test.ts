@@ -2,12 +2,14 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as utils from './requestDetailUtils'
 import { RequestPayloadPane } from './RequestPayloadPane'
 import { RequestSseEvents } from './RequestSseEvents'
 import { RequestTextView } from './RequestTextView'
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   localStorage.clear()
   if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard)
@@ -70,4 +72,26 @@ it('keeps the nested browser headers disclosure independent of the mobile header
   expect(browserHeaders.getAttribute('aria-expanded')).toBe('true')
   fireEvent.click(headers)
   expect(headers.getAttribute('aria-expanded')).toBe('false')
+})
+
+it('counts collapsed text without assembling it until copied or opened', async () => {
+  const assemble = vi.spyOn(utils, 'assembleSseText')
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  const body = 'data: {"choices":[{"delta":{"content":"abc"}}]}\n\ndata: {"choices":[{"delta":{"content":"def"}}]}\n\n'
+  const view = render(createElement(RequestSseEvents, { body }))
+  const toggle = view.getByRole('button', { name: /assembled text.*6 chars/i })
+  expect(assemble).not.toHaveBeenCalled()
+  await act(async () => {
+    fireEvent.click(view.getByRole('button', { name: 'Copy assembled text' }))
+  })
+  expect(writeText).toHaveBeenCalledWith('abcdef')
+  expect(assemble).toHaveBeenCalledOnce()
+  fireEvent.click(toggle)
+  expect(assemble).toHaveBeenCalledTimes(2)
+  expect(view.container.querySelector('#request-sse-assembled')?.textContent).toContain('abcdef')
+  fireEvent.click(toggle)
+  view.rerender(createElement(RequestSseEvents, { body: 'data: [DONE]\n\n' }))
+  expect(view.queryByRole('button', { name: /^assembled text/i })).toBeNull()
+  expect(assemble).toHaveBeenCalledTimes(2)
 })

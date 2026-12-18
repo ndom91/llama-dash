@@ -7,7 +7,7 @@ type CopyButtonVariant = 'text' | 'icon' | 'button'
 type CopyButtonIcon = 'copy' | 'link'
 
 type Props = {
-  text: string
+  text: string | (() => string)
   label?: string
   ariaLabel?: string
   variant?: CopyButtonVariant
@@ -38,7 +38,7 @@ export function CopyButton({
 
   const copy = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (stopPropagation) event.stopPropagation()
-    void copyText(text)
+    void copyText(typeof text === 'function' ? text() : text)
   }
 
   return (

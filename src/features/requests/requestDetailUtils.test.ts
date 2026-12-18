@@ -4,6 +4,7 @@ import {
   analyzeResponse,
   parseRequestPayload,
   assembleSseText,
+  sseTextLength,
   groupHeaders,
   parseSseStream,
 } from './requestDetailUtils'
@@ -65,6 +66,7 @@ describe('assembleSseText', () => {
     )
 
     expect(assembleSseText(stream)).toBe('first part and second part')
+    expect(sseTextLength(stream)).toBe('first part and second part'.length)
   })
 })
 

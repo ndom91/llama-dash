@@ -5,7 +5,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type ApiRequest, api } from './api'
-import { qk, requestQueryOptions, useRequest, useRequestPayloads } from './queries'
+import { qk, requestPayloadsQueryOptions, requestQueryOptions, useRequest, useRequestPayloads } from './queries'
 
 function summary(id: string): ApiRequest {
   return {
@@ -186,13 +186,17 @@ describe('request detail loading', () => {
   it('marks speculative metadata low priority and cancels an abandoned active payload fetch', async () => {
     const { client, wrapper } = setup()
     const metadata = vi.spyOn(api, 'getRequestMetadata').mockResolvedValue(detail('req_priority'))
-    await client.prefetchQuery(requestQueryOptions('req_priority', 'low'))
-    expect(metadata).toHaveBeenCalledWith('req_priority', expect.objectContaining({ priority: 'low' }))
     const payloads = vi.spyOn(api, 'getRequestPayloads').mockReturnValue(new Promise(() => {}))
+    await client.prefetchQuery(requestQueryOptions('req_priority', 'low'))
+    expect(payloads).not.toHaveBeenCalled()
+    expect(metadata).toHaveBeenCalledWith('req_priority', expect.objectContaining({ priority: 'low' }))
+    const prefetch = client.prefetchQuery(requestPayloadsQueryOptions('req_priority'))
     const { unmount } = renderHook(() => useRequestPayloads('req_priority'), { wrapper })
+    expect(payloads).toHaveBeenCalledOnce()
     const signal = payloads.mock.calls[0][1]?.signal
     expect(signal?.aborted).toBe(false)
     unmount()
     expect(signal?.aborted).toBe(true)
+    await prefetch
   })
 })

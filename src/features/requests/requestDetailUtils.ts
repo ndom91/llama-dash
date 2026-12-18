@@ -97,15 +97,19 @@ export function parseSseStream(body: string): ParsedSseStream {
   return { events, latestTimingData, truncationNotice: marker?.[1] ?? null }
 }
 
-// Concatenate the assistant's generated text across an SSE stream so the
-// Response pane can show the assembled completion without the user reading
-// every delta chunk. Handles OpenAI chat-completions and Responses API events,
-// plus Anthropic messages. Tool-arg deltas (input_json_delta) are intentionally
-// skipped — this is the human-readable text, not tool call payloads.
 export function assembleSseText(stream: ParsedSseStream | null): string {
-  if (!stream) return ''
-  let out = ''
-  let completedText = ''
+  return stream ? reduceSseText(stream, '', (text, chunk) => text + chunk) : ''
+}
+
+export function sseTextLength(stream: ParsedSseStream): number {
+  return reduceSseText(stream, 0, (length, chunk) => length + chunk.length)
+}
+
+// The collapsed panel only needs a count. Share delta selection and the
+// completed-output fallback so that its count always matches the copied text.
+function reduceSseText<T>(stream: ParsedSseStream, empty: T, append: (value: T, chunk: string) => T): T {
+  let out = empty
+  let completedText = empty
   for (const e of stream.events) {
     const data = e.parsedData
     if (!data) continue
@@ -114,7 +118,7 @@ export function assembleSseText(stream: ParsedSseStream | null): string {
     if (Array.isArray(choices)) {
       for (const choice of choices) {
         const content = (choice as { delta?: { content?: unknown } })?.delta?.content
-        if (typeof content === 'string') out += content
+        if (typeof content === 'string') out = append(out, content)
       }
       continue
     }
@@ -122,34 +126,38 @@ export function assembleSseText(stream: ParsedSseStream | null): string {
     // terminal event was captured, fall back to its completed output below.
     if ((data as { type?: unknown }).type === 'response.output_text.delta') {
       const delta = (data as { delta?: unknown }).delta
-      if (typeof delta === 'string') out += delta
+      if (typeof delta === 'string') out = append(out, delta)
       continue
     }
-    if ((data as { type?: unknown }).type === 'response.output_text.done') {
+    if (!out && data.type === 'response.output_text.done') {
       const text = (data as { text?: unknown }).text
-      if (typeof text === 'string') completedText += text
+      if (typeof text === 'string') completedText = append(completedText, text)
       continue
     }
-    if ((data as { type?: unknown }).type === 'response.completed') {
+    if (!out && data.type === 'response.completed') {
       const output = (data as { response?: { output?: unknown } }).response?.output
       if (Array.isArray(output)) {
-        const text: Array<string> = []
+        let text = empty
+        let found = false
         for (const item of output) {
           const content = (item as { content?: unknown }).content
           if (!Array.isArray(content)) continue
           for (const part of content) {
             const outputText = part as { type?: unknown; text?: unknown }
-            if (outputText.type === 'output_text' && typeof outputText.text === 'string') text.push(outputText.text)
+            if (outputText.type === 'output_text' && typeof outputText.text === 'string') {
+              text = append(text, outputText.text)
+              found = true
+            }
           }
         }
-        if (text.length > 0) completedText = text.join('')
+        if (found) completedText = text
       }
       continue
     }
     // Anthropic: content_block_delta → delta.text
     if ((data as { type?: unknown }).type === 'content_block_delta') {
       const delta = (data as { delta?: { type?: unknown; text?: unknown } }).delta
-      if (delta?.type === 'text_delta' && typeof delta.text === 'string') out += delta.text
+      if (delta?.type === 'text_delta' && typeof delta.text === 'string') out = append(out, delta.text)
     }
   }
   return out || completedText
