@@ -94,7 +94,9 @@ Existing explicit retention settings survive the upgrade. In **Settings → Logg
 
 Migration 0058 reads retained headers once for inference rows missing session attribution. The legacy lookup expires with the corresponding payload. New requests already store their session ID in metadata. The analytics worker merges the two chronological indexes for each page, with cancellation on disconnect.
 
-Session pages target 4 MiB of decoded capture data, including the optional older context. Estimates include headers and conservatively count full cached bodies in addition to stored data. A larger request or a historical compressed capture with unknown original size travels alone. Mobile can fetch missing context separately. Session pages, mobile tool results and request details share a 16 MiB inactive browser cache budget. Visible transcripts and explicit full-session exports can exceed this budget.
+Session pages target 4 MiB of decoded capture data, including the optional older context. Estimates include headers and conservatively count full cached bodies in addition to stored data. A larger request or a historical compressed capture with unknown original size travels alone. Mobile can fetch missing context separately. Session pages, mobile tool results and request details share a 16 MiB inactive browser cache budget. Visible transcripts can exceed this budget.
+
+Session downloads pull chronological pages as the client reads. Markdown keeps the previous main exchange for transcript diffs across page boundaries. Cancelling a download aborts the pending page read. Clipboard copies stop at 4 MiB of UTF-8 JSONL and never write a partial session.
 
 
 A `requests.pruned` event follows a cleanup that changed request metadata or captures, even when a later batch failed. It identifies up to 512 affected requests. Larger runs and stream reconnects refresh the whole payload cache. Active transcripts that need refreshing restart from the first page. The dashboard cannot revoke data already copied or exported.

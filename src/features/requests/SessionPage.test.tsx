@@ -397,16 +397,7 @@ it('finds an early generated title while retaining newest-first mobile paging', 
   client.clear()
 })
 
-it('exports every page as JSONL rather than only the visible page', async () => {
-  const first = await api.getRequestSession('req_1')
-  const next = { ...first.requests[0], id: 'req_older' }
-  vi.mocked(api.getRequestSession).mockImplementation(async (_id, cursor) =>
-    cursor ? { ...first, requests: [next], nextCursor: null } : { ...first, nextCursor: 'req_1' },
-  )
-  const originalCreate = URL.createObjectURL
-  const originalRevoke = URL.revokeObjectURL
-  URL.createObjectURL = vi.fn(() => 'blob:test')
-  URL.revokeObjectURL = vi.fn()
+it('starts a native download without fetching additional transcript pages', async () => {
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const view = render(
@@ -414,22 +405,47 @@ it('exports every page as JSONL rather than only the visible page', async () => 
       <SessionPage id="req_1" />
     </QueryClientProvider>,
   )
-  fireEvent.click(await view.findByRole('button', { name: 'Export' }))
-  fireEvent.click(view.getByRole('menuitem', { name: /raw jsonl/i }))
-  await waitFor(() => expect(click).toHaveBeenCalled())
-  expect(vi.mocked(api.getRequestSession)).toHaveBeenCalledWith(
-    'req_1',
-    'req_1',
-    expect.objectContaining({ signal: expect.anything() }),
-    'asc',
-  )
-  expect(URL.createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'application/x-ndjson' }))
+  const trigger = await view.findByRole('button', { name: 'Export' })
+  vi.mocked(api.getRequestSession).mockClear()
+  for (const [label, format] of [
+    [/raw jsonl/i, 'jsonl'],
+    [/markdown/i, 'md'],
+  ] as const) {
+    fireEvent.click(trigger)
+    fireEvent.click(view.getByRole('menuitem', { name: label }))
+    expect(click.mock.instances.at(-1)).toMatchObject({
+      pathname: '/api/requests/req_1/session/export',
+      search: `?format=${format}`,
+      download: `llama-dash-session-req_1.${format}`,
+    })
+  }
+  expect(api.getRequestSession).not.toHaveBeenCalled()
   view.unmount()
   client.clear()
   click.mockRestore()
-  URL.createObjectURL = originalCreate
-  URL.revokeObjectURL = originalRevoke
-  vi.mocked(api.getRequestSession).mockReset().mockResolvedValue(first)
+})
+
+it('stops copying at the UTF-8 byte limit before reading another page', async () => {
+  const first = await api.getRequestSession('req_1')
+  const client = new QueryClient()
+  const view = render(
+    <QueryClientProvider client={client}>
+      <SessionPage id="req_1" />
+    </QueryClientProvider>,
+  )
+  fireEvent.click(await view.findByRole('button', { name: 'Export' }))
+  vi.mocked(api.getRequestSession)
+    .mockClear()
+    .mockResolvedValueOnce({
+      ...first,
+      nextCursor: 'more',
+      requests: [{ ...first.requests[0], payloads: { requestBody: '🌍'.repeat(1024 * 1024), responseBody: null } }],
+    })
+  fireEvent.click(view.getByRole('menuitem', { name: /jsonl to clipboard/i }))
+  expect(await view.findByText(/4 MiB clipboard limit/)).toBeTruthy()
+  expect(api.getRequestSession).toHaveBeenCalledTimes(1)
+  view.unmount()
+  client.clear()
 })
 
 it('skips side requests at a mobile page boundary when finding the previous conversation snapshot', async () => {

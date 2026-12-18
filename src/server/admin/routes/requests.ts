@@ -1,10 +1,16 @@
 import { runAnalytics } from '../analytics.ts'
 import { parseRequestSearch } from '../request-search.ts'
 import { getAdjacentIds, getRequestMetadataById, getRequestPayloadsById, getRequestStats } from '../requests.ts'
+import { exportSession } from '../session-export.ts'
 import { listRequestSession } from '../request-session.ts'
 import { clamp, error, json, type Route } from './types.ts'
 
 export const requestRoutes: Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/requests\/([a-zA-Z0-9_]+)\/session\/export$/,
+    handler: exportSession,
+  },
   {
     method: 'GET',
     pattern: /^\/api\/requests\/count$/,

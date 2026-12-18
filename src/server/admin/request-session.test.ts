@@ -87,6 +87,15 @@ it('finds retained legacy headers and paginates exact session matches before ret
       400,
     )
 
+    const path = '/api/requests/req_000/session/export'
+    const download = requestRoutes.find((entry) => entry.pattern.test(path))!
+    const file = await download.handler(new Request(`http://test${path}?format=jsonl`), path.match(download.pattern)!)
+    const rows = (await file.text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    expect(rows).toEqual([...first.requests, ...second.requests])
+
     sqlite.exec("delete from request_payloads where request_id='req_010'")
     expect((await listRequestSession('req_000'))!.requests.map((row) => row.id)).not.toContain('req_010')
     const big = 'x'.repeat(5 * 1024 * 1024)

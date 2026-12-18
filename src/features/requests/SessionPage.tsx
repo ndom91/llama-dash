@@ -16,7 +16,7 @@ import { SessionMobileDetail, SessionMobileSheet, SessionScrubber, type SessionS
 import { SessionExchangeSkeleton, SessionPagePending } from './SessionPagePending'
 import { SessionSplitTimeline } from './SessionSplitTimeline'
 import { SessionTranscriptView, type TranscriptExchange, type TranscriptFilters } from './SessionTranscriptView'
-import { countMissingBodies, formatSessionExport, type SessionExportFormat, sessionExportMime } from './sessionExport'
+import { countMissingBodies, jsonlRow, type SessionExportFormat } from './sessionExport'
 import {
   type CapturedRequest,
   diffTranscript,
@@ -287,13 +287,38 @@ export function SessionPage({ id }: { id: string }) {
     requests.find((r) => r.clientName)?.clientName ??
     (requests.some((r) => /codex/i.test(r.clientUserAgent ?? '')) ? 'codex' : null)
   const incomplete = Boolean(query.hasNextPage)
-  async function runExport(task: (signal: AbortSignal) => Promise<void>): Promise<boolean> {
+  function exportSession(format: SessionExportFormat) {
+    setExportError(null)
+    const link = document.createElement('a')
+    link.href = `/api/requests/${encodeURIComponent(id)}/session/export?format=${format}`
+    link.download = `llama-dash-session-${id}.${format}`
+    link.click()
+  }
+  async function copySessionJsonl(): Promise<boolean> {
     const controller = new AbortController()
     exportController.current = controller
     setExporting(true)
     setExportError(null)
     try {
-      await task(controller.signal)
+      const { signal } = controller
+      const lines: string[] = []
+      const encoder = new TextEncoder()
+      let remaining = 4 * 1024 * 1024
+      let cursor: string | undefined
+      do {
+        const page = await api.getRequestSession(id, cursor, { signal }, 'asc')
+        signal.throwIfAborted()
+        for (const row of page.requests) {
+          const line = jsonlRow(row)
+          remaining -= line.length > remaining ? line.length : encoder.encode(line).length
+          if (remaining < 0) {
+            throw new Error('Session exceeds the 4 MiB clipboard limit. Download JSONL instead.')
+          }
+          lines.push(line)
+        }
+        cursor = page.nextCursor ?? undefined
+      } while (cursor)
+      await navigator.clipboard.writeText(lines.join(''))
       return true
     } catch (error) {
       if (!controller.signal.aborted) setExportError(error instanceof Error ? error.message : 'Export failed')
@@ -301,33 +326,6 @@ export function SessionPage({ id }: { id: string }) {
     } finally {
       setExporting(false)
     }
-  }
-  async function fetchAllRequests(signal: AbortSignal) {
-    const all: CapturedRequest[] = []
-    let cursor: string | undefined
-    do {
-      const page = await api.getRequestSession(id, cursor, { signal }, 'asc')
-      signal.throwIfAborted()
-      all.push(...page.requests)
-      cursor = page.nextCursor ?? undefined
-    } while (cursor)
-    return all
-  }
-  function exportSession(format: SessionExportFormat) {
-    return runExport(async (signal) => {
-      const output = formatSessionExport(format, await fetchAllRequests(signal))
-      const url = URL.createObjectURL(new Blob([output], { type: sessionExportMime[format] }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `llama-dash-session-${id}.${format}`
-      link.click()
-      URL.revokeObjectURL(url)
-    })
-  }
-  function copySessionJsonl() {
-    return runExport(async (signal) => {
-      await navigator.clipboard.writeText(formatSessionExport('jsonl', await fetchAllRequests(signal)))
-    })
   }
   return (
     <div ref={scrollRef} className="content md:overflow-hidden">
@@ -350,7 +348,7 @@ export function SessionPage({ id }: { id: string }) {
             incomplete={incomplete}
             missingBodies={countMissingBodies(requests)}
             busy={exporting}
-            onDownload={(format) => void exportSession(format)}
+            onDownload={exportSession}
             onCopyJsonl={copySessionJsonl}
           />
         ) : (
@@ -503,7 +501,7 @@ export function SessionPage({ id }: { id: string }) {
                       type="button"
                       className="btn min-h-9"
                       disabled={exporting}
-                      onClick={() => void exportSession('jsonl')}
+                      onClick={() => exportSession('jsonl')}
                     >
                       raw JSONL
                     </button>
@@ -511,7 +509,7 @@ export function SessionPage({ id }: { id: string }) {
                       type="button"
                       className="btn min-h-9"
                       disabled={exporting}
-                      onClick={() => void exportSession('md')}
+                      onClick={() => exportSession('md')}
                     >
                       export .md
                     </button>
