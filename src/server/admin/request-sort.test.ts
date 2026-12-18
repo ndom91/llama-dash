@@ -6,13 +6,26 @@ import { createMigratedTestDb, insertTestRequests } from '../db/test-db'
 
 it('paginates every global sort through ties, null tokens, pruning and live arrivals', async () => {
   const sqlite = createMigratedTestDb()
-  const db = drizzle(sqlite, { schema })
+  let plan: string[] = []
+  const db = drizzle(sqlite, {
+    schema,
+    logger: {
+      logQuery(sql, params) {
+        if (!sql.includes('union all')) return
+        plan = sqlite
+          .prepare(`explain query plan ${sql}`)
+          .all(...params)
+          .map((row) => (row as { detail: string }).detail)
+      },
+    },
+  })
   vi.doMock('../db/index.ts', () => ({ db, sqliteDb: sqlite, schema }))
   vi.doMock('./api-keys.ts', () => ({ getApiKeyNameMap: () => new Map(), getApiKeyName: () => null }))
   insertTestRequests(
     sqlite,
     Array.from({ length: 125 }, (_, i) => ({
       id: `req_${String(i).padStart(4, '0')}`,
+      requestClass: i % 4 === 1 ? 'mcp_relay' : 'inference',
       startedAt: 1_800_000 + (i % 7) * 1000,
       durationMs: i % 4,
       statusCode: i % 3 === 0 ? 500 : 200,
@@ -32,23 +45,47 @@ it('paginates every global sort through ties, null tokens, pruning and live arri
     )
     expect((await get(new URLSearchParams({ timeframe: 'custom', from: '20', to: '10' }))).status).toBe(400)
 
-    for (const sortKey of ['startedAt', 'durationMs', 'statusCode', 'totalTokens'] satisfies SortKey[]) {
-      for (const sortDir of ['asc', 'desc'] satisfies SortDir[]) {
-        const sort = { sortKey, sortDir }
-        const expected = [...all].sort((a, b) => compareRequests(a, b, sort))
-        const ids: string[] = []
-        let cursor: string | undefined
-        do {
-          const params = new URLSearchParams({ ...sort, limit: '13', skipMcpCount: 'true' })
-          if (cursor) params.set('cursor', cursor)
-          const response = await get(params)
-          expect(response.status).toBe(200)
-          const page = await response.json()
-          ids.push(...page.requests.map((r: { id: string }) => r.id))
-          cursor = page.nextCursor ?? undefined
-        } while (cursor)
-        expect(ids).toEqual(expected.map((r) => r.id))
+    for (const includeMcp of [false, true]) {
+      const source = includeMcp ? listRecentRequests({ limit: 500, includeMcp }) : all
+      expect(source).toHaveLength(includeMcp ? 125 : 94)
+      for (const sortKey of ['startedAt', 'durationMs', 'statusCode', 'totalTokens'] satisfies SortKey[]) {
+        for (const sortDir of ['asc', 'desc'] satisfies SortDir[]) {
+          const sort = { sortKey, sortDir }
+          const expected = [...source].sort((a, b) => compareRequests(a, b, sort))
+          const ids: string[] = []
+          let cursor: string | undefined
+          do {
+            const params = new URLSearchParams({
+              ...sort,
+              includeMcp: String(includeMcp),
+              limit: '13',
+              skipMcpCount: 'true',
+            })
+            if (cursor) params.set('cursor', cursor)
+            const response = await get(params)
+            expect(response.status).toBe(200)
+            const page = await response.json()
+            ids.push(...page.requests.map((r: { id: string }) => r.id))
+            cursor = page.nextCursor ?? undefined
+          } while (cursor)
+          expect(ids).toEqual(expected.map((r) => r.id))
+        }
       }
+    }
+    for (const [sortKey, index] of [
+      ['durationMs', 'duration'],
+      ['statusCode', 'status'],
+      ['totalTokens', 'tokens'],
+    ] as const) {
+      plan = []
+      const opts = { includeMcp: true, sortKey, limit: 9 }
+      listRecentRequests(opts)
+      expect(plan.filter((step) => step.includes(`idx_requests_class_${index}_id`))).toHaveLength(2)
+      const filtered = listRecentRequests({ ...opts, ...time, status: 'err' })
+      const expected = listRecentRequests({ limit: 500, includeMcp: true, ...time, status: 'err' }).sort((a, b) =>
+        compareRequests(a, b, opts),
+      )
+      expect(filtered).toEqual(expected.slice(0, 9))
     }
     const sort = { sortKey: 'durationMs' as const, sortDir: 'desc' as const }
     const first = listRecentRequests({ ...sort, limit: 10 })

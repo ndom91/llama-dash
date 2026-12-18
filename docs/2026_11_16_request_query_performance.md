@@ -61,11 +61,10 @@ burst of request events, with a 60-second polling fallback.
   skip duplicate host values after ANALYZE on the benchmark database.
 - Aggregate SSE refreshes are coalesced over five seconds. Lists still receive
   matching completed requests directly, and slow polling remains a fallback.
-- The duration sort with MCP included still scans/sorts the combined log.
-  Extra indexes for that optional view are deferred until its scale warrants them.
-- Arbitrary Unicode substring search intentionally retains its existing
-  semantics. A miss scans the log; narrower timeframes reduce that work.
-  FTS/trigram search needs a separate decision about substring and Unicode behavior.
+- December update: mixed MCP and inference numeric sorts now read a limited
+  page per class with the existing indexes, then merge at most two pages.
+  Text searches keep one candidate lookup across both classes. The trigram
+  index narrows candidates before literal verification, including Unicode.
 - The benchmark runs ANALYZE to reflect representative statistics. Production
   results also depend on SQLite's query planner statistics and disk/cache state.
 

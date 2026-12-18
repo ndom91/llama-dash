@@ -27,7 +27,7 @@ import {
   type SetFilter,
 } from '../../lib/request-filters.ts'
 import { requestTimeBounds, type RequestTimeFilter, type RequestInterval } from '../../lib/request-timeframe.ts'
-import { parseRequestCursor, type RequestSort } from '../../lib/request-sort.ts'
+import { parseRequestCursor, type RequestSort, type SortKey } from '../../lib/request-sort.ts'
 import type { ApiKeyStats } from '../../lib/schemas/api-key.ts'
 import type { ApiHistogramBucket, ApiRequest } from '../../lib/schemas/request'
 import { db, schema, sqliteDb } from '../db/index.ts'
@@ -330,18 +330,18 @@ function requestWhere(opts: RequestSearchOptions, requestClass: 'inference' | 'm
   )
 }
 
-function requestSortColumn(opts: RequestSort) {
+function requestSortColumn(opts: RequestSort, columns: Record<'id' | SortKey, AnySQLiteColumn> = schema.requests) {
   switch (opts.sortKey) {
     case 'startedAt':
-      return schema.requests.startedAt
+      return columns.startedAt
     case 'durationMs':
-      return schema.requests.durationMs
+      return columns.durationMs
     case 'statusCode':
-      return schema.requests.statusCode
+      return columns.statusCode
     case 'totalTokens':
-      return sql`coalesce(${schema.requests.totalTokens}, 0)`
+      return sql`coalesce(${columns.totalTokens}, 0)`
     default:
-      return schema.requests.id
+      return columns.id
   }
 }
 
@@ -359,19 +359,33 @@ function requestCursorWhere(opts: RequestSearchOptions) {
 export function listRecentRequests(opts: RequestSearchOptions & { limit: number }): Array<ApiRequest> {
   const keyMap = getApiKeyNameMap()
   const where = requestWhere(opts, opts.includeMcp ? undefined : 'inference')
-  const rows = db
-    .select({
-      ...requestSummaryColumns,
-      keyId: schema.requests.keyId,
-    })
-    .from(schema.requests)
-    .where(where)
-    .orderBy(
-      (opts.sortDir === 'asc' ? asc : desc)(requestSortColumn(opts)),
-      (opts.sortDir === 'asc' ? asc : desc)(schema.requests.id),
-    )
-    .limit(opts.limit)
-    .all()
+  const order = opts.sortDir === 'asc' ? asc : desc
+  const page = (filter: SQL | undefined) =>
+    db
+      .select({ ...requestSummaryColumns, keyId: schema.requests.keyId })
+      .from(schema.requests)
+      .where(filter)
+      .orderBy(order(requestSortColumn(opts)), order(schema.requests.id))
+      .limit(opts.limit)
+
+  // Each numeric index starts with request_class. Only the first N matches
+  // from either class can contribute to the first N of their merged order.
+  // Keep the single candidate lookup for text searches.
+  const mixedNumeric =
+    opts.includeMcp &&
+    opts.sortKey &&
+    opts.sortKey !== 'startedAt' &&
+    !(opts.search || opts.client || opts.endUser || opts.session)
+  const branch = (kind: 'inference' | 'mcp_relay') =>
+    db.select().from(page(and(where, eq(schema.requests.requestClass, kind))).as(kind))
+  const rows = mixedNumeric
+    ? db
+        .select()
+        .from(branch('inference').unionAll(branch('mcp_relay')).as('matches'))
+        .orderBy((columns) => [order(requestSortColumn(opts, columns)), order(columns.id)])
+        .limit(opts.limit)
+        .all()
+    : page(where).all()
 
   return rows.map((r) => toRequestRow(r, r.keyId ? (keyMap.get(r.keyId) ?? null) : null))
 }
