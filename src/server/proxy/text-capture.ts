@@ -1,4 +1,5 @@
-const MAX_USAGE_SCAN_BYTES = 256 * 1024
+import { MAX_LOG_QUEUE_BYTES } from './log-limits.ts'
+export const MAX_USAGE_SCAN_BYTES = 256 * 1024
 
 const encoder = new TextEncoder()
 
@@ -11,14 +12,20 @@ export function utf8Prefix(text: string, maxBytes: number) {
 export class TextCapture {
   private chunks: string[] = []
   private bytes = 0
+  overflow = false
   private truncatedBytes = 0
 
   constructor(private readonly maxBytes: number | null = null) {}
 
   append(text: string) {
-    if (!text) return
+    if (!text || this.overflow) return
     const incomingBytes = Buffer.byteLength(text, 'utf8')
     if (this.maxBytes == null) {
+      if (this.bytes + incomingBytes > MAX_LOG_QUEUE_BYTES) {
+        this.chunks = []
+        this.overflow = true
+        return
+      }
       this.chunks.push(text)
       this.bytes += incomingBytes
       return
@@ -43,12 +50,13 @@ export class TextCapture {
   text(): string | null {
     if (this.chunks.length === 0 && this.truncatedBytes === 0) return null
     const body = this.chunks.join('')
+    this.chunks = [body]
     if (this.truncatedBytes === 0) return body
     return `${body}\n...[truncated ${this.truncatedBytes} bytes]`
   }
 
   usageText(): string | null {
-    return this.truncatedBytes === 0 && this.bytes <= MAX_USAGE_SCAN_BYTES ? this.chunks.join('') || null : null
+    return this.truncatedBytes === 0 && this.bytes <= MAX_USAGE_SCAN_BYTES ? this.text() : null
   }
 }
 

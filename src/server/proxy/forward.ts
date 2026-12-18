@@ -9,7 +9,7 @@ import type { ProxyForwardBody } from './body.ts'
 import { filterResponseHeaders, headersToRecord, redactSensitiveHeaders } from './headers.ts'
 import { type RequestLogInput, writeRequestLog } from './log.ts'
 import { recordTokenUsage } from './rate-limiter.ts'
-import { TextCapture } from './text-capture.ts'
+import { MAX_USAGE_SCAN_BYTES, TextCapture } from './text-capture.ts'
 import type { RoutingOutcome } from './transforms.ts'
 import { SseUsageScanner, type UsageWithClose, usageFromJsonBody } from './usage.ts'
 
@@ -26,6 +26,7 @@ export type ProxyLogInput = {
   reqBody: string | null
   resHeaders: string | null
   resBody: string | null
+  captureOverflow?: boolean
   keyId: string | null
   reqModel: string | null
   attribution: RequestAttribution
@@ -121,6 +122,7 @@ export function writeProxyLog(input: ProxyLogInput) {
     requestBody: input.reqBody,
     responseHeaders: input.resHeaders,
     responseBody: input.resBody,
+    ...(input.captureOverflow && { captureOverflow: true }),
     streamCloseMs: input.usage.streamCloseMs,
     prefillMs: input.usage.prefillMs ?? null,
     decodeMs: input.usage.decodeMs ?? null,
@@ -248,7 +250,7 @@ export async function forwardUpstreamAndLog(input: {
     privacy.captureResponseBodies &&
     privacy.maxStoredBodyBytes !== 0 &&
     !isUiPassthroughRead(input.method, input.endpoint)
-  const log = (usage: UsageWithClose, streamed: boolean, error: string | null, resBody: string | null) =>
+  const log = (usage: UsageWithClose, streamed: boolean, error: string | null, capture: TextCapture | null) =>
     writeProxyLog({
       startedAt: input.startedAt,
       status: upstreamResponse.status,
@@ -261,7 +263,8 @@ export async function forwardUpstreamAndLog(input: {
       reqHeaders: input.reqHeadersJson,
       reqBody: input.reqBody,
       resHeaders: resHeadersJson,
-      resBody,
+      resBody: capture?.text() ?? null,
+      captureOverflow: capture?.overflow,
       keyId: input.keyId,
       reqModel: input.reqModel,
       attribution: input.attribution,
@@ -280,8 +283,8 @@ export async function forwardUpstreamAndLog(input: {
   const captureLimit =
     captureResponseBodies && privacy.maxStoredBodyBytes == null
       ? null
-      : Math.max(256 * 1024, privacy.maxStoredBodyBytes ?? 0)
-  const responseCapture = decoder ? new TextCapture(captureLimit) : null
+      : Math.max(MAX_USAGE_SCAN_BYTES, captureResponseBodies ? (privacy.maxStoredBodyBytes ?? 0) : 0)
+  const responseCapture = decoder && (isJson || captureResponseBodies) ? new TextCapture(captureLimit) : null
   // A client may hang up while a read is pending (SSE clients often close the
   // socket as soon as they see `data: [DONE]`). cancel() then logs the request;
   // the pending pull must not touch the controller or log a second row --
@@ -296,7 +299,7 @@ export async function forwardUpstreamAndLog(input: {
     if (input.keyRow?.rateLimitTpm != null && usage.totalTokens != null) {
       recordTokenUsage(input.keyRow.id, input.keyRow.rateLimitTpm, usage.totalTokens)
     }
-    log(usage, isSse, error, captureResponseBodies ? (responseCapture?.text() ?? null) : null)
+    log(usage, isSse, error, captureResponseBodies ? responseCapture : null)
   }
   const partialUsage = () => (sseScanner ? sseScanner.done(Date.now()) : nullUsage(input.reqModel))
 

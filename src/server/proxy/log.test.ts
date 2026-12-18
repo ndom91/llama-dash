@@ -21,9 +21,9 @@ vi.mock('../db/index.ts', async () => {
 })
 
 import { eq, getTableColumns } from 'drizzle-orm'
+import { subscribeAdminEvents } from '../admin/events'
 import { db, schema, sqliteDb } from '../db/index'
 import { getRequestStats, seedRequestStats } from '../request-stats'
-import { subscribeAdminEvents } from '../admin/events'
 
 const persisted = () =>
   db
@@ -44,6 +44,8 @@ vi.mock('./recent-bodies.ts', () => ({
   getRecentBodies: () => null,
 }))
 
+import { getRequestPayloadsById } from '../admin/requests'
+import * as codec from '../payload-codec'
 import {
   flushRequestLogQueue,
   getRequestLogQueueStats,
@@ -51,8 +53,6 @@ import {
   resetRequestLogQueueForTest,
   writeRequestLog,
 } from './log'
-import { getRequestPayloadsById } from '../admin/requests'
-import * as codec from '../payload-codec'
 import { storeRecentBodies } from './recent-bodies'
 
 function row(overrides: Partial<RequestLogInput> = {}): RequestLogInput {
@@ -343,6 +343,13 @@ describe('request log queue', () => {
     writeRequestLog(row({ requestBody: body }))
     expect(getRequestLogQueueStats().droppedPayloads).toBe(1)
     resetRequestLogQueueForTest()
+  })
+
+  it('counts captures discarded during streaming and preserves usage', () => {
+    writeRequestLog({ ...row({ requestBody: 'body', totalTokens: 123 }), captureOverflow: true })
+    expect(getRequestLogQueueStats()).toMatchObject({ droppedPayloads: 1, dropped: 0 })
+    flushRequestLogQueue()
+    expect(persisted()[0]).toMatchObject({ totalTokens: 123, requestBody: null, responseBody: null })
   })
 
   it('drops logs when the queue is full', () => {

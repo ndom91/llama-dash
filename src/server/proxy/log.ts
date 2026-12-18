@@ -4,18 +4,18 @@ import { getApiKeyName } from '../admin/api-keys.ts'
 import { publishAdminEvent } from '../admin/events.ts'
 import { toRequestRow } from '../admin/requests.ts'
 import { getPrivacySettings } from '../admin/settings.ts'
-import { db, schema, sqliteDb } from '../db/index.ts'
 import { config } from '../config.ts'
-import { compressBodies } from '../payload-codec.ts'
+import { db, schema, sqliteDb } from '../db/index.ts'
 import { recordModelActivity } from '../model-activity.ts'
-import { recordRequestStats } from '../request-stats.ts'
+import { compressBodies } from '../payload-codec.ts'
 import { computeCostUsd } from '../pricing.ts'
+import { recordRequestStats } from '../request-stats.ts'
 import { appendLoggedRequest } from '../usage-rollup.ts'
+import { MAX_LOG_QUEUE_BYTES } from './log-limits.ts'
 import { storeRecentBodies } from './recent-bodies.ts'
 import { truncateBody } from './text-capture.ts'
 
 const MAX_LOG_QUEUE_SIZE = 1_000
-const MAX_LOG_QUEUE_BYTES = 32 * 1024 * 1024
 const BATCH_SIZE = 100
 const LOG_FLUSH_INTERVAL_MS = 25
 
@@ -77,15 +77,16 @@ function stringBytes(row: RequestLogInput) {
   return total
 }
 
-export function writeRequestLog(row: RequestLogInput) {
+export function writeRequestLog(row: RequestLogInput & { captureOverflow?: boolean }) {
   if (queue.length >= MAX_LOG_QUEUE_SIZE) {
     droppedLogs++
     return
   }
-  let bytes = stringBytes(row)
+  let bytes = row.captureOverflow ? Infinity : stringBytes(row)
   if (queuedBytes + bytes > MAX_LOG_QUEUE_BYTES) {
     // Preserve usage, timings and attribution even when a large capture won't fit.
-    row = { ...row, requestBody: null, responseBody: null, requestHeaders: null, responseHeaders: null }
+    const { captureOverflow: _overflow, ...metadata } = row
+    row = { ...metadata, requestBody: null, responseBody: null, requestHeaders: null, responseHeaders: null }
     bytes = stringBytes(row)
     if (queuedBytes + bytes > MAX_LOG_QUEUE_BYTES) {
       droppedLogs++

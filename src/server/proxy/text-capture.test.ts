@@ -34,3 +34,15 @@ describe('TextCapture', () => {
     expect(capture.usageText()).toBeNull()
   })
 })
+
+it('releases oversized chunks and never starts capturing again', () => {
+  const capture = new TextCapture()
+  const chunk = 'x'.repeat(1024 * 1024)
+  for (let i = 0; i < 32; i++) capture.append(chunk)
+  expect(capture.overflow).toBe(false)
+  capture.append('🌍')
+  capture.append('tail')
+  expect(capture.overflow).toBe(true)
+  expect(capture.text()).toBeNull()
+  expect(capture.usageText()).toBeNull()
+})

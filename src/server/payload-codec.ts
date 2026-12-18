@@ -1,11 +1,12 @@
 import { promisify } from 'node:util'
 import { constants, zstdCompress, zstdDecompress } from 'node:zlib'
 import type { requestPayloads } from './db/schema.ts'
+import { MAX_LOG_QUEUE_BYTES } from './proxy/log-limits.ts'
 
 const compress = promisify(zstdCompress)
 const decompress = promisify(zstdDecompress)
 // No compressed capture can exceed the original log queue budget.
-const limits = { maxOutputLength: 32 * 1024 * 1024 }
+const limits = { maxOutputLength: MAX_LOG_QUEUE_BYTES }
 export type Bodies = Pick<
   typeof requestPayloads.$inferSelect,
   'requestBody' | 'responseBody' | 'requestBodyZstd' | 'responseBodyZstd'
