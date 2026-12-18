@@ -17,7 +17,7 @@ Short version of goals:
 - Model lifecycle (load / unload / configure / hot-reload) driven from the UI.
 - Keep inference backend integration capability-driven so future runtimes like
   Ollama can be added without weakening the llama-swap/GGUF path.
-- Eventually shipped as a Docker Compose stack; llama-swap hidden internally.
+- Ship as a Docker Compose stack with llama-swap on the private network.
 
 Short version of non-goals:
 
@@ -29,7 +29,7 @@ Short version of non-goals:
 ## Architecture
 
 ```
-client ──► llama-dash :8080 ──► inference backend ──► model server procs
+client ──► llama-dash :3000 ──► llama-swap :8080 ──► model servers
            │
            ├─ UI (/)
            ├─ Admin API (/api/*)
@@ -121,7 +121,7 @@ src/
     model-footprints.ts   — measures per-model accelerator-memory growth on lone model loads
     model-specs.ts        — records weights size, parameter count, and quantization of ready models
     model-watcher.ts      — polls /running every 15s, writes load/unload events
-    db/                   — drizzle schema + SQLite init; migrations are applied explicitly with pnpm db:migrate
+    db/                   — Drizzle schema, SQLite initialization and startup migrations
     network-proxy/        — agent egress forward proxy: CONNECT lifecycle, Proxy-Authorization parsing, target parsing, SSRF guard, transactional log batches
     proxy/                — /v1/* pass-through: context, handler, auth, body snapshots, transforms, forwarding, usage, queued logging, rate limits
     admin/                — /api/* admin surface: dispatcher plus grouped routes/, requests, model-events, model-detail, key-detail, api-keys, aliases, settings, events
@@ -176,7 +176,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
 
 ## What's shipped
 
-1. TanStack Start app on `:5173`.
+1. TanStack Start app on `:5173` in development and `:3000` by default in production.
 2. SQLite (`data/dash.db`) + Drizzle. Runtime tables plus query indexes for common
    request/model-event lookups: `requests` (per-call
    metadata), `request_payloads` (optional bodies and headers), `request_daily_stats` (per UTC day ×
@@ -470,8 +470,9 @@ paths (proxy will grow middleware; admin will grow CRUD).
   TS 7 rejects `baseUrl` in tsconfig — use `paths` with root-relative entries.
 - **Package manager**: pnpm only. Don't commit `npm`/`yarn` lockfiles.
 - **ORM**: Drizzle (`drizzle-orm` + `drizzle-kit`) over better-sqlite3.
-  Migrations live in `drizzle/`. Generate with `pnpm db:generate`, apply
-  with `pnpm db:migrate`.
+  Generate migrations with `pnpm db:generate` and commit the files in `drizzle/`.
+  The server applies pending migrations at startup. Use `pnpm db:migrate`
+  only if you want to apply them manually before starting the server.
 - **Runtime validation**: [Valibot](https://valibot.dev) for runtime type
   validation at trust boundaries. Schemas live in `src/lib/schemas/` (shared
   API types) and `src/server/llama-swap/schemas.ts` (upstream response
