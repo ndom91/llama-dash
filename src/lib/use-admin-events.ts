@@ -7,6 +7,7 @@ import { qk } from './query-keys'
 import {
   invalidateRequestKeyNames,
   invalidateRequestLists,
+  refreshPrunedRequests,
   resyncLiveQueries,
   updateRequestsListCache,
 } from './request-cache-updates'
@@ -16,6 +17,7 @@ import { type ApiRequest, ApiRequestSchema } from './schemas/request'
 import { SystemTelemetryEventSchema } from './schemas/system'
 import { appendSystemTelemetryPoint } from './system-telemetry-cache'
 
+const RequestsPrunedSchema = v.object({ metadata: v.boolean(), ids: v.nullable(v.array(v.string())) })
 const RequestCompletedEventSchema = v.object({ request: ApiRequestSchema })
 const REQUEST_STATS_INVALIDATE_MS = 1_000
 const LIVE_BATCH_MS = 250
@@ -143,10 +145,19 @@ export function useAdminEvents() {
     const connect = () => {
       events = new EventSource('/api/events')
       events.addEventListener('open', () => {
-        if (hasOpened) resync()
+        if (hasOpened) {
+          resync()
+          // Prune events missed while disconnected cannot be replayed.
+          void queryClient.resetQueries({ queryKey: qk.requestPayloadsRoot })
+        }
         hasOpened = true
       })
       events.addEventListener('request.completed', updateRequests)
+      events.addEventListener('requests.pruned', (event) => {
+        const changes = parseEventData(RequestsPrunedSchema, event as MessageEvent)
+        if (changes?.metadata !== false) requestBatch = []
+        refreshPrunedRequests(queryClient, changes ?? undefined)
+      })
       events.addEventListener('model.changed', invalidateModels)
       events.addEventListener('key.names.changed', invalidateKeyNames)
       events.addEventListener('gpu.updated', updateGpu)

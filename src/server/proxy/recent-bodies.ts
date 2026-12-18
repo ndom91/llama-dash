@@ -30,9 +30,10 @@ export function getRecentBodies(id: string): BodyPair | null {
 
 export function deleteRecentBodies(id: string) {
   const existing = recent.get(id)
-  if (!existing) return
+  if (!existing) return false
   recent.delete(id)
   totalBytes -= pairBytes(existing)
+  return true
 }
 
 export function clearRecentBodiesForTest() {

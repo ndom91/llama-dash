@@ -47,3 +47,48 @@ it('invalidates request and key caches when another client changes key names', (
     vi.unstubAllGlobals()
   }
 })
+
+it('drops pruned captures and matching transcripts while retaining unrelated history', () => {
+  let source: EventTarget | undefined
+  vi.stubGlobal(
+    'EventSource',
+    class extends EventTarget {
+      constructor() {
+        super()
+        source = this
+      }
+      close() {}
+    },
+  )
+  const client = new QueryClient()
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children)
+  const { unmount } = renderHook(useAdminEvents, { wrapper })
+  try {
+    const session = qk.session('anchor', 'desc')
+    const other = qk.session('other', 'asc')
+    client.setQueryData(session, { pages: [{ requests: [], olderContext: { id: 'gone' } }] })
+    client.setQueryData(other, { pages: [{ requests: [{ id: 'safe' }] }] })
+    client.setQueryData(qk.sessionContext('anchor', 'cursor'), { id: 'gone' })
+    client.setQueryData(qk.sessionTitle('anchor'), 'old title')
+    client.setQueryData(qk.requestPayloads('gone'), { responseBody: 'expired' })
+    client.setQueryData(qk.requestPayloads('safe'), { responseBody: 'retained' })
+    client.setQueryData(qk.requestsList, {})
+    const emit = (metadata: boolean, ids: string[] | null) =>
+      source?.dispatchEvent(new MessageEvent('requests.pruned', { data: JSON.stringify({ metadata, ids }) }))
+    act(() => emit(false, ['gone']))
+    expect(client.getQueryData(session)).toBeUndefined()
+    expect(client.getQueryData(qk.sessionContext('anchor', 'cursor'))).toBeUndefined()
+    expect(client.getQueryData(qk.sessionTitle('anchor'))).toBeUndefined()
+    expect(client.getQueryData(qk.requestPayloads('gone'))).toBeUndefined()
+    expect(client.getQueryData(qk.requestPayloads('safe'))).toBeDefined()
+    expect(client.getQueryData(other)).toBeDefined()
+    expect(client.getQueryState(qk.requestsList)?.isInvalidated).toBe(false)
+    act(() => emit(true, null))
+    expect(client.getQueryData(other)).toBeUndefined()
+    expect(client.getQueryState(qk.requestsList)?.isInvalidated).toBe(true)
+  } finally {
+    unmount()
+    client.clear()
+    vi.unstubAllGlobals()
+  }
+})

@@ -24,7 +24,7 @@ The byte gauge measures queued data. SQLite, JavaScript objects and active infer
 
 The server begins flushing pending logs after 25 ms. Each event-loop turn writes up to 100 requests and their usage updates. Rows waiting for the next turn still count toward both queue limits. Shutdown drains all remaining batches synchronously. If a batch fails, the server retries its rows individually. The recent-body cache and dashboard subscribers receive only committed requests.
 
-When a capture exceeds the available queue budget, the server keeps metadata, including token counts and timing, if it fits. This affects the saved log only. Inference responses pass through unchanged.
+When a streaming capture alone exceeds 32 MiB, the proxy releases its accumulated text and continues forwarding and scanning SSE usage. When a capture exceeds the available queue budget, the server keeps metadata, including token counts and timing, if it fits. This affects the saved log only. Inference responses pass through unchanged.
 
 Dashboard streams share one encoded frame per event. If a reader has 1 MiB queued when a new event arrives, the server closes that stream. EventSource reconnects and the dashboard refreshes mounted queries.
 
@@ -35,6 +35,8 @@ Dashboard streams share one encoded frame per event. If a reader has 1 MiB queue
 ## Background analytics
 
 With a file-backed database, the first analytics request starts one Node worker. It opens the migrated SQLite database read-only and runs each job in a consistent WAL read transaction. Request lists, counts, filters, histograms, usage reports, network lists and summaries, the model timeline and Prometheus request aggregates use this connection. The main thread handles auth, routing, live tunnel counts and writes. The worker accepts one active job and up to 64 waiting jobs. In-memory databases use the existing connection.
+
+Model detail reads resolve literal peer suffixes using the model index and share one recent sample for statistics and key breakdowns. The server caches llama-swap configuration hints until the file identity or timestamps change.
 
 Dashboard jobs run in arrival order. Up to eight dashboard jobs can pass a waiting Prometheus query before the worker runs it. This keeps interactive reads responsive during scrape bursts and prevents a continuous stream of dashboard jobs from starving monitoring. A dashboard read that arrives after a scrape has started still waits for the active job.
 
@@ -93,3 +95,6 @@ Existing explicit retention settings survive the upgrade. In **Settings → Logg
 Migration 0058 reads retained headers once for inference rows missing session attribution. The legacy lookup expires with the corresponding payload. New requests already store their session ID in metadata. The analytics worker merges the two chronological indexes for each page, with cancellation on disconnect.
 
 Session pages target 4 MiB of decoded capture data, including the optional older context. Estimates include headers and conservatively count full cached bodies in addition to stored data. A larger request or a historical compressed capture with unknown original size travels alone. Mobile can fetch missing context separately. Session pages and request details share a 16 MiB inactive browser cache budget. Visible transcripts and explicit full-session exports can exceed this budget.
+
+
+A `requests.pruned` event follows a cleanup that changed request metadata or captures, even when a later batch failed. It identifies up to 512 affected requests. Larger runs and stream reconnects refresh the whole payload cache. Active transcripts that need refreshing restart from the first page. The dashboard cannot revoke data already copied or exported.

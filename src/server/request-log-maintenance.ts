@@ -80,18 +80,40 @@ function scheduleBackfill() {
   }, 0).unref?.()
 }
 
+// Accumulate only committed changes. Bound the event even for a large
+// first prune, using null to signal a full payload refresh.
+function pruneNotice() {
+  const ids = new Set<string>()
+  let metadata = false
+  const maxIds = 512
+  return {
+    add(id: string, deleted = false) {
+      if (ids.size <= maxIds) ids.add(id)
+      metadata ||= deleted
+    },
+    publish() {
+      if (ids.size) publishAdminEvent('requests.pruned', { metadata, ids: ids.size > maxIds ? null : [...ids] })
+    },
+  }
+}
+
 const payloadLimit = () => getPrivacySettings().payloadBudgetGiB * GIB
 let trimming: Promise<number> | undefined
-function trimBudget(recordBatch?: RecordBatch) {
+function trimBudget(recordBatch?: RecordBatch, parent?: ReturnType<typeof pruneNotice>) {
+  const notice = parent ?? pruneNotice()
   trimming ??= enforcePayloadBudget(
     sqliteDb,
     payloadLimit,
     (rows) => {
-      for (const row of rows) deleteRecentBodies(row.id)
+      for (const row of rows) {
+        deleteRecentBodies(row.id)
+        notice.add(row.id)
+      }
     },
     recordBatch,
   ).finally(() => {
     trimming = undefined
+    if (!parent) notice.publish()
   })
   return trimming
 }
@@ -99,8 +121,11 @@ function trimBudget(recordBatch?: RecordBatch) {
 let running: ReturnType<typeof runRequestLogPrune> | undefined
 
 function pruneWithTiming(now: number) {
-  running ??= runRequestLogPrune(now).finally(() => {
+  if (running) return running
+  const notice = pruneNotice()
+  running = runRequestLogPrune(now, notice).finally(() => {
     running = undefined
+    notice.publish()
   })
   return running
 }
@@ -109,7 +134,7 @@ export async function pruneRequestLogs(now = Date.now()): Promise<RequestLogPrun
   return (await pruneWithTiming(now)).result
 }
 
-async function runRequestLogPrune(now: number) {
+async function runRequestLogPrune(now: number, notice: ReturnType<typeof pruneNotice>) {
   // A minute-based trim may already be yielding between batches.
   if (trimming) await trimming
   const settings = getPrivacySettings()
@@ -140,9 +165,10 @@ async function runRequestLogPrune(now: number) {
     stageStart = now
     return ms
   }
-  function evict(rows: Candidate[], started: number) {
+  function evict(rows: Candidate[], started: number, deleted: boolean) {
     let freed = 0
     for (const row of rows) {
+      notice.add(row.id, deleted)
       freed += row.bytes
       if (getRecentBodies(row.id)) {
         expiryCacheHits++
@@ -180,7 +206,7 @@ async function runRequestLogPrune(now: number) {
       // Commit the watermark with the first delete, including an empty pass.
       removeRequests(rows, result.inferenceDeleted === 0)
       result.inferenceDeleted += rows.length
-      evict(rows, start)
+      evict(rows, start, true)
       if (candidates.length < BATCH_SIZE && rows.length === candidates.length) break
       await setImmediate()
     }
@@ -201,7 +227,7 @@ async function runRequestLogPrune(now: number) {
     const rows = boundedBatch(candidates)
     const expired = rows.filter((row) => row.started_at < (row.success ? mcpSuccessCutoff : mcpErrorCutoff))
     if (expired.length) removeRequests(expired)
-    evict(expired, start)
+    evict(expired, start, true)
     for (const row of expired) {
       if (row.success) result.mcpRelaySuccessDeleted++
       else result.mcpRelayErrorDeleted++
@@ -228,7 +254,7 @@ async function runRequestLogPrune(now: number) {
     const rows = boundedBatch(candidates)
     if (rows.length) clearBodies(rows)
     result.bodiesCleared += rows.length
-    evict(rows, start)
+    evict(rows, start, false)
     if (candidates.length < BATCH_SIZE && rows.length === candidates.length) break
     await setImmediate()
   }
@@ -241,10 +267,11 @@ async function runRequestLogPrune(now: number) {
           settings.previewKiB * 1024,
           config.payloadCompressionMinBytes,
           recordBatch,
+          notice.add,
         )
       : 0
   const previewMs = elapsed()
-  result.bodiesCleared += await trimBudget(recordBatch)
+  result.bodiesCleared += await trimBudget(recordBatch, notice)
   const budgetMs = elapsed()
 
   const tunnels = sqliteDb.prepare(`delete from network_connections where rowid in (

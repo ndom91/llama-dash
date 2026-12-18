@@ -216,6 +216,30 @@ describe('request log maintenance', () => {
     }
   })
 
+  it('publishes a single payload change for a standalone budget trim', async () => {
+    const { subscribeAdminEvents } = await import('./admin/events')
+    const notify = vi.fn()
+    const stop = subscribeAdminEvents(notify)
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    try {
+      maintenance.startRequestLogMaintenance()
+      await vi.advanceTimersByTimeAsync(60_000)
+      insert([row('large', { started_at: Date.now(), request_body: 'test' })])
+      sqlite.exec(
+        'insert into request_payload_sizes select request_id,started_at,0,31*1024*1024*1024,0,null from request_payloads',
+      )
+      await vi.advanceTimersByTimeAsync(60_001)
+      await setImmediate()
+      expect(notify).toHaveBeenCalledOnce()
+      expect(notify).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'requests.pruned', data: { metadata: false, ids: ['large'] } }),
+      )
+    } finally {
+      stop()
+      log.mockRestore()
+    }
+  })
+
   it('uses one cutoff even if the clock crosses a day boundary during rollup', async () => {
     maintenance.startRequestLogMaintenance()
     vi.advanceTimersByTime(1)

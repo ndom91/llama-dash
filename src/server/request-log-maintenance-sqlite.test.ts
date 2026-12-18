@@ -143,7 +143,16 @@ it('uses the payload timestamp index and preserves retention and cache eviction'
     networkConnectionsDeleted: 0,
   })
   unsubscribe()
-  expect(onEvent).toHaveBeenCalledOnce()
+  expect(onEvent).toHaveBeenCalledTimes(2)
+  expect(onEvent).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'requests.pruned',
+      data: {
+        metadata: true,
+        ids: expect.arrayContaining(['body-cleared', 'inference-deleted', 'mcp-success-deleted', 'mcp-error-deleted']),
+      },
+    }),
+  )
   expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'network.pruned' }))
   expect(sqlite.prepare('select id from network_connections').all()).toEqual([{ id: 'keep' }])
   expect(evict).not.toHaveBeenCalled()
@@ -166,9 +175,14 @@ it('uses the payload timestamp index and preserves retention and cache eviction'
     insert(`old-${i}`, now - 20 * day, 'inference', 200, null, null, null, null, 'x')
   }
   const later = now + 11 * day
+  const partialEvent = vi.fn()
+  const stop = subscribeAdminEvents(partialEvent)
   const partial = pruneRequestLogs(later)
   sqlite.exec("create trigger fail_next before delete on requests begin select raise(abort, 'later failure'); end")
   await expect(partial).rejects.toThrow('later failure')
+  stop()
+  expect(partialEvent).toHaveBeenCalledOnce()
+  expect(partialEvent.mock.calls[0][0].data.ids).toHaveLength(250)
   const remaining = sqlite.prepare("select id from requests where id like 'old-%'").all() as { id: string }[]
   expect(remaining.length).toBeGreaterThan(0)
   expect(remaining.length).toBeLessThan(501)

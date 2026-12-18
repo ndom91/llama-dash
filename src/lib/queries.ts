@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import type { InferOutput } from 'valibot'
 import { qk } from './query-keys'
 import type { RequestTimeFilter } from './request-timeframe'
-import { invalidateRequestKeyNames } from './request-cache-updates'
+import { invalidateRequestKeyNames, refreshPrunedRequests } from './request-cache-updates'
 import { REQUESTS_PAGE_SIZE, type RequestListQuery, type RequestsList, type RequestsPage } from './request-query-data'
 
 export { qk } from './query-keys'
@@ -826,14 +826,9 @@ export function usePruneRequestLogs(): UseMutationResult<unknown, Error, void> {
   return useMutation({
     mutationFn: () => api.pruneRequestLogs(),
     onSuccess: () => {
-      invalidateKeys(qc, [
-        qk.requests,
-        qk.requestPayloadsRoot,
-        qk.requestStats,
-        qk.requestHistogram,
-        qk.systemStatus,
-        qk.network,
-      ])
+      // Also refresh the initiating tab if its event stream was offline.
+      refreshPrunedRequests(qc)
+      invalidateKeys(qc, [qk.network])
       toast.success('Request log retention applied')
     },
     onError: (e) => {

@@ -40,12 +40,21 @@ it('shortens mixed formats at the cutoff without retroactively compressing text,
   seed('older', 4)
   seed('boundary', 5)
   const before = payloadTotals(db).storedBytes
+  const changed = vi.fn()
   let freed = 0
   expect(
-    await shortenPayloads(db, 5, 32768, 4096, (_start, bytes = 0) => {
-      freed += bytes
-    }),
+    await shortenPayloads(
+      db,
+      5,
+      32768,
+      4096,
+      (_start, bytes = 0) => {
+        freed += bytes
+      },
+      changed,
+    ),
   ).toBe(1)
+  expect(changed).toHaveBeenCalledExactlyOnceWith('older')
   expect(freed).toBe(before - payloadTotals(db).storedBytes)
   expect(getRecentBodies('older')).toBeNull()
   expect(getRecentBodies('boundary')).not.toBeNull()

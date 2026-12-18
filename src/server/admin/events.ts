@@ -1,5 +1,6 @@
 type AdminEventType =
   | 'request.completed'
+  | 'requests.pruned'
   | 'model.changed'
   | 'gpu.updated'
   | 'system.changed'

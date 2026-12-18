@@ -13,6 +13,40 @@ import type {
   RequestSessionSchema,
 } from './schemas/request'
 
+type SessionPage = InferOutput<typeof RequestSessionSchema>
+
+export function refreshPrunedRequests(client: QueryClient, changes?: { metadata: boolean; ids: string[] | null }) {
+  const ids = changes?.ids ? new Set(changes.ids) : null
+  // Reset drops expired data immediately and restarts active transcripts at
+  // page one. Invalidating an infinite query would reload every stored page.
+  void client.resetQueries({
+    queryKey: qk.requestPayloadsRoot,
+    predicate: (query) => {
+      if (!ids || query.state.fetchStatus === 'fetching') return true
+      const [, kind, anchor] = query.queryKey
+      if (anchor === undefined) return ids.has(String(kind))
+      if (ids.has(String(anchor))) return true
+      const data = query.state.data
+      if (kind === 'title') return true
+      if (kind === 'context') return !data || ids.has((data as { id: string }).id)
+      if (kind !== 'session') return false
+      return (
+        !data ||
+        (data as InfiniteData<SessionPage>).pages.some(
+          (page) =>
+            (page.olderContext && ids.has(page.olderContext.id)) || page.requests.some((row) => ids.has(row.id)),
+        )
+      )
+    },
+  })
+  if (changes?.metadata !== false) {
+    void client.invalidateQueries({ queryKey: qk.requests })
+    void client.invalidateQueries({ queryKey: qk.keys })
+    void client.invalidateQueries({ queryKey: qk.models })
+  }
+  void client.invalidateQueries({ queryKey: qk.systemStatus })
+}
+
 export function trimInactiveRequestPayloads(client: QueryClient) {
   const queries = client
     .getQueryCache()
@@ -23,10 +57,10 @@ export function trimInactiveRequestPayloads(client: QueryClient) {
       (bytes, value) => bytes + (value?.length ?? 0) * 2,
       0,
     )
-  type SessionPage = InferOutput<typeof RequestSessionSchema>
   const queryBytes = (query: Query) => {
     const data = query.state.data
     if (!data) return 0
+    if (query.queryKey.length === 2) return size(data)
     switch (query.queryKey[1]) {
       case 'session':
         return (data as InfiniteData<SessionPage>).pages.reduce(

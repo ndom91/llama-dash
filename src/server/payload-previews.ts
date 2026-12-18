@@ -16,6 +16,7 @@ export async function shortenPayloads(
   limit: number,
   threshold: number,
   recordBatch?: RecordBatch,
+  onChange?: (id: string) => void,
 ) {
   const candidates = sqlite.prepare<
     [number, number, number, string],
@@ -55,7 +56,7 @@ export async function shortenPayloads(
     const small = rows.filter((row) => row.originalBytes !== null && row.originalBytes <= limit)
     if (small.length) {
       markSmall(small)
-      for (const row of small) deleteRecentBodies(row.id)
+      for (const row of small) if (deleteRecentBodies(row.id)) onChange?.(row.id)
     }
     recordBatch?.(started)
     if (rows.length === 0) return shortened
@@ -83,7 +84,8 @@ export async function shortenPayloads(
         freed = candidate.storedBytes - commit(id, row, preview)
         shortened++
       }
-      deleteRecentBodies(id)
+      const evicted = deleteRecentBodies(id)
+      if (evicted || preview !== null) onChange?.(id)
       recordBatch?.(writeStart, freed)
       if (originalBytes === null || originalBytes > 1024 * 1024) await setImmediate()
     }
