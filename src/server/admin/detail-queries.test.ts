@@ -14,7 +14,7 @@ const db = drizzle(sqlite, {
 describe('key and model detail queries', () => {
   const now = Date.now()
   let keyDetail: typeof import('./key-detail')
-  let modelDetail: typeof import('./model-detail')
+  let modelDetail: typeof import('./model-queries')
 
   beforeAll(async () => {
     migrate(db, { migrationsFolder: 'drizzle' })
@@ -28,14 +28,12 @@ describe('key and model detail queries', () => {
     sqlite.exec(`insert into request_payloads(request_id,started_at,request_headers,request_body,response_headers,response_body)
       select id,started_at,'secret','secret','secret','secret' from requests`)
     vi.doMock('../db/index.ts', () => ({ db, sqliteDb: sqlite, schema }))
-    vi.doMock('../inference/backend.ts', () => ({ inferenceBackend: { modelLogNames: (id: string) => [id] } }))
     keyDetail = await import('./key-detail')
-    modelDetail = await import('./model-detail')
+    modelDetail = await import('./model-queries')
   })
 
   afterAll(() => {
     vi.doUnmock('../db/index.ts')
-    vi.doUnmock('../inference/backend.ts')
     sqlite.close()
   })
 
@@ -87,17 +85,24 @@ describe('key and model detail queries', () => {
   it('returns paginated key and peer-model summaries without selecting payloads', () => {
     queries.length = 0
     const key = keyDetail.getKeyRequests('key_1', 2)
-    const model = modelDetail.getModelRequests('model', 2)
+    const model = modelDetail.getModelRequests(modelDetail.modelLogNames('model', []), 2)
     for (const result of [key, model]) {
       expect(result.rows.map((row) => row.id)).toEqual(['req_3', 'req_2'])
       expect(result.nextCursor).toBe('req_2')
       expect(result.rows[1]).toMatchObject({ model: 'peer/model', statusCode: 500, totalTokens: 10, keyName: null })
     }
     expect(keyDetail.getKeyRequests('key_1', 2, key.nextCursor ?? undefined).rows.map((r) => r.id)).toEqual(['req_1'])
-    expect(modelDetail.getModelRequests('model', 2, model.nextCursor ?? undefined).rows.map((r) => r.id)).toEqual([
-      'req_1',
-    ])
+    expect(
+      modelDetail
+        .getModelRequests(modelDetail.modelLogNames('model', []), 2, model.nextCursor ?? undefined)
+        .rows.map((r) => r.id),
+    ).toEqual(['req_1'])
     for (const query of queries) {
+      if (query.sql.includes('"requests"."model" =')) {
+        expect(sqlite.prepare(`explain query plan ${query.sql}`).all(...query.params)).toContainEqual(
+          expect.objectContaining({ detail: expect.stringContaining('idx_requests_model_id') }),
+        )
+      }
       expect(query.sql).not.toMatch(/request_body|response_body|request_headers|response_headers/)
     }
   })

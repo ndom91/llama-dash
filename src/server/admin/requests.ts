@@ -118,11 +118,15 @@ export function toRequestRow(row: RequestSummarySource, keyName: string | null):
 // Last-30-minute totals and per-minute sparklines for the requests matching `where`.
 export function summarizeRecentRequests(where: SQL | undefined): ApiKeyStats {
   const now = Date.now()
-  const thirtyMinAgo = new Date(now - 30 * 60_000)
+  return summarizeRows(recentRequests(where, now), now)
+}
 
-  const recent = db
+export function recentRequests(where: SQL | undefined, now: number) {
+  const thirtyMinAgo = new Date(now - 30 * 60_000)
+  return db
     .select({
       startedAt: schema.requests.startedAt,
+      keyId: schema.requests.keyId,
       durationMs: schema.requests.durationMs,
       statusCode: schema.requests.statusCode,
       totalTokens: schema.requests.totalTokens,
@@ -132,7 +136,10 @@ export function summarizeRecentRequests(where: SQL | undefined): ApiKeyStats {
     .where(and(where, gte(schema.requests.startedAt, thirtyMinAgo)))
     .orderBy(asc(schema.requests.startedAt))
     .all()
+}
 
+export function summarizeRows(recent: ReturnType<typeof recentRequests>, now: number): ApiKeyStats {
+  const thirtyMinAgo = new Date(now - 30 * 60_000)
   const totalRequests = recent.length
   const errorCount = recent.filter((r) => r.statusCode >= 400).length
   const errorRate = totalRequests > 0 ? (errorCount / totalRequests) * 100 : 0

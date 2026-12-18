@@ -1,15 +1,6 @@
 import { getGpuSnapshot } from '../../gpu-poller.ts'
 import { inferenceBackend } from '../../inference/backend.ts'
-import {
-  buildApiModel,
-  extractModelConfig,
-  getConfigContextLengths,
-  getModelEvents,
-  getModelKeyBreakdown,
-  getModelRequestStats,
-  getModelRequests,
-  getPeerHosts,
-} from '../model-detail.ts'
+import { buildApiModel, extractModelConfig, getConfigContextLengths, getPeerHosts } from '../model-detail.ts'
 import { getModelSpecs } from '../../model-specs.ts'
 import { runAnalytics } from '../analytics.ts'
 import { liveModelActivity } from '../../model-activity.ts'
@@ -35,7 +26,7 @@ export const modelRoutes: Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/models\/([^/]+)$/,
-    handler: async (_request, match) => {
+    handler: async (request, match) => {
       const id = decodeURIComponent(match[1])
       const [modelsRes, runningRes] = await Promise.all([
         inferenceBackend.listModels(),
@@ -48,10 +39,12 @@ export const modelRoutes: Route[] = [
       const runInfo = runningRes.find((r) => r.model === id)
       const model = buildApiModel(modelData, runInfo, configContextLengths, getPeerHosts())
 
-      const events = getModelEvents(id)
-      const stats = getModelRequestStats(id)
-      const requests = getModelRequests(id, 20)
-      const keyBreakdown = getModelKeyBreakdown(id)
+      const names = inferenceBackend.modelLogNames?.(id) ?? []
+      const { events, stats, requests, keyBreakdown } = await runAnalytics(
+        'modelAnalytics',
+        [id, names],
+        request.signal,
+      )
       const configSnippet = extractModelConfig(id)
 
       const specs = getModelSpecs(id)

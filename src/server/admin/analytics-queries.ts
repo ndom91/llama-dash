@@ -1,6 +1,7 @@
 import { requestCursor } from '../../lib/request-sort.ts'
 import { sqliteDb } from '../db/index.ts'
 import { getApiKeyNameMap } from './api-keys.ts'
+import { modelAnalytics } from './model-queries.ts'
 import { getModelTimeline, modelBuckets } from './model-events.ts'
 import { readRequestMetrics } from './metrics-queries.ts'
 import { getNetworkSummary, listNetworkConnections } from './network-connections.ts'
@@ -30,6 +31,7 @@ function requestPage(filters: RequestSearchOptions, limit: number, skipMcpCount:
 // Only these reads cross the worker boundary. Route parsing and auth stay in the server.
 export const queries = {
   requestPage,
+  modelAnalytics,
   countMatchingRequests,
   getFilteredRequestHistogram,
   getRequestHistogram,

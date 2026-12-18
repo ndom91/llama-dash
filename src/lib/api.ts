@@ -247,7 +247,8 @@ function networkFilterParams(f: NetworkQuery) {
 
 export const api = {
   listModels: () => getJson('/api/models', ModelsResponseSchema),
-  getModelDetail: (id: string) => getJson(`/api/models/${encodeURIComponent(id)}`, ModelDetailResponseSchema),
+  getModelDetail: (id: string, options: ApiFetchOptions = {}) =>
+    getJson(`/api/models/${encodeURIComponent(id)}`, ModelDetailResponseSchema, options),
   getModelReasoningEffort: (id: string) =>
     getJson(`/api/models/${encodeURIComponent(id)}/reasoning-effort`, ModelReasoningEffortSchema),
   listRequests: (

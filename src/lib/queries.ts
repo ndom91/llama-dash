@@ -190,7 +190,7 @@ export function useModelActivity(windowMs: number): UseQueryResult<ApiModelActiv
 export function useModelDetail(id: string): UseQueryResult<ApiModelDetail> {
   return useQuery({
     queryKey: qk.modelDetail(id),
-    queryFn: () => api.getModelDetail(id),
+    queryFn: ({ signal }) => api.getModelDetail(id, { signal }),
     refetchInterval: POLL_MS,
   })
 }

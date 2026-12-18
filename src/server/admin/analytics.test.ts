@@ -168,3 +168,15 @@ it('resolves ordered session IDs in the read-only worker', async () => {
     ],
   })
 })
+
+it('merges literal model IDs, configured names and historical peer names once in the worker', async () => {
+  const startedAt = Date.now()
+  insertTestRequests(
+    sqlite,
+    ['a_b%', 'old/a_b%', 'old/axb100', 'other', 'alias'].map((model, i) => ({ id: String(i), model, startedAt })),
+  )
+  const result = await runAnalytics('modelAnalytics', ['a_b%', ['alias', 'old/a_b%']])
+  expect(result.requests.rows.map((row) => row.id)).toEqual(['4', '1', '0'])
+  expect(result.stats.totalRequests).toBe(3)
+  expect(result.keyBreakdown[0].requestCount).toBe(3)
+})
