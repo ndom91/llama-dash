@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ChatMessage, MessageMetrics } from './schemas/playground'
 import { type StreamEvent, streamChatCompletion } from './stream-chat'
 import { DEFAULT_SAMPLING, usePlaygroundStorage } from './playground-storage'
-import { useModels } from './queries'
+import { useModelReasoningEffort, useModels } from './queries'
 import { usePlaygroundApiKey } from './use-playground-api-key'
 
 export type InspectorState = {
@@ -72,6 +72,7 @@ export function usePlaygroundChat() {
     () => ({ ...DEFAULT_SAMPLING, ...samplingDefaults, ...samplingOverrides }),
     [samplingDefaults, samplingOverrides],
   )
+  const reasoningEffortLevels = useModelReasoningEffort(sampling.reasoningMode === 'off' ? activeModel : undefined)
   const [isStreaming, setIsStreaming] = useState(false)
   const [isReasoning, setIsReasoning] = useState(false)
   const [inspector, setInspector] = useState<InspectorState>(EMPTY_INSPECTOR)
@@ -172,7 +173,7 @@ export function usePlaygroundChat() {
           messages: apiMsgs,
           model,
           sampling,
-          reasoningEffortLevels: activeModel?.capabilities.reasoningEffortLevels,
+          reasoningEffortLevels,
           includeTimings,
           signal: abort.signal,
           apiKey: requestApiKey ?? undefined,
@@ -284,7 +285,7 @@ export function usePlaygroundChat() {
         if (abortRef.current === abort) abortRef.current = null
       }
     },
-    [model, sampling, buildApiMessages, loadApiKey, activeModel, setMessages],
+    [model, sampling, buildApiMessages, loadApiKey, activeModel, reasoningEffortLevels, setMessages],
   )
 
   const sendMessage = useCallback(

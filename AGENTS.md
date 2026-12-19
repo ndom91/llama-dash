@@ -301,7 +301,7 @@ paths (proxy will grow middleware; admin will grow CRUD).
     image generation with a size chip and a bottom-anchored feed; transcription with lang/output chips,
     a drop-anywhere file slot and microphone recording; a Realtime voice tab over `/v1/realtime` (push-to-talk or hands-free VAD, 16 kHz PCM16 in, gapless 24 kHz playback, per-turn WAV replay);
      config-derived sampling defaults and one Reasoning select for mode and effort on local chat models;
-     model detail and Playground prefer advertised efforts even for stopped models and peers. The timing sidebar shows TTFT, prefill,
+     model detail and Playground prefer advertised efforts even for stopped models and peers. Local Off sends `enable_thinking: false` and prefers an advertised `off` or `none`. For effort lists without either, the picker and request use the lowest listed effort as a fallback. The timing sidebar shows TTFT, prefill,
     decode, and stream-close when upstream llama.cpp timing metadata is present), Config editor with explicit
     validate action plus pre-save schema validation, Settings (appearance controls
     and global proxy/privacy/retention defaults), API Keys (list with last use +

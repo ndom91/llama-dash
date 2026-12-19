@@ -27,11 +27,19 @@ export type StreamRequestOptions = {
   messages: Array<{ role: string; content: string }>
   model: string
   sampling: SamplingParams
-  reasoningEffortLevels?: string[]
+  reasoningEffortLevels?: string[] | null
   includeTimings?: boolean
   signal?: AbortSignal
   apiKey?: string
   onEvent?: (ev: StreamEvent) => void
+}
+
+export function reasoningEffortForOff(levels: string[] | null | undefined) {
+  if (!levels?.length || levels.includes('off')) return 'off'
+  if (levels.includes('none')) return 'none'
+  // Levels are ordered lowest first. Templates that ignore enable_thinking
+  // can default to a much higher effort (e.g. Muse Glimmer defaults to xhigh).
+  return levels[0]
 }
 
 function buildBody(opts: StreamRequestOptions): Record<string, unknown> {
@@ -56,9 +64,7 @@ function buildBody(opts: StreamRequestOptions): Record<string, unknown> {
   if (s.logprobs) body.logprobs = true
   if (s.reasoningMode === 'off') {
     body.chat_template_kwargs = { enable_thinking: false }
-    const levels = opts.reasoningEffortLevels
-    if (!levels?.length || levels.includes('off')) body.reasoning_effort = 'off'
-    else if (levels.includes('none')) body.reasoning_effort = 'none'
+    body.reasoning_effort = reasoningEffortForOff(opts.reasoningEffortLevels)
   } else {
     if (s.reasoningMode === 'on') body.chat_template_kwargs = { enable_thinking: true }
     if (s.reasoningEffort) body.reasoning_effort = s.reasoningEffort

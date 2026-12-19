@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useModelReasoningEffort } from '../../lib/queries'
 import type { ApiModel } from '../../lib/schemas/model'
 import type { SamplingParams } from '../../lib/schemas/playground'
+import { reasoningEffortForOff } from '../../lib/stream-chat'
 import { PlaygroundSessionSection } from './PlaygroundSessionSection'
 
 type Props = {
@@ -9,6 +10,10 @@ type Props = {
   mode: SamplingParams['reasoningMode']
   effort: SamplingParams['reasoningEffort']
   onChange: (value: Partial<SamplingParams>) => void
+}
+
+function effortLabel(level: string) {
+  return level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1)
 }
 
 export function PlaygroundReasoning({ model, mode, effort, onChange }: Props) {
@@ -33,6 +38,7 @@ export function PlaygroundReasoning({ model, mode, effort, onChange }: Props) {
   if (!supportsMode && effortLevels.length === 0) return null
 
   const label = supportsMode ? 'Reasoning' : 'Reasoning effort'
+  const offEffort = reasoningEffortForOff(levels)
   const selectedMode = supportsMode ? mode : 'default'
   const value = selectedMode !== 'off' && effort && effortLevels.includes(effort) ? `effort:${effort}` : selectedMode
 
@@ -54,18 +60,18 @@ export function PlaygroundReasoning({ model, mode, effort, onChange }: Props) {
         <option value="default">Model default</option>
         {supportsMode ? (
           <>
-            <option value="off">Off</option>
+            <option value="off">
+              {offEffort === 'off' || offEffort === 'none' ? 'Off' : `Off if supported, else ${effortLabel(offEffort)}`}
+            </option>
             <option value="on">On · Default effort</option>
           </>
         ) : null}
-        {effortLevels.map((level) => {
-          const effortLabel = level === 'xhigh' ? 'Extra high' : level.charAt(0).toUpperCase() + level.slice(1)
-          return (
-            <option key={level} value={`effort:${level}`}>
-              {supportsMode ? `On · ${effortLabel}` : effortLabel}
-            </option>
-          )
-        })}
+        {effortLevels.map((level) => (
+          <option key={level} value={`effort:${level}`}>
+            {supportsMode ? 'On · ' : ''}
+            {effortLabel(level)}
+          </option>
+        ))}
       </select>
     </PlaygroundSessionSection>
   )

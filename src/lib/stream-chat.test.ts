@@ -6,10 +6,12 @@ afterEach(() => vi.unstubAllGlobals())
 
 it.each([
   { levels: undefined, expected: 'off' },
+  { levels: [], expected: 'off' },
   { levels: ['none', 'high'], expected: 'none' },
-  { levels: ['off', 'high'], expected: 'off' },
-  { levels: ['low', 'high'], expected: undefined },
-])('uses the advertised off value for $levels', async ({ levels, expected }) => {
+  { levels: ['low', 'off'], expected: 'off' },
+  { levels: ['low', 'medium', 'high', 'xhigh'], expected: 'low' },
+  { levels: ['minimal', 'low', 'high'], expected: 'minimal' },
+])('requests Off or the lowest advertised effort for $levels', async ({ levels, expected }) => {
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(''))
   vi.stubGlobal('fetch', fetch)
   await streamChatCompletion({
@@ -21,6 +23,25 @@ it.each([
   const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
   expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
   expect(body.reasoning_effort).toBe(expected)
+})
+
+it.each([
+  { mode: 'default', effort: null, thinking: undefined },
+  { mode: 'on', effort: null, thinking: true },
+  { mode: 'on', effort: 'high', thinking: true },
+  { mode: 'default', effort: 'none', thinking: undefined },
+] as const)('preserves $mode with effort $effort', async ({ mode, effort, thinking }) => {
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(''))
+  vi.stubGlobal('fetch', fetch)
+  await streamChatCompletion({
+    model: 'm',
+    messages: [],
+    sampling: { ...DEFAULT_SAMPLING, reasoningMode: mode, reasoningEffort: effort },
+    reasoningEffortLevels: ['low', 'high'],
+  }).next()
+  const body = JSON.parse(String(fetch.mock.calls[0][1]?.body))
+  expect(body.chat_template_kwargs).toEqual(thinking === undefined ? undefined : { enable_thinking: thinking })
+  expect(body.reasoning_effort).toBe(effort ?? undefined)
 })
 
 it.each([true, false])('reports timing counters and text in Playground with stream=%s', async (stream) => {
