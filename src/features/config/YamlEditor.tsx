@@ -1,5 +1,6 @@
 import { isNode, parseDocument } from 'yaml'
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { contextFlagPattern } from '../../lib/context-flag'
 import { highlightYaml, highlightedToJsx } from './configUtils'
 
 type Props = {
@@ -57,7 +58,7 @@ export function YamlEditor({ value, onChange, contextModel }: Props) {
     const model = parseDocument(value).getIn(['models', contextModel], true)
     if (!isNode(model) || !model.range) return
     const [start, end] = model.range
-    const flag = /(?:--ctx-size|--ctx_size|-c)(?:\s+|=)\d+/.exec(value.slice(start, end))
+    const flag = contextFlagPattern.exec(value.slice(start, end))
     const offset = start + (flag?.index ?? 0)
     textarea.focus({ preventScroll: true })
     textarea.setSelectionRange(offset, offset + (flag?.[0].length ?? 0))

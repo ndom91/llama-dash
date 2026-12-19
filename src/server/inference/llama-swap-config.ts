@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
+import { contextFlagPattern } from '../../lib/context-flag.ts'
 import type { SamplingDefaults } from '../../lib/schemas/playground.ts'
 import { config } from '../config.ts'
 
@@ -92,7 +93,7 @@ export function getLlamaSwapConfigContextLengths(): Map<string, number> {
 export function extractCtxSize(value: unknown): number | null {
   const snippet = typeof value === 'string' ? value : value == null ? null : stringifyYaml(value, { indent: 2 })
   if (typeof snippet !== 'string') return null
-  const match = snippet.match(/--ctx-size(?:\s+|=)(\d+)/)
+  const match = contextFlagPattern.exec(snippet)
   return match ? Number(match[1]) : null
 }
 

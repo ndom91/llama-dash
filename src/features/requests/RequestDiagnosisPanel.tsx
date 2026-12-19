@@ -48,7 +48,7 @@ export function RequestDiagnosisPanel({
           </span>
         </div>
         <Link to="/config" search={{ model: model ?? undefined }} className={fix}>
-          Config › {model && <>{model} › </>}ctx-size →
+          Config › {model && <>{model} › </>}context size →
         </Link>
       </ContextSection>
     )

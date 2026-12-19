@@ -1,3 +1,5 @@
+import { contextFlagPattern } from '../../lib/context-flag'
+
 export function formatTtl(seconds: number): string {
   if (seconds < 60) return `${seconds}s`
   const m = Math.floor(seconds / 60)
@@ -9,7 +11,7 @@ export function parseModelConfigSnippet(snippet: string | null) {
   if (!snippet) return { aliases: [] as Array<string>, ctxSize: null as string | null, port: null as string | null }
 
   const aliasesMatch = snippet.match(/aliases:\s*\[([^\]]+)\]/)
-  const ctxMatch = snippet.match(/--ctx-size(?:\s+|=)(\d+)/)
+  const ctxMatch = contextFlagPattern.exec(snippet)
   const portMatch = snippet.match(/--port\s+(\$\{PORT\}|\d+)/)
 
   return {

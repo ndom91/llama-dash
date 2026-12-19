@@ -8,6 +8,7 @@ import { config } from '../config'
 vi.mock('yaml', { spy: true })
 
 import {
+  extractCtxSize,
   extractSamplingDefaults,
   getLlamaSwapConfigContextLengths,
   getLlamaSwapModelConfigSnippet,
@@ -15,6 +16,13 @@ import {
   getLlamaSwapPeerHosts,
   getLlamaSwapSamplingDefaults,
 } from './llama-swap-config'
+
+it('reads context sizes from running Gufo and llama-server commands', () => {
+  expect(extractCtxSize('gufo serve llm --context=131072')).toBe(131072)
+  expect(extractCtxSize('gufo serve llm -context 65536')).toBe(65536)
+  expect(extractCtxSize('llama-server --ctx-size=8192')).toBe(8192)
+  expect(extractCtxSize('gufo serve llm --context-shift --context-size 32')).toBeNull()
+})
 
 it('reads sampling flags from a multiline llama-server command', () => {
   expect(
@@ -47,6 +55,11 @@ it('shares one parse across model hints and detects edits, atomic saves and remo
   const yaml = (ctx: number) => `models:
   a:
     cmd: llama-server --model /models/a.gguf --ctx-size ${ctx} --temp 0.4
+  nemochonk:
+    cmd: >-
+      /opt/gufo/bin/gufo serve llm
+      --context 65536
+      --sessions 1
 peers:
   p:
     proxy: http://test:8080`
@@ -57,6 +70,7 @@ peers:
     expect(getLlamaSwapModelLogNames('a')).toContain('a.gguf')
     expect(getLlamaSwapModelConfigSnippet('a')).toContain('4096')
     expect(getLlamaSwapConfigContextLengths().get('a')).toBe(4096)
+    expect(getLlamaSwapConfigContextLengths().get('nemochonk')).toBe(65536)
     expect(getLlamaSwapSamplingDefaults().get('a')).toEqual({ temperature: 0.4 })
     expect(getLlamaSwapPeerHosts().get('p')).toBe('test:8080')
     expect(parse).toHaveBeenCalledTimes(1)
