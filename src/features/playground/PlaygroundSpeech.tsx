@@ -31,7 +31,7 @@ const SAMPLES: PlaygroundSample[] = [
   },
 ]
 
-type PendingRender = { input: string; voice: string; startedAt: number }
+type PendingRender = { input: string; model: string; voice: string; startedAt: number }
 
 export function PlaygroundSpeech() {
   const speech = usePlaygroundSpeech()
@@ -90,7 +90,9 @@ export function PlaygroundSpeech() {
     const input = mode === 'text' ? textInput : articleText.trim()
     // Multi-chunk articles get their own feed card from the hook straight away.
     const showPending = mode === 'text' || articleChunks <= 1
-    if (showPending) setPending({ input, voice: speech.voice.trim() || 'default', startedAt: Date.now() })
+    if (showPending) {
+      setPending({ input, model: speech.model, voice: speech.voice.trim() || 'default', startedAt: Date.now() })
+    }
     try {
       if (mode === 'text') await speech.generate({ input })
       else if (article)
@@ -117,7 +119,7 @@ export function PlaygroundSpeech() {
   let meta: string
   let hint: string
   if (running && pending) {
-    meta = `rendering · ${(elapsedMs / 1000).toFixed(1)}s · ${speech.model}`
+    meta = `rendering · ${(elapsedMs / 1000).toFixed(1)}s · ${pending.model}`
     hint = 'text stays editable · esc stops'
   } else if (running) {
     const done = readingEntry?.segments?.length ?? 0
@@ -163,6 +165,7 @@ export function PlaygroundSpeech() {
             {pending ? (
               <PlaygroundSpeechPendingCard
                 input={pending.input}
+                model={pending.model}
                 voice={pending.voice}
                 startedAt={pending.startedAt}
                 estimatedAudioSec={pending.input.length / charsPerSec}

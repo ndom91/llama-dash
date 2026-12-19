@@ -6,6 +6,7 @@ import { formatSpeechClock, formatSpeechClockShort } from './playgroundSpeechUti
 
 type Props = {
   input: string
+  model: string
   voice: string
   startedAt: number
   estimatedAudioSec: number
@@ -17,6 +18,7 @@ type Props = {
 /** Feed placeholder for a text render that has not returned audio yet. */
 export function PlaygroundSpeechPendingCard({
   input,
+  model,
   voice,
   startedAt,
   estimatedAudioSec,
@@ -30,7 +32,7 @@ export function PlaygroundSpeechPendingCard({
       <PlaygroundProgressLine progress={estimateRenderProgress(elapsedSec, estimatedAudioSec, realtimeFactor)} />
       <PlaygroundCardHeader
         label="rendering"
-        meta={[`${voice} · ~${formatSpeechClockShort(estimatedAudioSec)}`, `${elapsedSec.toFixed(1)} s elapsed`]}
+        meta={[model, `${voice} · ~${formatSpeechClockShort(estimatedAudioSec)}`, `${elapsedSec.toFixed(1)} s elapsed`]}
         action="stop"
         onAction={onStop}
       />

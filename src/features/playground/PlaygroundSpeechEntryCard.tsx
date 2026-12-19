@@ -24,6 +24,7 @@ export function PlaygroundSpeechEntryCard({ entry, charsPerSec, format, onRemove
   const elapsedMs = useElapsedMs(reading ? (entry.createdAt ?? null) : null, 1000)
   const article = entry.source?.type === 'article' ? entry.source : null
   const createdAt = entry.createdAt ?? Date.now()
+  const modelMeta = entry.model ? [entry.model] : []
   const renderTiming = [
     entry.renderMs != null ? `${(entry.renderMs / 1000).toFixed(1)} s render` : '— render',
     entry.renderMs && entry.audioDurationSec
@@ -47,7 +48,7 @@ export function PlaygroundSpeechEntryCard({ entry, charsPerSec, format, onRemove
           label={
             entry.status && entry.status !== 'complete' ? `article · ${reading ? 'reading' : entry.status}` : 'article'
           }
-          meta={[`${entry.voice} · ${totalLabel}`, chunkLabel]}
+          meta={[...modelMeta, `${entry.voice} · ${totalLabel}`, chunkLabel]}
           action={reading ? 'stop' : 'remove'}
           onAction={reading ? onStop : onRemove}
         />
@@ -81,6 +82,7 @@ export function PlaygroundSpeechEntryCard({ entry, charsPerSec, format, onRemove
       <PlaygroundCardHeader
         label="preview"
         meta={[
+          ...modelMeta,
           `${entry.voice} · ${entry.audioDurationSec != null ? formatSpeechClock(entry.audioDurationSec) : '--:--.-'}`,
           renderTiming,
         ]}
